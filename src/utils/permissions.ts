@@ -15,7 +15,7 @@ export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
   manager: ['dashboard', 'rh'],
   caissier: ['finances', 'restaurant', 'bar', 'alcool', 'casino', 'hebergement'],
   caisse: ['finances', 'restaurant', 'bar', 'alcool', 'casino', 'hebergement'],
-  stock_manager: ['stock', 'hotel', 'restaurant', 'bar', 'alcool', 'hebergement'],
+  stock_manager: ['stock'],
   receptioniste: ['hebergement', 'hotel', 'bar', 'clients'],
   water: ['bar'],
   barman: ['bar'],
@@ -123,11 +123,7 @@ export function canAccessModule(
 
   // 6. Stock Manager : uniquement modules de stock (restaurant, bar, hotel, hebergement)
   if (role === 'stock_manager') {
-    const userModules = parseUserModules(user.module);
-    if (userModules.length > 0) {
-      return userModules.includes(moduleId);
-    }
-    return ['stock', 'hotel', 'restaurant', 'bar', 'alcool', 'hebergement'].includes(moduleId);
+    return moduleId === 'stock';
   }
 
   // 7. Autres rôles métiers spécifiques
@@ -280,7 +276,7 @@ export function getDefaultRoute(user: { role: string; module?: string[] | any } 
     case 'caisse':
       return '/finances';
     case 'stock_manager':
-      return '/restaurant';
+      return '/stock';
     case 'receptioniste':
       return '/hotel';
     case 'housekeeping':

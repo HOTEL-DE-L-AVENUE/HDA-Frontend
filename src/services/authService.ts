@@ -7,6 +7,7 @@ import api from "../lib/api";
 export const UserRole = {
   ADMIN: "admin",
   MANAGER: "manager",
+  STOCK_MANAGER: "stock_manager",
   RECEPTIONIST: "receptioniste",
   CASHIER: "caisse",
   WAITER: "water",
@@ -328,7 +329,7 @@ class AuthService {
       case 'caisse':
         return "/finances";
       case 'stock_manager':
-        return "/restaurant";
+        return "/stock";
       case 'receptioniste':
         return "/hotel";
       case 'water':
