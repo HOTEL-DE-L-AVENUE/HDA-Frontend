@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
-import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
+import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem, BarTable } from '../types/bar.type';
 import type { Product as RestaurantProduct } from '../types/restaurant';
 
 // ─── Layout ───────────────────────────────────────────────
@@ -29,6 +29,7 @@ import { getDefaultTabForRole, isAdmin, isCashier, isBarman, isHostess, parseUse
 import { useToast } from '../context/ToastContext';
 import { printOrderInvoice } from '../utils/thermalPrint';
 import { onRealtimeChange } from '../services/realtime.service';
+import { normalizeVipTableLabel } from '../utils/restaurantTables';
 
 export const BarPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
@@ -50,6 +51,7 @@ export const BarPage: React.FC = () => {
   const [restaurantMenuProducts, setRestaurantMenuProducts] = useState<BarProduct[]>([]);
   const [restaurantBarProducts, setRestaurantBarProducts] = useState<BarProduct[]>([]);
   const [stockMap, setStockMap] = useState<Record<number, { quantite: number; unite: string }>>({});
+  const [tables, setTables] = useState<BarTable[]>([]);
   const [commandes, setCommandes] = useState<BarCommande[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,14 +64,6 @@ export const BarPage: React.FC = () => {
     SERVIE: 'Servie',
     ENCAISSEE: 'Encaissée',
     ANNULEE: 'Annulée',
-  };
-
-  const getOrderDisplayName = (order: BarCommande) => {
-    const clientName = String(order.client || '').trim();
-    if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') return clientName;
-
-    const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
-    return creatorName || clientName || 'Client anonyme';
   };
 
   const playOrderAlert = () => {
@@ -260,6 +254,21 @@ export const BarPage: React.FC = () => {
     await loadOrders();
   };
 
+  const getBarTableLabel = (tableId: number) => {
+    const tableNumber = tables.find((table) => table.id === tableId)?.numero;
+    return tableNumber ? normalizeVipTableLabel(tableNumber) : String(tableId);
+  };
+
+  const getOrderCreatorName = (order: BarCommande) =>
+    [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
+
+  const getOrderDisplayClientName = (order: BarCommande) => {
+    const clientName = String(order.client || '').trim();
+    return clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
+      ? clientName
+      : getOrderCreatorName(order) || 'Client anonyme';
+  };
+
   const handlePrintBarInvoice = (orderId: number) => {
     const order = commandes.find((commande) => commande.id === orderId);
     if (!order) {
@@ -271,8 +280,8 @@ export const BarPage: React.FC = () => {
       module: 'BAR',
       orderId: order.id,
       status: order.statut,
-      client: order.client,
-      table: order.table ? `Table ${order.table}` : order.observation || 'Sans table',
+      client: getOrderDisplayClientName(order),
+      table: order.table ? `Table ${getBarTableLabel(order.table)}` : order.observation || 'Sans table',
       date: order.created_at,
       notes: order.observation,
       items: order.items.map((item) => ({
@@ -295,7 +304,7 @@ export const BarPage: React.FC = () => {
     if (showLoading) setLoading(true);
     setError(null);
     try {
-      const [cocktailsRes, stockRes, restaurantProductsRes] = await Promise.all([
+      const [cocktailsRes, stockRes, restaurantProductsRes, tablesRes] = await Promise.all([
         barService.getBarProducts(),
         barService.getBarStock(),
         !canLoadRestaurantProducts
@@ -304,12 +313,14 @@ export const BarPage: React.FC = () => {
           console.warn('Impossible de charger les menus Pizza et Carte Sélectionner du Restaurant dans les commandes Bar', error);
           return null;
           }),
+        barService.getBarTables(),
       ]);
       if (requestVersion !== dataRequestVersion.current) return;
       const cocktailsData = Array.isArray(cocktailsRes) ? cocktailsRes : (cocktailsRes as { data?: BarProduct[] }).data;
       const stock = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: BarStockItem[] }).data;
       const baseCocktails = Array.isArray(cocktailsData) ? (cocktailsData as BarProduct[]) : [];
       setCocktails(baseCocktails);
+      setTables(Array.isArray(tablesRes) ? tablesRes : []);
       const restaurantProducts = restaurantProductsRes?.success && Array.isArray(restaurantProductsRes.data)
         ? restaurantProductsRes.data as Array<RestaurantProduct & { category_nom?: string }>
         : [];
@@ -470,6 +481,7 @@ export const BarPage: React.FC = () => {
           onUpdateStatut={handleUpdateStatut}
           onAppendItemsToTable={handleAppendItemsToTable}
           onEncaisserCommande={handleEncaisserCommande}
+          onPrintInvoice={handlePrintBarInvoice}
           cocktails={[...cocktails, ...restaurantMenuProducts]}
           stockMap={stockMap}
         />
@@ -499,8 +511,9 @@ export const BarPage: React.FC = () => {
             gradient="from-accent to-accent-2"
             pendingOrders={commandes.filter((commande) => commande.statut === 'Servie').map((commande) => ({
               id: commande.id,
-              client: getOrderDisplayName(commande),
-              table: commande.table,
+              client: getOrderDisplayClientName(commande),
+              creator: getOrderCreatorName(commande),
+              table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,
               created_at: commande.created_at,
               nombre_personnes: commande.nombre_personnes,
@@ -512,8 +525,9 @@ export const BarPage: React.FC = () => {
             }))}
             allOrders={commandes.filter((commande) => commande.statut !== 'Annulée').map((commande) => ({
               id: commande.id,
-              client: getOrderDisplayName(commande),
-              table: commande.table,
+              client: getOrderDisplayClientName(commande),
+              creator: getOrderCreatorName(commande),
+              table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,
               statut: commande.statut,
               moyen_paiement: commande.moyen_paiement,

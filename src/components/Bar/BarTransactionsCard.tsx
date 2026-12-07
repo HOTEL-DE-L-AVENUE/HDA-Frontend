@@ -7,12 +7,16 @@ import AuthService from '../../services/authService';
 import { printOrderReceipt } from '../../utils/thermalPrint';
 import type { BarOrderPayment, BarPaymentMethod } from '../../types/bar.type';
 import { isAdmin, isCashier, isManager } from '../../utils/permissions';
+import { normalizeVipTableLabel } from '../../utils/restaurantTables';
 
 interface Transaction {
   id: number;
   order_id?: number | null;
   table_id?: number | null;
+  table_numero?: string | null;
   client_name?: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
   moyen_paiement?: string;
   order_total?: number;
   product_id: number;
@@ -26,7 +30,9 @@ interface Transaction {
 interface OrderTransaction {
   orderId: number;
   tableId?: number | null;
+  tableLabel?: string;
   client: string;
+  creator?: string;
   paymentMethod?: string;
   total: number;
   createdAt: string;
@@ -80,7 +86,12 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       order = {
         orderId,
         tableId: transaction.table_id,
-        client: transaction.client_name || 'Client anonyme',
+        tableLabel: transaction.table_numero ? normalizeVipTableLabel(transaction.table_numero) : undefined,
+        client: transaction.client_name
+          && transaction.client_name.trim().toLocaleLowerCase('fr-FR') !== 'client anonyme'
+          ? transaction.client_name
+          : [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme',
+        creator: [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim(),
         paymentMethod: transaction.moyen_paiement,
         total: 0,
         createdAt: transaction.created_at,
@@ -109,7 +120,9 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       module: 'BAR',
       orderId: transaction.orderId,
       client: transaction.client,
-      table: transaction.tableId ? `Table ${transaction.tableId}` : '—',
+      table: transaction.tableLabel
+        ? `Table ${transaction.tableLabel}`
+        : transaction.tableId ? `Table ${transaction.tableId}` : '—',
       date: transaction.createdAt,
       cashier,
       terminal: 'BAR-CAISSE',
@@ -225,7 +238,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
                   <p className="text-xs text-slate-400">
-                    Vente Bar{transaction.tableId ? ` · Table ${transaction.tableId}` : ''} · {formatDate(transaction.createdAt)}
+                    Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {formatDate(transaction.createdAt)}
                     {transaction.paymentMethod ? ` · ${paymentLabels[transaction.paymentMethod.toUpperCase()] || transaction.paymentMethod}` : ''}
                   </p>
                 </div>

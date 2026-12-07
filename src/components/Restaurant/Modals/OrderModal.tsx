@@ -255,6 +255,32 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <button type="button" onClick={() => setShowLocationPicker(true)}>Changer</button>
           </div>
           <div className="restaurant-order-ticket-heading"><div><h3>Ticket de commande</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div><Plus size={19} aria-hidden="true" /></div>
+          <div className="flex items-end gap-2">
+            <Select
+              label="Client (facultatif)"
+              value={client}
+              onChange={(event) => setClient(event.target.value)}
+              disabled={Boolean(orderToEdit && canOnlyAddItems)}
+              options={[
+                { value: '', label: 'Client anonyme' },
+                ...clients.map((clientItem) => ({
+                  value: String(clientItem.id),
+                  label: `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}${clientItem.code_client ? ` (${clientItem.code_client})` : ''}`,
+                })),
+              ]}
+              className="min-w-0 flex-1"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onNewClient}
+              disabled={Boolean(orderToEdit && canOnlyAddItems)}
+              className="shrink-0"
+            >
+              <Plus size={16} />
+              Nouveau client
+            </Button>
+          </div>
           <div className="restaurant-order-fields">
             <Input label="Personnes" type="number" min="1" value={nombrePersonnes} onChange={(event) => setNombrePersonnes(event.target.value)} />
             <Select label="Paiement prévu" value={moyenPaiement} onChange={(event) => setMoyenPaiement(event.target.value)} options={[{ value: 'ESPECES', label: 'Espèces' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'TPE', label: 'TPE' }, { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'MVOLA', label: 'MVola' }, { value: 'GRATUIT', label: 'Gratuit' }]} />

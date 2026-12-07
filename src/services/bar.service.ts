@@ -110,7 +110,10 @@ type BarTransactionResponse = {
   id: number;
   order_id?: number | null;
   table_id?: number | null;
+  table_numero?: string | null;
   client_name?: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
   moyen_paiement?: BarPaymentMethod;
   product_id: number;
   quantite: number;

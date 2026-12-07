@@ -20,11 +20,14 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
   const paymentOrder = orders.find((order) => Number(order.id) === paymentOrderId) || null;
   const getOrderClientName = (order: any) => {
     const clientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim();
-    if (clientName) return clientName;
-    if (order.client?.prenom || order.client?.nom) {
-      return [order.client.prenom, order.client.nom].filter(Boolean).join(' ').trim();
-    }
-    return order.special_person_name?.trim() || 'Client anonyme';
+    const nestedClientName = order.client?.prenom || order.client?.nom
+      ? [order.client.prenom, order.client.nom].filter(Boolean).join(' ').trim()
+      : '';
+    const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
+    const names = [clientName, nestedClientName, order.special_person_name?.trim(), creatorName];
+    return names.find((name) =>
+      name && name.toLocaleLowerCase('fr-FR') !== 'client anonyme'
+    ) || 'Client anonyme';
   };
   const getOrderCreatorName = (order: any) => {
     const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();

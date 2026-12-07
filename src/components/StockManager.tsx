@@ -1303,11 +1303,15 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                         {order.created_at && <span className="inline-flex items-center gap-1 text-[11px] text-muted"><Clock3 size={12} />{new Date(order.created_at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
                       </div>
                       <h4 className="mt-2 truncate text-base font-semibold text-primary">
-                        {isRestaurant ? `Client / bénéficiaire : ${order.client || 'Client anonyme'}` : order.client || 'Client anonyme'}
+                        {isRestaurant
+                          ? `Client / bénéficiaire : ${order.client || 'Client anonyme'}`
+                          : isBar
+                            ? `Client : ${order.client || 'Client anonyme'}`
+                            : order.client || 'Client anonyme'}
                       </h4>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                         <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{order.table ? `Table ${order.table}` : 'Sans table'}</span>
-                        {isRestaurant && order.creator && <span>Saisie par : {order.creator}</span>}
+                        {(isRestaurant || isBar) && order.creator && <span>Saisie par : {order.creator}</span>}
                         {!!order.nombre_personnes && <span className="inline-flex items-center gap-1.5"><UsersRound size={13} />{order.nombre_personnes} personne{order.nombre_personnes > 1 ? 's' : ''}</span>}
                         {order.moyen_paiement && <span>Paiement prévu : {paymentLabels[order.moyen_paiement] || order.moyen_paiement}</span>}
                       </div>
@@ -1389,9 +1393,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm bg-emerald-500/10 text-emerald-400">↗</div>
                   <div>
                     <p className="text-white font-medium text-sm">
-                      Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : ''}{order.client || 'Client anonyme'}
+                      Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : isBar ? 'Client : ' : ''}{order.client || 'Client anonyme'}
                     </p>
-                    <p className="text-slate-500 text-xs">Vente Restaurant{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
+                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : 'Vente Restaurant'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">

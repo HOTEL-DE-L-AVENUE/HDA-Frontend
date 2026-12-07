@@ -490,11 +490,14 @@ export const RestaurantPage: React.FC = () => {
         const client = clients.find((candidate) => candidate.id === order.client_id);
         const clientName = client ? `${client.nom || ''} ${client.prenom || ''}`.trim() : `${order.client_nom || ''} ${order.client_prenom || ''}`.trim();
         const creatorName = `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim();
+        const displayClientName = clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
+          ? clientName
+          : order.special_person_name?.trim() || creatorName || 'Client anonyme';
         printOrderInvoice({
           module: 'RESTAURANT',
           orderId: numericId,
           status: order.statut || 'EN_ATTENTE',
-          client: creatorName || clientName || order.special_person_name || 'Client anonyme',
+          client: displayClientName,
           table: order.table_numero || order.table?.numero || order.location_type || order.table_id || '—',
           date: order.created_at,
           notes: order.notes,
