@@ -859,17 +859,6 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Marquer prête'}
               </Button>
             )}
-            {canServeOrder && commande.statut === 'En préparation' && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<CheckCircle2 size={14} />}
-                onClick={() => void handleStatusChange(commande.id, 'Servie')}
-                disabled={isUpdating}
-              >
-                {isUpdating ? '...' : 'Servir'}
-              </Button>
-            )}
             {canChangeOrderStatus && ['En attente', 'En préparation'].includes(commande.statut) && (
               <Button
                 size="sm"

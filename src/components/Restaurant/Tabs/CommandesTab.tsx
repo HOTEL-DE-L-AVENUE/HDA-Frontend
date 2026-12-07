@@ -142,7 +142,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     )},
     { key: 'actions', label: 'Actions', render: (order: Order) => (
       <div className="flex flex-wrap items-center justify-end gap-1">
-        {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
+        {['EN_ATTENTE', 'EN_COURS', 'SERVIE'].includes(order.statut) && (
           <Button size="sm" variant="secondary" icon={<Pencil size={14} />} onClick={() => onEditOrder(order)} title="Modifier" aria-label="Modifier la commande" />
         )}
         {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (

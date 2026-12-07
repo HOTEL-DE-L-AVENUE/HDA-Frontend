@@ -235,9 +235,14 @@ export const BarPage: React.FC = () => {
     try {
       await barService.updateBarOrderStatus(id, statuses[statut], moyenPaiement);
       await loadOrders();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erreur mise à jour statut commande bar:', error);
-      setError("Le statut de la commande bar n'a pas pu être mis à jour.");
+      const errorMessage = error?.response?.data?.error?.message
+        || error?.response?.data?.message
+        || (statut === 'Servie'
+          ? 'Impossible de servir cette commande. Elle doit d’abord être marquée prête.'
+          : "Le statut de la commande bar n'a pas pu être mis à jour.");
+      setError(errorMessage);
       throw error;
     }
   };
