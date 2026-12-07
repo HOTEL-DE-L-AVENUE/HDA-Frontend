@@ -127,7 +127,6 @@ export const BarCommandeView: React.FC<Props> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLocationSelectionOpen, setIsLocationSelectionOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<OrderLocationOption | null>(null);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
   const [isAppendingToActiveOrder, setIsAppendingToActiveOrder] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
@@ -825,7 +824,6 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleOpenPaymentModal = (commande: BarCommande) => {
     if (isChambreOrder(commande)) return;
     setPaymentOrder(commande);
-    setIsPaymentModalOpen(true);
   };
 
   const handleConfirmPayment = async (orderId: number, payments: BarPaymentAllocation[]) => {
@@ -1054,6 +1052,7 @@ export const BarCommandeView: React.FC<Props> = ({
             )}
             {canEncaisser && commande.statut === 'Servie' && !isChambreOrder(commande) && (
               <Button
+                type="button"
                 size="sm"
                 variant="primary"
                 icon={<DollarSign size={14} />}
@@ -1493,14 +1492,14 @@ export const BarCommandeView: React.FC<Props> = ({
       </Modal>
 
       <BarOrderPaymentModal
-        isOpen={isPaymentModalOpen}
+        isOpen={paymentOrder !== null}
         order={paymentOrder ? {
           id: paymentOrder.id,
           total: paymentOrder.total,
           solde_restant: paymentOrder.solde_restant,
           moyen_paiement: paymentOrder.moyen_paiement,
         } : null}
-        onClose={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }}
+        onClose={() => setPaymentOrder(null)}
         onConfirm={handleConfirmPayment}
       />
 
