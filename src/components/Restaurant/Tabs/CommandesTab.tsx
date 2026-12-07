@@ -7,6 +7,7 @@ import type { TableRestaurant } from '../../../types/restaurant';
 import AuthService from '../../../services/authService';
 import { isAdmin, isCashier, isManager } from '../../../utils/permissions';
 import { printOrderTicket } from '../../../utils/thermalPrint';
+import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
 
 const STATUTS_ORDER: Record<string, { label: string; variant: string }> = {
   EN_ATTENTE: { label: 'En attente', variant: 'warning' },
@@ -22,7 +23,7 @@ interface CommandesTabProps {
   tables: TableRestaurant[];
   products: any[];
   onUpdateStatus: (orderId: number, status: Order['statut']) => void;
-  onPayment: (orderId: number, paymentMethod?: string) => void | Promise<void>;
+  onPayment: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
   onNewOrder: () => void;
@@ -43,9 +44,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   onMoveOrder
 }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState('ESPECES');
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [tableFilter, setTableFilter] = useState('');
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
@@ -161,8 +159,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         {canEncaisser && order.statut === 'SERVIE' && (
           <Button size="sm" icon={<DollarSign size={14} />} onClick={() => {
             setPaymentOrderId(order.id);
-            setPaymentMethod(order.moyen_paiement_prevu || order.moyen_paiement || 'ESPECES');
-            setPaymentError(null);
           }}>Encaisser</Button>
         )}
         <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintOrder(order)} title="Imprimer le ticket de commande">
@@ -194,20 +190,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   });
 
   const data = sortedOrders.map(order => ({ ...order, id: String(order.id) }));
-
-  const handleConfirmPayment = async () => {
-    if (paymentOrderId === null) return;
-    try {
-      setIsProcessingPayment(true);
-      setPaymentError(null);
-      await onPayment(paymentOrderId, paymentMethod);
-      setPaymentOrderId(null);
-    } catch (error: any) {
-      setPaymentError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Le paiement n’a pas pu être confirmé.');
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
 
   return (
     <div className="rounded-2xl overflow-hidden w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
@@ -249,37 +231,12 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         </div>
       </Modal>
 
-      <Modal
+      <RestaurantPaymentModal
         isOpen={paymentOrderId !== null}
-        onClose={() => { if (!isProcessingPayment) setPaymentOrderId(null); }}
-        title={`Encaisser la commande #${paymentOrderId ?? ''}`}
-        size="sm"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-secondary">Choisissez le mode de paiement pour confirmer cette commande.</p>
-          {paymentError && <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{paymentError}</div>}
-          <Select
-            label="Mode de paiement"
-            value={paymentMethod}
-            onChange={(event) => setPaymentMethod(event.target.value)}
-            options={[
-              { value: 'ESPECES', label: 'Espèces' },
-              { value: 'CREDIT', label: 'Crédit' },
-              { value: 'TPE', label: 'TPE' },
-              { value: 'ORANGE_MONEY', label: 'Orange Money' },
-              { value: 'MVOLA', label: 'MVola' },
-              { value: 'GRATUIT', label: 'Gratuit' },
-            ]}
-          />
-          <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => { setPaymentOrderId(null); setPaymentError(null); }} disabled={isProcessingPayment} className="flex-1">Annuler</Button>
-            <Button type="button" onClick={() => void handleConfirmPayment()} disabled={isProcessingPayment} className="flex-1">
-              <CheckCircle2 size={16} />
-              {isProcessingPayment ? 'Confirmation...' : 'Confirmer'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        order={orders.find((order) => order.id === paymentOrderId) || null}
+        onClose={() => setPaymentOrderId(null)}
+        onConfirm={onPayment}
+      />
     </div>
   );
 };

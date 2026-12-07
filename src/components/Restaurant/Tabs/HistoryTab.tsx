@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarDays, History, RefreshCw } from 'lucide-react';
-import { Button, Input } from '../../UI';
+import { Button, Input, Modal, Select } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Order } from '../types';
@@ -26,6 +26,12 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
   const [paidOrders, setPaidOrders] = useState<RestaurantHistoryPayment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [paymentToCorrect, setPaymentToCorrect] = useState<RestaurantHistoryPayment | null>(null);
+  const [correctionMethod, setCorrectionMethod] = useState('ESPECES');
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const [isCorrecting, setIsCorrecting] = useState(false);
 
   useEffect(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
@@ -59,7 +65,26 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       .finally(() => { if (!cancelled) setIsLoading(false); });
 
     return () => { cancelled = true; };
-  }, [fromDate, toDate]);
+  }, [fromDate, toDate, refreshVersion]);
+
+  const submitCorrection = async () => {
+    if (!paymentToCorrect) return;
+    setIsCorrecting(true);
+    setCorrectionError(null);
+    try {
+      const response = await restaurantService.correctPayment(paymentToCorrect.payment_id, {
+        moyen_paiement: correctionMethod,
+        motif: correctionReason,
+      });
+      if (!response.success) throw new Error(response.message || 'La correction n’a pas été confirmée.');
+      setPaymentToCorrect(null);
+      setRefreshVersion((version) => version + 1);
+    } catch (correctionFailure: any) {
+      setCorrectionError(correctionFailure?.response?.data?.error?.message || correctionFailure?.response?.data?.message || correctionFailure?.message || 'La correction n’a pas pu être enregistrée.');
+    } finally {
+      setIsCorrecting(false);
+    }
+  };
 
   return (
     <div className="space-y-4 rounded-2xl border border-base bg-surface p-4 sm:p-6">
@@ -78,7 +103,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-secondary">{totalPayments} encaissement{totalPayments === 1 ? '' : 's'} sur la période</p>
+        <p className="text-sm text-secondary">{totalPayments} mouvement{totalPayments === 1 ? '' : 's'} de paiement sur la période</p>
         <Button type="button" variant="secondary" size="sm" onClick={() => { setFromDate(today); setToDate(today); }} disabled={isLoading}>
           <RefreshCw size={14} /> Aujourd’hui
         </Button>
@@ -105,9 +130,32 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                 {paidOrders.map((payment) => (
                   <div key={payment.payment_id} className="overflow-hidden rounded-xl border border-base bg-surface-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base px-4 py-2 text-xs text-muted">
-                      <span>Commande #{payment.order_id}{payment.table_numero ? ` · Table ${payment.table_numero}` : ''}</span>
-                      <span>{new Date(payment.date_paiement).toLocaleString('fr-FR')}</span>
+                      <span>
+                        Opération #{payment.payment_group_id ?? payment.payment_id} · Commande #{payment.order_id}{payment.table_numero ? ` · Table ${payment.table_numero}` : ''} · {payment.moyen_paiement || 'Mode inconnu'}
+                        {payment.is_reversed && <strong className="ml-2 text-amber-300">Corrigé</strong>}
+                        {payment.reversal_of_payment_id && <strong className="ml-2 text-red-300">Contrepassation</strong>}
+                        {payment.correction_of_payment_id && <strong className="ml-2 text-emerald-300">Remplacement</strong>}
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <strong className={payment.montant < 0 ? 'text-red-400' : 'text-primary'}>{formatCurrency(payment.montant)}</strong>
+                        <span>{new Date(payment.date_paiement).toLocaleString('fr-FR')}</span>
+                        {payment.can_correct && (
+                          <button
+                            type="button"
+                            className="rounded-lg border border-accent/40 px-2 py-1 text-accent hover:bg-accent/10"
+                            onClick={() => {
+                              setPaymentToCorrect(payment);
+                              setCorrectionMethod(payment.moyen_paiement || 'ESPECES');
+                              setCorrectionReason('');
+                              setCorrectionError(null);
+                            }}
+                          >
+                            Corriger
+                          </button>
+                        )}
+                      </span>
                     </div>
+                    {payment.correction_reason && <p className="border-b border-base px-4 py-2 text-xs text-amber-300">Correction : {payment.correction_reason}</p>}
                     {payment.items.length === 0 ? (
                       <p className="px-4 py-3 text-sm text-muted">Aucun article détaillé pour cette commande.</p>
                     ) : payment.items.map((item) => (
@@ -129,6 +177,48 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
           </section>
         </>
       )}
+      <Modal
+        isOpen={paymentToCorrect !== null}
+        onClose={() => { if (!isCorrecting) setPaymentToCorrect(null); }}
+        title={`Corriger le paiement #${paymentToCorrect?.payment_id ?? ''}`}
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">
+            Le montant de {formatCurrency(paymentToCorrect?.montant || 0)} sera conservé. L’ancienne écriture restera dans l’historique.
+          </p>
+          <Select
+            label="Mode de paiement correct"
+            value={correctionMethod}
+            onChange={(event) => setCorrectionMethod(event.target.value)}
+            options={[
+              { value: 'ESPECES', label: 'Espèces' },
+              { value: 'TPE', label: 'TPE' },
+              { value: 'MVOLA', label: 'MVola' },
+              { value: 'ORANGE_MONEY', label: 'Orange Money' },
+              { value: 'CREDIT', label: 'Crédit' },
+              { value: 'GRATUIT', label: 'Gratuit' },
+            ]}
+          />
+          <label className="block text-xs text-secondary">
+            <span className="mb-1 block font-medium">Motif obligatoire</span>
+            <textarea
+              value={correctionReason}
+              onChange={(event) => setCorrectionReason(event.target.value)}
+              maxLength={500}
+              rows={3}
+              className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent"
+            />
+          </label>
+          {correctionError && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{correctionError}</p>}
+          <div className="flex gap-3">
+            <Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setPaymentToCorrect(null)} className="flex-1">Annuler</Button>
+            <Button type="button" disabled={isCorrecting || !correctionReason.trim()} onClick={() => void submitCorrection()} className="flex-1">
+              {isCorrecting ? 'Enregistrement...' : 'Confirmer la correction'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

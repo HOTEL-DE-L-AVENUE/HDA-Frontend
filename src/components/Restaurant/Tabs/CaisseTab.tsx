@@ -1,11 +1,11 @@
 import React from 'react';
 import { CaisseManager } from '../../StockManager';
-import { Button, Modal, Select } from '../../UI';
 import { useState } from 'react';
+import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
 
 interface CaisseTabProps {
   orders?: any[];
-  onPayment?: (orderId: number, paymentMethod?: string) => void | Promise<void>;
+  onPayment?: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
   onInvoice?: (orderId: number) => void;
@@ -16,7 +16,7 @@ interface CaisseTabProps {
 
 export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onCloseAllOrders, onRefresh, onInvoice }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState('ESPECES');
+  const paymentOrder = orders.find((order) => Number(order.id) === paymentOrderId) || null;
   const getOrderPersonName = (order: any) => {
     const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
     if (creatorName) return creatorName;
@@ -63,29 +63,25 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
           id: Number(order.id),
           client: getOrderPersonName(order),
           table: order.table?.numero || order.table_numero || order.table_id,
-          total: getOrderTotal(order),
+          total: Number(order.solde_restant ?? getOrderTotal(order)),
           created_at: order.created_at,
           nombre_personnes: order.nombre_personnes,
           moyen_paiement: order.moyen_paiement,
           items: order.items,
         }))}
         onEncaisserCommande={onPayment ? async (orderId) => {
-          const order = orders.find((candidate) => Number(candidate.id) === Number(orderId));
-          setPaymentMethod(order?.moyen_paiement_prevu || order?.moyen_paiement || 'ESPECES');
           setPaymentOrderId(orderId);
         } : undefined}
         onInvoiceOrder={onInvoice}
         onCloseAllOrders={onCloseAllOrders}
         onRefresh={onRefresh}
       />
-      <Modal isOpen={paymentOrderId !== null} onClose={() => setPaymentOrderId(null)} title="Encaisser la commande" size="sm">
-        <div className="space-y-4">
-          <Select label="Mode de paiement" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} options={[
-            { value: 'TPE', label: 'TPE' }, { value: 'ESPECES', label: 'Espèces' }, { value: 'ORANGE_MONEY', label: 'Mobile Money — Orange Money' }, { value: 'MVOLA', label: 'Mobile Money — MVola' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'GRATUIT', label: 'Gratuit' },
-          ]} />
-          <div className="flex gap-2"><Button variant="secondary" onClick={() => setPaymentOrderId(null)}>Annuler</Button><Button onClick={async () => { if (paymentOrderId !== null) await onPayment?.(paymentOrderId, paymentMethod); setPaymentOrderId(null); }}>Confirmer l’encaissement</Button></div>
-        </div>
-      </Modal>
+      <RestaurantPaymentModal
+        isOpen={paymentOrderId !== null}
+        order={paymentOrder}
+        onClose={() => setPaymentOrderId(null)}
+        onConfirm={async (orderId, payments) => { await onPayment?.(orderId, payments); }}
+      />
     </div>
   );
 };

@@ -159,13 +159,20 @@ export const closeAllOrders = (order_ids: number[]) =>
 
 // ==================== PAIEMENTS ====================
 
+export interface RestaurantPaymentAllocation {
+  moyen_paiement: string;
+  montant: number;
+}
+
 export const processPayment = (data: {
   order_id: number;
-  montant: number;
-  moyen_paiement: string;
+  payments: RestaurantPaymentAllocation[];
   client_id?: number;
 }) =>
-  api.post<ApiResponse<{ payment_id: number }>>('/api/restaurant/payments', data).then(res => res.data);
+  api.post<ApiResponse<{ payment_ids: number[]; montant_encaisse: number; solde_restant: number; payee: boolean }>>('/api/restaurant/payments', data).then(res => res.data);
+
+export const correctPayment = (paymentId: number, data: { moyen_paiement: string; motif: string }) =>
+  api.post<ApiResponse<{ payment_id: number; motif: string }>>(`/api/restaurant/payments/${paymentId}/correct`, data).then(res => res.data);
 
 export const billToRoom = (data: { order_id: number; room_id: number }) =>
   api.post<ApiResponse<{ invoice_id: number }>>('/api/restaurant/bill-to-room', data).then(res => res.data);

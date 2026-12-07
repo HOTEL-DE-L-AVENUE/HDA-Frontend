@@ -16,6 +16,7 @@ import { HistoryTab } from '../components/Restaurant/Tabs/HistoryTab';
 import { InventaireTab } from '../components/Restaurant/Tabs/InventaireTab';
 import { RestaurantReports } from '../components/Restaurant/RestaurantReports';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
+import type { RestaurantPaymentAllocation } from '../components/Restaurant/Modals/RestaurantPaymentModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
 import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
 import { Button, Modal } from '../components/UI';
@@ -363,7 +364,7 @@ export const RestaurantPage: React.FC = () => {
     }
   };
 
-  const handlePayment = async (orderId: number | string, paymentMethod = 'ESPECES') => {
+  const handlePayment = async (orderId: number | string, payments: RestaurantPaymentAllocation[]) => {
     const numericId = Number(orderId);
     const order = orders.find(o => Number(o.id) === numericId);
     if (!order) {
@@ -373,20 +374,13 @@ export const RestaurantPage: React.FC = () => {
     // Une lecture lancée avant l'encaissement ne doit pas remplacer l'état plus récent.
     ordersRequestVersion.current += 1;
 
-    const calculatedMontant = Number(
-      order?.montant_total ||
-      (order as any)?.total ||
-      (order?.items && order.items.length > 0
-        ? order.items.reduce((s: number, i: any) => s + (Number(i.prix_unitaire || i.prix || 0) * Number(i.quantite || i.quantity || 1)), 0)
-        : 0)
-    );
+    const montantEncaisse = payments.reduce((sum, payment) => sum + Number(payment.montant), 0);
 
     // La commande ne doit passer en PAYEE qu'après confirmation de l'API.
     try {
       const res = await restaurantService.processPayment({
         order_id: numericId,
-        montant: calculatedMontant > 0 ? calculatedMontant : undefined as any,
-        moyen_paiement: paymentMethod,
+        payments,
         client_id: order?.client_id || undefined,
       });
       if (res && res.success) {
@@ -395,7 +389,7 @@ export const RestaurantPage: React.FC = () => {
         throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
       }
     } catch (err) {
-      console.warn('API payment échoué, bascule vers mode local:', err);
+      console.error('Échec de l’encaissement Restaurant:', err);
       if ((err as any)?.response?.status === 404) {
         await fetchOrders();
       }
@@ -403,13 +397,13 @@ export const RestaurantPage: React.FC = () => {
     }
 
     // Enregistrement dans le HDAContext (Caisse)
-    if (order || calculatedMontant > 0) {
+    if (order || montantEncaisse > 0) {
       dispatch({
         type: 'ADD_TRANSACTION',
         payload: {
           type: 'entree',
-          montant: calculatedMontant,
-          description: `Encaissement Commande #${numericId} ${order?.table?.numero ? '(Table ' + order.table.numero + ')' : ''}`,
+          montant: montantEncaisse,
+          description: `Encaissement Commande #${numericId} (${payments.map((payment) => payment.moyen_paiement).join(' + ')}) ${order?.table?.numero ? '(Table ' + order.table.numero + ')' : ''}`,
           categorie: 'Ventes Restaurant',
           userId: String(state.currentUser?.id || 'caisse'),
           module: 'restaurant',

@@ -51,6 +51,8 @@ export interface Order {
   table_id?: number | null;
   source_module: string;
   montant_total: number;
+  montant_paye?: number;
+  solde_restant?: number;
   statut: string;
   created_at: string;
   client_nom?: string;
@@ -73,6 +75,12 @@ export interface RestaurantHistoryPayment {
   montant: number;
   moyen_paiement: string | null;
   table_numero: string | null;
+  payment_group_id?: number;
+  reversal_of_payment_id?: number | null;
+  correction_of_payment_id?: number | null;
+  correction_reason?: string | null;
+  is_reversed?: boolean;
+  can_correct?: boolean;
   items: Array<{
     id: number;
     quantite: number;
