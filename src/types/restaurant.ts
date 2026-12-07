@@ -58,6 +58,7 @@ export interface Order {
   solde_restant?: number;
   statut: string;
   created_at: string;
+  created_by?: number | null;
   client_nom?: string;
   client_prenom?: string;
   creator_nom?: string | null;
@@ -70,6 +71,26 @@ export interface Order {
   location_type?: string | null;
   special_person_name?: string;
 }
+
+export type ActiveRestaurantOrder =
+  | (Order & { occupied: true; can_add: true })
+  | {
+      occupied: true;
+      can_add: false;
+      table_id: number;
+      statut: string;
+      creator_name: string | null;
+      details_available: boolean;
+      created_at?: string;
+      montant_total?: number;
+      items?: Array<{
+        product_nom: string;
+        quantite: number;
+        cuisson: string | null;
+        statut_cuisine: string | null;
+      }>;
+    }
+  | null;
 
 export interface RestaurantHistoryPayment {
   payment_id: number;

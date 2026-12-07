@@ -13,6 +13,19 @@ type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; 
 type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
 interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; onNewClient: () => void; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
 
+function getRestaurantOrderDraftKey(userId: number | string | undefined, table: string, location?: string) {
+  if (userId == null) return null;
+  const scope = location
+    ? `location-${location.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-table-${table || '0'}`
+    : `table-${table || 'unselected'}`;
+  return `hda.restaurant.order-draft.v2:${userId}:${scope}`;
+}
+
+function hasDraftContent(draft: OrderDraft) {
+  return draft.selectedItems.length > 0
+    || Boolean(draft.notes.trim() || draft.specialPersonName.trim() || draft.client || draft.nombrePersonnes !== '1' || draft.moyenPaiement !== 'ESPECES');
+}
+
 function parseOrderDraft(serialized: string): OrderDraft | null {
   try {
     const value = JSON.parse(serialized);
@@ -53,9 +66,6 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const currentUser = AuthService.getCurrentUser();
   const canOnlyAddItems = ['caisse', 'caissier', 'hotesse', 'serveur'].includes(currentUser?.role?.toLowerCase() || '');
   const currentUserId = currentUser?.id_admin ?? currentUser?.id;
-  const draftKey = currentUserId
-    ? `hda.restaurant.order-draft.v1:${currentUserId}:${orderToEdit ? `order-${orderToEdit.id}` : 'new'}`
-    : null;
   const [table, setTable] = useState('');
   const [client, setClient] = useState('');
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
@@ -72,105 +82,178 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [selectedProductForCooking, setSelectedProductForCooking] = useState<Product | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const draftKeyRef = useRef<string | null>(null);
   const skipNextDraftWriteRef = useRef(false);
   const draftBaselineRef = useRef('');
   const productsRef = useRef(products);
   productsRef.current = products;
+  const makeDraft = (draftTable = table, draftLocation = selectedLocation): OrderDraft => ({
+    table: draftTable,
+    client,
+    nombrePersonnes,
+    moyenPaiement,
+    specialPersonName,
+    notes,
+    selectedItems,
+    selectedLocation: draftLocation,
+  });
+  const persistDraft = (key: string | null, draft: OrderDraft) => {
+    if (!key) return false;
+    try {
+      if (hasDraftContent(draft)) localStorage.setItem(key, JSON.stringify(draft));
+      else localStorage.removeItem(key);
+      return true;
+    } catch {
+      setFeedback('Impossible de sauvegarder le brouillon sur cet appareil.');
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
     skipNextDraftWriteRef.current = true;
-    setDraftRestored(false);
-    setDraftNotice(null);
     setFeedback(null);
-
-    let savedDraft: OrderDraft | null = null;
+    const initialTable = String(orderToEdit?.table_id || orderToEdit?.table?.id || initialTableId || '');
+    const initialLocationValue = orderToEdit?.location_type || initialLocation;
+    const draftKey = orderToEdit ? null : getRestaurantOrderDraftKey(currentUserId, initialTable, initialLocationValue);
+    draftKeyRef.current = draftKey;
+    let restoredDraft: OrderDraft | null = null;
     if (draftKey) {
       try {
         const serialized = localStorage.getItem(draftKey);
-        if (serialized) {
-          savedDraft = parseOrderDraft(serialized);
-          if (!savedDraft) localStorage.removeItem(draftKey);
+        const parsed = serialized ? parseOrderDraft(serialized) : null;
+        if (parsed && parsed.table === initialTable && parsed.selectedLocation === initialLocationValue) {
+          restoredDraft = parsed;
+        } else if (serialized) {
+          localStorage.removeItem(draftKey);
         }
       } catch {
-        setFeedback('La sauvegarde locale du brouillon est inaccessible sur cet appareil.');
+        setFeedback('Impossible de récupérer le brouillon sur cet appareil.');
       }
-    } else {
-      setFeedback('Le brouillon ne peut pas être sauvegardé : identifiant utilisateur indisponible.');
     }
 
-    if (savedDraft) {
-      draftBaselineRef.current = JSON.stringify(savedDraft);
-      setTable(savedDraft.table);
-      setSelectedLocation(savedDraft.selectedLocation);
-      setClient(savedDraft.client);
-      setNombrePersonnes(savedDraft.nombrePersonnes);
-      setMoyenPaiement(savedDraft.moyenPaiement);
-      setSpecialPersonName(savedDraft.specialPersonName);
-      setNotes(savedDraft.notes);
-      setSelectedItems(savedDraft.selectedItems);
-      setDraftRestored(true);
-      setDraftNotice('Brouillon récupéré sur cet appareil.');
-    } else {
-      const items = orderToEdit?.items || [];
-      const initialDraft: OrderDraft = {
-        table: String(orderToEdit?.table_id || orderToEdit?.table?.id || initialTableId || ''),
-        client: String(orderToEdit?.client_id || orderToEdit?.client?.id || ''),
-        nombrePersonnes: String(orderToEdit?.nombre_personnes || 1),
-        moyenPaiement: orderToEdit?.moyen_paiement || orderToEdit?.moyen_paiement_prevu || 'ESPECES',
-        specialPersonName: orderToEdit?.special_person_name || '',
-        notes: orderToEdit?.notes || '',
-        selectedItems: mapOrderItems(items, productsRef.current),
-        selectedLocation: orderToEdit?.location_type || initialLocation,
-      };
-      draftBaselineRef.current = JSON.stringify(initialDraft);
-      setTable(initialDraft.table);
-      setSelectedLocation(initialDraft.selectedLocation);
-      setClient(initialDraft.client);
-      setNombrePersonnes(initialDraft.nombrePersonnes);
-      setMoyenPaiement(initialDraft.moyenPaiement);
-      setSpecialPersonName(initialDraft.specialPersonName);
-      setNotes(initialDraft.notes);
-      setSelectedItems(initialDraft.selectedItems);
-    }
+    setTable(restoredDraft?.table ?? initialTable);
+    setSelectedLocation(restoredDraft?.selectedLocation ?? initialLocationValue);
+    setClient(restoredDraft?.client ?? String(orderToEdit?.client_id || orderToEdit?.client?.id || ''));
+    setNombrePersonnes(restoredDraft?.nombrePersonnes ?? String(orderToEdit?.nombre_personnes || 1));
+    setMoyenPaiement(restoredDraft?.moyenPaiement ?? orderToEdit?.moyen_paiement ?? orderToEdit?.moyen_paiement_prevu ?? 'ESPECES');
+    setSpecialPersonName(restoredDraft?.specialPersonName ?? orderToEdit?.special_person_name ?? '');
+    setNotes(restoredDraft?.notes ?? orderToEdit?.notes ?? '');
+    setSelectedItems(restoredDraft?.selectedItems ?? mapOrderItems(orderToEdit?.items || [], productsRef.current));
+    setDraftRestored(Boolean(restoredDraft));
+    setDraftNotice(restoredDraft ? 'Brouillon récupéré pour cette table.' : null);
+    const initialDraft = restoredDraft || {
+      table: initialTable,
+      client: String(orderToEdit?.client_id || orderToEdit?.client?.id || ''),
+      nombrePersonnes: String(orderToEdit?.nombre_personnes || 1),
+      moyenPaiement: orderToEdit?.moyen_paiement || orderToEdit?.moyen_paiement_prevu || 'ESPECES',
+      specialPersonName: orderToEdit?.special_person_name || '',
+      notes: orderToEdit?.notes || '',
+      selectedItems: mapOrderItems(orderToEdit?.items || [], productsRef.current),
+      selectedLocation: initialLocationValue,
+    };
+    draftBaselineRef.current = JSON.stringify(initialDraft);
     setSearchTerm('');
     setMenuCategory('Toutes');
     setShowCookingModal(false);
     setSelectedProductForCooking(null);
-  }, [isOpen, orderToEdit, initialTableId, initialLocation, draftKey]);
+  }, [isOpen, orderToEdit, initialTableId, initialLocation, currentUserId]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || orderToEdit) return;
     if (skipNextDraftWriteRef.current) {
       skipNextDraftWriteRef.current = false;
       return;
     }
-    if (!draftKey) {
+    const activeDraftKey = draftKeyRef.current;
+    if (!activeDraftKey) {
       setFeedback('Le brouillon ne peut pas être sauvegardé : identifiant utilisateur indisponible.');
       return;
     }
-
-    const draft: OrderDraft = { table, client, nombrePersonnes, moyenPaiement, specialPersonName, notes, selectedItems, selectedLocation };
+    const draft = makeDraft();
     const serializedDraft = JSON.stringify(draft);
     if (serializedDraft === draftBaselineRef.current) return;
-    const hasDraftContent = selectedItems.length > 0 || Boolean(notes.trim() || specialPersonName.trim() || client || nombrePersonnes !== '1' || moyenPaiement !== 'ESPECES');
-    try {
-      if (!hasDraftContent) {
-        localStorage.removeItem(draftKey);
-        draftBaselineRef.current = serializedDraft;
+    if (persistDraft(activeDraftKey, draft)) draftBaselineRef.current = serializedDraft;
+  }, [isOpen, orderToEdit, table, client, nombrePersonnes, moyenPaiement, specialPersonName, notes, selectedItems, selectedLocation, draftRestored]);
+
+  const handleSelectLocation = (nextTable: string, nextLocation?: string) => {
+    if (!orderToEdit) {
+      const currentDraftKey = draftKeyRef.current;
+      const nextDraftKey = getRestaurantOrderDraftKey(currentUserId, nextTable, nextLocation);
+      if (currentDraftKey !== nextDraftKey) {
+        if (currentDraftKey && !persistDraft(currentDraftKey, makeDraft())) return;
+        let nextDraft: OrderDraft | null = null;
+        try {
+          const serialized = nextDraftKey ? localStorage.getItem(nextDraftKey) : null;
+          const parsed = serialized ? parseOrderDraft(serialized) : null;
+          if (parsed && parsed.table === nextTable && parsed.selectedLocation === nextLocation) {
+            nextDraft = parsed;
+          } else if (serialized && nextDraftKey) {
+            localStorage.removeItem(nextDraftKey);
+          }
+        } catch {
+          setFeedback('Impossible de charger le brouillon de cette table.');
+          return;
+        }
+
+        draftKeyRef.current = nextDraftKey;
+        skipNextDraftWriteRef.current = true;
+        const draftToRestore: OrderDraft = nextDraft || {
+          table: nextTable,
+          client: '',
+          nombrePersonnes: '1',
+          moyenPaiement: 'ESPECES',
+          specialPersonName: '',
+          notes: '',
+          selectedItems: [],
+          selectedLocation: nextLocation,
+        };
+        draftBaselineRef.current = JSON.stringify(draftToRestore);
+        setDraftRestored(Boolean(nextDraft));
+        setDraftNotice(nextDraft ? 'Brouillon récupéré pour cette table.' : null);
+        setClient(draftToRestore.client);
+        setNombrePersonnes(draftToRestore.nombrePersonnes);
+        setMoyenPaiement(draftToRestore.moyenPaiement);
+        setSpecialPersonName(draftToRestore.specialPersonName);
+        setNotes(draftToRestore.notes);
+        setSelectedItems(draftToRestore.selectedItems);
+      }
+    } else {
+      setSpecialPersonName('');
+    }
+
+    setTable(nextTable);
+    setSelectedLocation(nextLocation);
+    setShowLocationPicker(false);
+    setFeedback(null);
+  };
+
+  const closeModal = () => {
+    setShowCookingModal(false);
+    onClose();
+  };
+  const handleClose = () => {
+    const activeDraftKey = draftKeyRef.current;
+    if (activeDraftKey) {
+      try {
+        localStorage.removeItem(activeDraftKey);
+      } catch {
+        setFeedback('Impossible de supprimer le brouillon sur cet appareil.');
         return;
       }
-      localStorage.setItem(draftKey, serializedDraft);
-      draftBaselineRef.current = serializedDraft;
-    } catch {
-      setFeedback('Impossible de sauvegarder automatiquement le brouillon sur cet appareil.');
     }
-  }, [isOpen, draftKey, table, client, nombrePersonnes, moyenPaiement, specialPersonName, notes, selectedItems, selectedLocation, draftRestored]);
-
+    closeModal();
+  };
+  const handleBackdropClose = () => {
+    const activeDraftKey = draftKeyRef.current;
+    if (activeDraftKey && !persistDraft(activeDraftKey, makeDraft())) return;
+    closeModal();
+  };
   const handleDiscardDraft = () => {
-    if (!draftKey) return;
+    const activeDraftKey = draftKeyRef.current;
+    if (!activeDraftKey) return;
     try {
-      localStorage.removeItem(draftKey);
+      localStorage.removeItem(activeDraftKey);
     } catch {
       setFeedback('Impossible de supprimer le brouillon sauvegardé.');
       return;
@@ -179,28 +262,23 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setDraftRestored(false);
     setDraftNotice(null);
     setFeedback(null);
-    setTable(String(orderToEdit?.table_id || orderToEdit?.table?.id || initialTableId || ''));
-    setSelectedLocation(orderToEdit?.location_type || initialLocation);
-    setClient(String(orderToEdit?.client_id || orderToEdit?.client?.id || ''));
-    setNombrePersonnes(String(orderToEdit?.nombre_personnes || 1));
-    setMoyenPaiement(orderToEdit?.moyen_paiement || orderToEdit?.moyen_paiement_prevu || 'ESPECES');
-    setSpecialPersonName(orderToEdit?.special_person_name || '');
-    setNotes(orderToEdit?.notes || '');
-    const resetItems = mapOrderItems(orderToEdit?.items || [], productsRef.current);
-    setSelectedItems(resetItems);
+    setClient('');
+    setNombrePersonnes('1');
+    setMoyenPaiement('ESPECES');
+    setSpecialPersonName('');
+    setNotes('');
+    setSelectedItems([]);
     draftBaselineRef.current = JSON.stringify({
-      table: String(orderToEdit?.table_id || orderToEdit?.table?.id || initialTableId || ''),
-      client: String(orderToEdit?.client_id || orderToEdit?.client?.id || ''),
-      nombrePersonnes: String(orderToEdit?.nombre_personnes || 1),
-      moyenPaiement: orderToEdit?.moyen_paiement || orderToEdit?.moyen_paiement_prevu || 'ESPECES',
-      specialPersonName: orderToEdit?.special_person_name || '',
-      notes: orderToEdit?.notes || '',
-      selectedItems: resetItems,
-      selectedLocation: orderToEdit?.location_type || initialLocation,
+      table,
+      client: '',
+      nombrePersonnes: '1',
+      moyenPaiement: 'ESPECES',
+      specialPersonName: '',
+      notes: '',
+      selectedItems: [],
+      selectedLocation,
     } satisfies OrderDraft);
   };
-
-  const handleClose = () => { setShowCookingModal(false); onClose(); };
   const addProductToOrder = (product: Product, cuisson?: string) => setSelectedItems((previous) => { const existing = previous.find((item) => item.source_module !== 'BAR' && item.product_id === product.id && item.cuisson === cuisson); if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item); return [...previous, { product_id: product.id, source_module: 'RESTAURANT', nom: product.nom, quantite: 1, prix: product.prix_vente, cuisson }]; });
   const addBarDrinkToOrder = (drink: BarProduct) => setSelectedItems((previous) => { const existing = previous.find((item) => item.source_module === 'BAR' && item.source_product_id === drink.id); if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item); return [...previous, { product_id: 0, source_module: 'BAR', source_product_id: drink.id, nom: drink.nom, quantite: 1, prix: Number(drink.prix) || 0 }]; });
   const handleAddItem = (product: Product) => { if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) { setSelectedProductForCooking(product); setShowCookingModal(true); return; } addProductToOrder(product); };
@@ -215,9 +293,53 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
     : 'Choisir une table');
 
-  const handleSubmit = async (event: React.FormEvent) => { event.preventDefault(); if (!table || selectedItems.length === 0) { setFeedback('Sélectionnez une table et au moins un article.'); return; } if (selectedLocation && !specialPersonName.trim()) { setFeedback('Saisissez le nom de la personne avant de créer la commande.'); return; } try { await onSubmit({ ...(orderToEdit ? { id: orderToEdit.id } : {}), table_id: Number(table), client_id: client ? Number(client) : 0, special_person_name: specialPersonName.trim() || undefined, location_type: selectedLocation, nombre_personnes: Number(nombrePersonnes) || 1, moyen_paiement: moyenPaiement, notes, montant_total: total, items: selectedItems.map((item) => ({ product_id: item.product_id || undefined, source_module: item.source_module, source_product_id: item.source_product_id, nom: item.nom, quantite: item.quantite, prix_unitaire: item.prix, cuisson: item.cuisson })) }); if (draftKey) { try { localStorage.removeItem(draftKey); } catch { setFeedback('Commande enregistrée, mais le brouillon local n’a pas pu être supprimé.'); } } handleClose(); } catch (error) { console.error('Erreur modification commande restaurant:', error); setFeedback('La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.'); } };
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!table || selectedItems.length === 0) {
+      setFeedback('Sélectionnez une table et au moins un article.');
+      return;
+    }
+    if (selectedLocation && !specialPersonName.trim()) {
+      setFeedback('Saisissez le nom de la personne avant de créer la commande.');
+      return;
+    }
+    try {
+      await onSubmit({
+        ...(orderToEdit ? { id: orderToEdit.id } : {}),
+        table_id: Number(table),
+        client_id: client ? Number(client) : 0,
+        special_person_name: specialPersonName.trim() || undefined,
+        location_type: selectedLocation,
+        nombre_personnes: Number(nombrePersonnes) || 1,
+        moyen_paiement: moyenPaiement,
+        notes,
+        montant_total: total,
+        items: selectedItems.map((item) => ({
+          product_id: item.product_id || undefined,
+          source_module: item.source_module,
+          source_product_id: item.source_product_id,
+          nom: item.nom,
+          quantite: item.quantite,
+          prix_unitaire: item.prix,
+          cuisson: item.cuisson,
+        })),
+      });
+      const activeDraftKey = draftKeyRef.current;
+      if (activeDraftKey) {
+        try {
+          localStorage.removeItem(activeDraftKey);
+        } catch {
+          setFeedback('Commande enregistrée, mais le brouillon n’a pas pu être supprimé.');
+        }
+      }
+      closeModal();
+    } catch (error) {
+      console.error('Erreur modification commande restaurant:', error);
+      setFeedback('La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.');
+    }
+  };
 
-  return <><Modal isOpen={isOpen && !showLocationPicker} onClose={handleClose} title={orderToEdit ? (canOnlyAddItems ? 'Ajouter au ticket · Restaurant' : 'Modifier la commande · Restaurant') : 'Nouvelle commande · Restaurant'} size="full" panelClassName="restaurant-order-modal" headerClassName="restaurant-order-header" bodyClassName="restaurant-order-body">
+  return <><Modal isOpen={isOpen && !showLocationPicker} onClose={handleClose} onBackdropClick={handleBackdropClose} title={orderToEdit ? (canOnlyAddItems ? 'Ajouter au ticket · Restaurant' : 'Modifier la commande · Restaurant') : 'Nouvelle commande · Restaurant'} size="full" panelClassName="restaurant-order-modal" headerClassName="restaurant-order-header" bodyClassName="restaurant-order-body">
     <form onSubmit={handleSubmit} className="restaurant-order-form">
       {feedback && <div role="alert" className="restaurant-order-feedback">{feedback}</div>}
       {draftRestored && draftNotice && <div role="status" className="restaurant-order-draft-notice"><span>{draftNotice}</span><button type="button" onClick={handleDiscardDraft}>Effacer le brouillon</button></div>}
@@ -323,7 +445,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <button
               key={restaurantTable.id}
               type="button"
-              onClick={() => { setTable(String(restaurantTable.id)); setSelectedLocation(undefined); setSpecialPersonName(''); setShowLocationPicker(false); }}
+              onClick={() => handleSelectLocation(String(restaurantTable.id))}
               aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}`}
               className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'}`}
             >
@@ -332,7 +454,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             </button>
           );
         })}
-        {['Gratuit', 'Pocker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => { setTable('0'); setSelectedLocation(location); setSpecialPersonName(''); setShowLocationPicker(false); }} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
+        {['Gratuit', 'Pocker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => handleSelectLocation('0', location)} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
       </div>
       <Button variant="danger" size="sm" type="button" onClick={() => setShowLocationPicker(false)} className="w-auto self-end rounded-md px-3 py-1.5">Annuler</Button>
     </div>

@@ -101,6 +101,7 @@ export function DataTable<T extends { id: string | number }>({ data, columns, ti
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onBackdropClick?: () => void;
   title: React.ReactNode;
   headerExtra?: React.ReactNode;
   children: React.ReactNode;
@@ -110,7 +111,7 @@ interface ModalProps {
   bodyClassName?: string;
 }
 
-export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, headerExtra, children, size = 'md', panelClassName = '', headerClassName = '', bodyClassName = '' }) => {
+export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, onBackdropClick = onClose, title, headerExtra, children, size = 'md', panelClassName = '', headerClassName = '', bodyClassName = '' }) => {
   useEffect(() => {
     if (!isOpen) return;
 
@@ -134,7 +135,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, headerExtr
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onBackdropClick} />
       <div
         role="dialog"
         aria-modal="true"
