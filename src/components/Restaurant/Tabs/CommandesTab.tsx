@@ -47,7 +47,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   onEditOrder,
   onMoveOrder
 }) => {
-  const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
+  const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [tableFilter, setTableFilter] = useState('');
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
@@ -171,9 +171,14 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => onCancel(order.id)} title="Annuler la commande" aria-label="Annuler la commande" />
         )}
         {canEncaisser && order.statut === 'SERVIE' && (
-          <Button size="sm" icon={<DollarSign size={14} />} onClick={() => {
-            setPaymentOrderId(order.id);
-          }}>Encaisser</Button>
+          <Button
+            type="button"
+            size="sm"
+            icon={<DollarSign size={14} />}
+            onClick={() => setPaymentOrder({ ...order, id: Number(order.id) })}
+          >
+            Encaisser
+          </Button>
         )}
         {canPrintOrderTicket && (
           <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintOrder(order)} title="Imprimer le ticket de commande">
@@ -256,9 +261,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       </Modal>
 
       <RestaurantPaymentModal
-        isOpen={paymentOrderId !== null}
-        order={orders.find((order) => order.id === paymentOrderId) || null}
-        onClose={() => setPaymentOrderId(null)}
+        isOpen={paymentOrder !== null}
+        order={paymentOrder}
+        onClose={() => setPaymentOrder(null)}
         onConfirm={onPayment}
       />
     </div>
