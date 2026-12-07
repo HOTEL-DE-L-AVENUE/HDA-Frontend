@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Search, AlertCircle, Package, Loader2, DollarSign,
 import api from '../lib/api';
 import { DataTable, Modal, Input, Select, Button, Badge, CaisseCard } from './UI';
 import BarTransactionsCard from './Bar/BarTransactionsCard';
+import { BarOrderPaymentModal, type BarPaymentAllocation } from './Bar/BarOrderPaymentModal';
 import { formatCurrency } from '../utils/data';
 import AuthService from '../services/authService';
 import { isAdmin } from '../utils/permissions';
@@ -461,24 +462,30 @@ interface CaisseManagerProps {
   pendingOrders?: Array<{
     id: number;
     client?: string;
+    creator?: string;
     table?: string | number;
     total: number;
     created_at?: string;
     nombre_personnes?: number;
     moyen_paiement?: string;
+    montant_paye?: number;
+    solde_restant?: number;
     items?: Array<{ nom?: string; product_nom?: string; quantite: number; prix?: number; prix_unitaire?: number }>;
   }>;
   allOrders?: Array<{
     id: number;
     client?: string;
+    creator?: string;
     table?: string | number;
     total: number;
     statut?: string;
     moyen_paiement?: string;
+    montant_paye?: number;
+    solde_restant?: number;
     created_at?: string;
     items?: Array<{ nom?: string; quantite: number; prix?: number; categorie?: string }>;
   }>;
-  onEncaisserCommande?: (orderId: number, paymentMethod?: string) => Promise<void> | void;
+  onEncaisserCommande?: (orderId: number, payment?: string | BarPaymentAllocation[]) => Promise<void> | void;
   onInvoiceOrder?: (orderId: number) => void;
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
@@ -544,8 +551,6 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const [transactionsRefreshTrigger, setTransactionsRefreshTrigger] = useState(0);
   const [processingOrderId, setProcessingOrderId] = useState<number | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
-  const [orderPaymentMethod, setOrderPaymentMethod] = useState('ESPECES');
-  const [orderPaymentError, setOrderPaymentError] = useState<string | null>(null);
 
   const isBar = module === 'bar';
   const isRestaurant = module === 'restaurant';
@@ -554,6 +559,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order));
   const nextUnpaidOrder = unpaidOrders[0];
   const nextUnpaidOrderCanBePaid = nextUnpaidOrder ? isServedOrder(nextUnpaidOrder) : false;
+  const paymentOrder = allOrders.find((order) => order.id === paymentOrderId) ?? null;
   // const isHebergement = module === 'hebergement'; // COMMENTED OUT
   const isHebergement = false; // Disabled
   const isHotel = module === 'hotel';
@@ -719,11 +725,12 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       }))
     : allRestaurantTransactions;
 
-  const handleEncaisserCommande = async (orderId: number, paymentMethod?: string) => {
+  const handleEncaisserCommande = async (orderId: number, payment?: string | BarPaymentAllocation[]) => {
     if (onEncaisserCommande) {
       setProcessingOrderId(orderId);
       try {
-        await onEncaisserCommande(orderId, paymentMethod);
+        await onEncaisserCommande(orderId, payment);
+        setTransactionsRefreshTrigger((version) => version + 1);
         if (isBackendCaisse) {
           try {
             const [txs, stats] = await Promise.all([
@@ -956,8 +963,6 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     setCloseOrdersError(null);
     if (isBar) {
       setPaymentOrderId(orderId);
-      setOrderPaymentMethod('ESPECES');
-      setOrderPaymentError(null);
       return;
     }
     void handleEncaisserCommande(orderId);
@@ -1093,7 +1098,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                   <p className="font-semibold text-primary">Commande #{nextUnpaidOrder.id} · {nextUnpaidOrder.client || 'Client anonyme'}</p>
                   <p className="mt-1 text-xs text-muted">
                     {nextUnpaidOrder.table ? `Table ${nextUnpaidOrder.table} · ` : ''}
-                    {nextUnpaidOrder.statut || 'Statut inconnu'} · {formatCurrency(nextUnpaidOrder.total)}
+                    {nextUnpaidOrder.statut || 'Statut inconnu'} · {formatCurrency(nextUnpaidOrder.solde_restant ?? nextUnpaidOrder.total)}
                   </p>
                   {!nextUnpaidOrderCanBePaid && (
                     <p className="mt-2 text-xs text-amber-300">Cette commande doit d’abord être marquée « Servie » par le personnel autorisé.</p>
@@ -1297,9 +1302,16 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                         <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-1 text-[10px] font-semibold text-emerald-300">Servie</span>
                         {order.created_at && <span className="inline-flex items-center gap-1 text-[11px] text-muted"><Clock3 size={12} />{new Date(order.created_at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
                       </div>
-                      <h4 className="mt-2 truncate text-base font-semibold text-primary">{order.client || 'Client anonyme'}</h4>
+                      <h4 className="mt-2 truncate text-base font-semibold text-primary">
+                        {isRestaurant
+                          ? `Client / bénéficiaire : ${order.client || 'Client anonyme'}`
+                          : isBar
+                            ? `Client : ${order.client || 'Client anonyme'}`
+                            : order.client || 'Client anonyme'}
+                      </h4>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                         <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{order.table ? `Table ${order.table}` : 'Sans table'}</span>
+                        {(isRestaurant || isBar) && order.creator && <span>Saisie par : {order.creator}</span>}
                         {!!order.nombre_personnes && <span className="inline-flex items-center gap-1.5"><UsersRound size={13} />{order.nombre_personnes} personne{order.nombre_personnes > 1 ? 's' : ''}</span>}
                         {order.moyen_paiement && <span>Paiement prévu : {paymentLabels[order.moyen_paiement] || order.moyen_paiement}</span>}
                       </div>
@@ -1319,8 +1331,8 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                     </div>
                     <div className="flex flex-col gap-3 border-t border-base pt-3 lg:min-w-48 lg:items-end lg:border-0 lg:pt-0">
                       <div className="lg:text-right">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Total à payer</p>
-                        <p className="mt-0.5 text-xl font-bold text-accent tabular-nums">{formatCurrency(order.total)}</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{isBar ? 'Solde restant' : 'Total à payer'}</p>
+                        <p className="mt-0.5 text-xl font-bold text-accent tabular-nums">{formatCurrency(isBar ? order.solde_restant ?? order.total : order.total)}</p>
                       </div>
                       <div className="flex w-full gap-2 lg:w-auto">
                         {onInvoiceOrder && (
@@ -1336,9 +1348,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                         )}
                         {onEncaisserCommande && <Button size="sm" icon={isProcessing ? <Loader2 size={14} className="animate-spin" /> : <DollarSign size={14} />} onClick={() => {
                           if (isBar) {
-                            setPaymentOrderId(order.id);
-                            setOrderPaymentMethod('ESPECES');
-                            setOrderPaymentError(null);
+                            startOrderPayment(order.id);
                           } else {
                             void handleEncaisserCommande(order.id);
                           }
@@ -1354,45 +1364,17 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       </section>
 
       {isBar && (
-        <Modal
+        <BarOrderPaymentModal
           isOpen={paymentOrderId !== null}
-          onClose={() => { if (processingOrderId === null) { setPaymentOrderId(null); setOrderPaymentError(null); } }}
-          title={`Encaisser la commande #${paymentOrderId ?? ''}`}
-          size="sm"
-        >
-          <div className="space-y-4">
-            <p className="text-sm text-secondary">Choisissez le mode de paiement avant de confirmer l’encaissement.</p>
-            {orderPaymentError && <div role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{orderPaymentError}</div>}
-            <Select
-              label="Mode de paiement"
-              value={orderPaymentMethod}
-              onChange={(event) => setOrderPaymentMethod(event.target.value)}
-              options={[
-                { value: 'ESPECES', label: 'Espèces' },
-                { value: 'TPE', label: 'TPE' },
-                { value: 'ORANGE_MONEY', label: 'Mobile Money — Orange Money' },
-                { value: 'MVOLA', label: 'Mobile Money — MVola' },
-                { value: 'CREDIT', label: 'Crédit' },
-                { value: 'GRATUIT', label: 'Gratuit' },
-              ]}
-            />
-            <div className="flex gap-3 pt-1">
-              <Button variant="secondary" type="button" onClick={() => { setPaymentOrderId(null); setOrderPaymentError(null); }} disabled={processingOrderId !== null} className="flex-1">Annuler</Button>
-              <Button type="button" onClick={async () => {
-                if (paymentOrderId === null) return;
-                setOrderPaymentError(null);
-                try {
-                  await handleEncaisserCommande(paymentOrderId, orderPaymentMethod);
-                  setPaymentOrderId(null);
-                } catch (error: any) {
-                  setOrderPaymentError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Le paiement n’a pas pu être confirmé.');
-                }
-              }} disabled={processingOrderId !== null} className="flex-1">
-                {processingOrderId !== null ? 'Confirmation…' : 'Confirmer l’encaissement'}
-              </Button>
-            </div>
-          </div>
-        </Modal>
+          order={paymentOrder ? {
+            id: paymentOrder.id,
+            total: paymentOrder.total,
+            solde_restant: paymentOrder.solde_restant,
+            moyen_paiement: paymentOrder.moyen_paiement,
+          } : null}
+          onClose={() => setPaymentOrderId(null)}
+          onConfirm={handleEncaisserCommande}
+        />
       )}
 
       {/* Transactions adaptées au module */}
@@ -1410,8 +1392,10 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm bg-emerald-500/10 text-emerald-400">↗</div>
                   <div>
-                    <p className="text-white font-medium text-sm">Commande #{order.id} · {order.client || 'Client anonyme'}</p>
-                    <p className="text-slate-500 text-xs">Vente Restaurant{order.table ? ` · Table ${order.table}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
+                    <p className="text-white font-medium text-sm">
+                      Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : isBar ? 'Client : ' : ''}{order.client || 'Client anonyme'}
+                    </p>
+                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : 'Vente Restaurant'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">

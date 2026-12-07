@@ -9,6 +9,8 @@ type HistoryTab = 'paf' | 'caisse';
 type CashHistoryOrder = {
   id: number;
   client: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
   table: number;
   total: number;
   observation?: string;
@@ -79,6 +81,12 @@ const cashLocation = (order: CashHistoryOrder) => {
   if (kind === 'POKER' || kind === 'POCKER' || kind === 'POKER GRATUIT' || kind === 'POCKER GRATUIT') return 'Table Poker';
   if (kind === 'GRATUIT' || (order.table === 0 && order.moyen_paiement === 'GRATUIT')) return 'Table Gratuit';
   return `Table ${order.table}`;
+};
+
+const getCashOrderClientName = (order: CashHistoryOrder) => {
+  const clientName = String(order.client || '').trim();
+  if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') return clientName;
+  return [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme';
 };
 
 export const BarHistory: React.FC = () => {
@@ -323,7 +331,7 @@ export const BarHistory: React.FC = () => {
         <div className="space-y-4">
           <div className="space-y-3">
             {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{order.client || 'Client non renseigné'}</p><p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong></div></article>
+              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p><p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong></div></article>
             ))}
           </div>
 

@@ -108,6 +108,9 @@ export const getOrders = (params?: {
 export const getOrderById = (id: number) =>
   api.get<ApiResponse<Order>>(`/api/restaurant/orders/${id}/detail`).then(res => res.data);
 
+export const getActiveOrderByTable = (tableId: number) =>
+  api.get<ApiResponse<Order | null>>(`/api/restaurant/orders/active-by-table/${tableId}`).then(res => res.data);
+
 export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
   api.get<ApiResponse<{
     total_payments: number;
@@ -148,6 +151,14 @@ export const updateOrder = (id: number, data: {
 export const updateOrderStatus = (id: number, statut: string) =>
   api.put<ApiResponse<Order>>(`/api/restaurant/orders/${id}/status`, { statut }).then(res => res.data);
 
+export const getKitchenOrders = () =>
+  api.get<ApiResponse<Order[]>>('/api/restaurant/kitchen/orders').then(res => res.data);
+
+export const markKitchenOrderItemReady = (itemId: number) =>
+  api.put<ApiResponse<{ order_id: number; statut: string; already_ready: boolean }>>(
+    `/api/restaurant/kitchen/items/${itemId}/ready`
+  ).then(res => res.data);
+
 export const deleteOrder = (id: number) =>
   api.delete<ApiResponse<null>>(`/api/restaurant/orders/${id}`).then(res => res.data);
 
@@ -156,13 +167,20 @@ export const closeAllOrders = (order_ids: number[]) =>
 
 // ==================== PAIEMENTS ====================
 
+export interface RestaurantPaymentAllocation {
+  moyen_paiement: string;
+  montant: number;
+}
+
 export const processPayment = (data: {
   order_id: number;
-  montant: number;
-  moyen_paiement: string;
+  payments: RestaurantPaymentAllocation[];
   client_id?: number;
 }) =>
-  api.post<ApiResponse<{ payment_id: number }>>('/api/restaurant/payments', data).then(res => res.data);
+  api.post<ApiResponse<{ payment_ids: number[]; montant_encaisse: number; solde_restant: number; payee: boolean }>>('/api/restaurant/payments', data).then(res => res.data);
+
+export const correctPayment = (paymentId: number, data: { moyen_paiement: string; motif: string }) =>
+  api.post<ApiResponse<{ payment_id: number; motif: string }>>(`/api/restaurant/payments/${paymentId}/correct`, data).then(res => res.data);
 
 export const billToRoom = (data: { order_id: number; room_id: number }) =>
   api.post<ApiResponse<{ invoice_id: number }>>('/api/restaurant/bill-to-room', data).then(res => res.data);
@@ -256,6 +274,8 @@ export const createProduct = (data: {
   subcategory_id?: number;
   portion_size?: number;
   portion_unite?: string;
+  afficher_dans_bar?: boolean;
+  envoyer_en_cuisine?: boolean;
   ingredients?: RestaurantRecipeIngredient[];
 }) =>
   api.post('/api/restaurant/products', data).then(res => res.data);
@@ -267,6 +287,7 @@ export const getNextRestaurantProductCode = () =>
 export const updateProduct = (id: number, data: Partial<{
   nom: string; unite: string; prix_achat: number; prix_vente: number;
   actif: boolean; type_produit: string; category_id: number | null;
+  afficher_dans_bar: boolean; envoyer_en_cuisine: boolean;
 }>) =>
   api.put(`/api/restaurant/products/${id}`, data).then(res => res.data);
 

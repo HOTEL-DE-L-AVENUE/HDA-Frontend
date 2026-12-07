@@ -11,7 +11,13 @@ interface Props {
 
 export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = false }) => {
   const currentUser = AuthService.getCurrentUser();
-  const visibleTabs = filterTabsByRole([...BAR_TABS], currentUser?.role)
+  const role = currentUser?.role?.toLowerCase();
+  const cashier = role === 'caisse' || role === 'caissier';
+  const roleTabs = filterTabsByRole([...BAR_TABS], currentUser?.role);
+  const reportTab = BAR_TABS.find((tab) => tab.id === 'rapports');
+  const visibleTabs = (cashier && reportTab && !roleTabs.some((tab) => tab.id === 'rapports')
+    ? [...roleTabs, reportTab]
+    : roleTabs)
     .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
 
   return (

@@ -5,12 +5,15 @@ import { Plus, Trash2, XCircle, Pencil, CheckCircle2, MapPin, Printer, ChefHat, 
 import type { Order } from '../types';
 import type { TableRestaurant } from '../../../types/restaurant';
 import AuthService from '../../../services/authService';
-import { isAdmin, isCashier, isManager } from '../../../utils/permissions';
+import { canServeRestaurantOrder, canStartRestaurantOrder, isAdmin, isCashier, isManager } from '../../../utils/permissions';
 import { printOrderTicket } from '../../../utils/thermalPrint';
+import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
+import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
 
 const STATUTS_ORDER: Record<string, { label: string; variant: string }> = {
   EN_ATTENTE: { label: 'En attente', variant: 'warning' },
-  EN_COURS: { label: 'En cours', variant: 'info' },
+  EN_COURS: { label: 'En cours de traitement', variant: 'info' },
+  PRETE: { label: 'Prête', variant: 'success' },
   SERVIE: { label: 'Servie', variant: 'success' },
   PAYE: { label: 'Payée', variant: 'success' },
   PAYEE: { label: 'Payée', variant: 'success' },
@@ -22,7 +25,8 @@ interface CommandesTabProps {
   tables: TableRestaurant[];
   products: any[];
   onUpdateStatus: (orderId: number, status: Order['statut']) => void;
-  onPayment: (orderId: number, paymentMethod?: string) => void | Promise<void>;
+  onPayment: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
+  onPrintInvoice: (orderId: number) => void;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
   onNewOrder: () => void;
@@ -36,6 +40,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   products,
   onUpdateStatus,
   onPayment,
+  onPrintInvoice,
   onCancel,
   onDelete,
   onNewOrder,
@@ -43,22 +48,26 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   onMoveOrder
 }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState('ESPECES');
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [tableFilter, setTableFilter] = useState('');
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
   const currentUser = AuthService.getCurrentUser();
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const role = currentUser?.role?.toLowerCase();
-  const canChangeOrderStatus =
-    isAdmin(currentUser)
-    || isManager(currentUser)
-    || isCashier(currentUser)
-    || role === 'hotesse'
-    || role === 'serveur';
+  const canStartOrder = canStartRestaurantOrder(currentUser);
+  const canServeOrder = canServeRestaurantOrder(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
+  const canPrintOrderTicket = role !== 'hotesse';
+  const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
+  const canCancelOrder = (order: Order) => {
+    if (['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut)) return false;
+    if (isAdmin(currentUser) || isManager(currentUser)) return true;
+    const userId = Number(currentUser?.id_admin ?? currentUser?.id);
+    return role === 'hotesse'
+      && order.statut === 'EN_ATTENTE'
+      && Number.isSafeInteger(userId)
+      && Number(order.created_by) === userId;
+  };
   const handleChangeOrderStatus = async (orderId: number, status: Order['statut']) => {
     try {
       setStatusError(null);
@@ -72,7 +81,10 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     if (normalized === 'POCKER' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER') return 'Gratuit Pocker';
     if (normalized === 'GRATUIT') return 'Gratuit';
     if (normalized === 'CHAMBRE') return 'Chambre';
-    return order.table?.numero || order.table_numero || order.table_id || 'N/A';
+    const tableNumber = order.table?.numero || order.table_numero;
+    return tableNumber
+      ? `${getRestaurantTableLabel(tableNumber)}${isVipRestaurantTable(tableNumber) ? ' · VIP' : ''}`
+      : order.table_id || 'N/A';
   };
   const handlePrintOrder = (order: Order) => {
     printOrderTicket({
@@ -142,32 +154,37 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     )},
     { key: 'actions', label: 'Actions', render: (order: Order) => (
       <div className="flex flex-wrap items-center justify-end gap-1">
-        {['EN_ATTENTE', 'EN_COURS', 'SERVIE'].includes(order.statut) && (
+        {['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(order.statut) && (
           <Button size="sm" variant="secondary" icon={<Pencil size={14} />} onClick={() => onEditOrder(order)} title="Modifier" aria-label="Modifier la commande" />
         )}
-        {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
+        {['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(order.statut) && (
           <Button size="sm" variant="secondary" icon={<MapPin size={14} />} onClick={() => setMovingOrder(order)} title="Changer d'emplacement" aria-label="Changer d'emplacement" />
         )}
 
-        {canChangeOrderStatus && order.statut === 'EN_ATTENTE' && (
+        {canStartOrder && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
         )}
-        {canChangeOrderStatus && order.statut === 'EN_COURS' && (
+        {canServeOrder && order.statut === 'PRETE' && (
           <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'SERVIE')}>Servir</Button>
         )}
-        {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
+        {canCancelOrder(order) && (
           <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => onCancel(order.id)} title="Annuler la commande" aria-label="Annuler la commande" />
         )}
         {canEncaisser && order.statut === 'SERVIE' && (
           <Button size="sm" icon={<DollarSign size={14} />} onClick={() => {
             setPaymentOrderId(order.id);
-            setPaymentMethod(order.moyen_paiement_prevu || order.moyen_paiement || 'ESPECES');
-            setPaymentError(null);
           }}>Encaisser</Button>
         )}
-        <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintOrder(order)} title="Imprimer le ticket de commande">
-          Ticket
-        </Button>
+        {canPrintOrderTicket && (
+          <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintOrder(order)} title="Imprimer le ticket de commande">
+            Ticket
+          </Button>
+        )}
+        {canPrintInvoice && (
+          <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => onPrintInvoice(order.id)} title="Imprimer la facture">
+            Facture
+          </Button>
+        )}
         {canDeleteCommande && <Button
           size="sm"
           variant="danger"
@@ -195,20 +212,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
   const data = sortedOrders.map(order => ({ ...order, id: String(order.id) }));
 
-  const handleConfirmPayment = async () => {
-    if (paymentOrderId === null) return;
-    try {
-      setIsProcessingPayment(true);
-      setPaymentError(null);
-      await onPayment(paymentOrderId, paymentMethod);
-      setPaymentOrderId(null);
-    } catch (error: any) {
-      setPaymentError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Le paiement n’a pas pu être confirmé.');
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
-
   return (
     <div className="rounded-2xl overflow-hidden w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-3 sm:px-6 py-3 sm:py-4 border-b" style={{ borderColor: 'var(--color-border)' }}>
@@ -225,7 +228,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           { value: '', label: 'Toutes les tables' },
           ...Array.from(new Map(tables.map((table) => [String(table.id), {
             value: String(table.id),
-            label: `Table ${String(table.numero).toUpperCase().startsWith('T') ? table.numero : `T${table.numero}`}`,
+            label: `Table ${getRestaurantTableLabel(table.numero)}${isVipRestaurantTable(table.numero) ? ' · VIP' : ''}`,
           }])).values()),
           { value: '0', label: 'Autres emplacements' },
         ]} />
@@ -236,11 +239,14 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
       <Modal isOpen={movingOrder !== null} onClose={() => setMovingOrder(null)} title="Changer l'emplacement" size="sm">
         <div className="grid grid-cols-3 gap-2">
-          {tables.map((table) => (
-            <Button key={table.id} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, table.id); setMovingOrder(null); }}>
-              {String(table.numero).toUpperCase().startsWith('T') ? table.numero : `T${table.numero}`}
-            </Button>
-          ))}
+          {tables.map((table) => {
+            const vipTable = isVipRestaurantTable(table.numero);
+            return (
+              <Button key={table.id} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, table.id); setMovingOrder(null); }}>
+                {getRestaurantTableLabel(table.numero)}{vipTable ? ' · VIP' : ''}
+              </Button>
+            );
+          })}
           {['GRATUIT', 'POCKER GRATUIT', 'CHAMBRE'].map((location) => (
             <Button key={location} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, 0, location); setMovingOrder(null); }}>
               {location === 'POCKER GRATUIT' ? 'Pocker gratuit' : location[0] + location.slice(1).toLowerCase()}
@@ -249,37 +255,12 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         </div>
       </Modal>
 
-      <Modal
+      <RestaurantPaymentModal
         isOpen={paymentOrderId !== null}
-        onClose={() => { if (!isProcessingPayment) setPaymentOrderId(null); }}
-        title={`Encaisser la commande #${paymentOrderId ?? ''}`}
-        size="sm"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-secondary">Choisissez le mode de paiement pour confirmer cette commande.</p>
-          {paymentError && <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{paymentError}</div>}
-          <Select
-            label="Mode de paiement"
-            value={paymentMethod}
-            onChange={(event) => setPaymentMethod(event.target.value)}
-            options={[
-              { value: 'ESPECES', label: 'Espèces' },
-              { value: 'CREDIT', label: 'Crédit' },
-              { value: 'TPE', label: 'TPE' },
-              { value: 'ORANGE_MONEY', label: 'Orange Money' },
-              { value: 'MVOLA', label: 'MVola' },
-              { value: 'GRATUIT', label: 'Gratuit' },
-            ]}
-          />
-          <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => { setPaymentOrderId(null); setPaymentError(null); }} disabled={isProcessingPayment} className="flex-1">Annuler</Button>
-            <Button type="button" onClick={() => void handleConfirmPayment()} disabled={isProcessingPayment} className="flex-1">
-              <CheckCircle2 size={16} />
-              {isProcessingPayment ? 'Confirmation...' : 'Confirmer'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        order={orders.find((order) => order.id === paymentOrderId) || null}
+        onClose={() => setPaymentOrderId(null)}
+        onConfirm={onPayment}
+      />
     </div>
   );
 };

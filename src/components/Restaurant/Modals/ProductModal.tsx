@@ -97,6 +97,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     category_nom: '',
     actif: true,
     afficher_dans_bar: false,
+    envoyer_en_cuisine: false,
     couleur: ''
   });
 
@@ -115,6 +116,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         category_nom: editingProduct.category?.nom || editingProduct.category_nom || '',
         actif: editingProduct.actif ?? true,
         afficher_dans_bar: editingProduct.afficher_dans_bar ?? false,
+        envoyer_en_cuisine: Boolean(Number(editingProduct.envoyer_en_cuisine)),
         couleur: editingProduct.couleur || ''
       });
     } else {
@@ -128,6 +130,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         category_nom: '',
         actif: true,
         afficher_dans_bar: false,
+        envoyer_en_cuisine: false,
         couleur: ''
       });
     }
@@ -364,6 +367,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           prix_vente: Number(form.prix_vente),
           category_nom: form.category_nom.trim(),
           afficher_dans_bar: form.afficher_dans_bar,
+          envoyer_en_cuisine: form.envoyer_en_cuisine,
         });
       } else {
         Object.assign(payload, {
@@ -375,6 +379,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           type_produit: form.type_produit,
           actif: form.actif,
           afficher_dans_bar: form.afficher_dans_bar,
+          envoyer_en_cuisine: form.envoyer_en_cuisine,
           couleur: form.couleur,
         });
       }
@@ -466,6 +471,18 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </>
         )}
 
+        <label className="flex items-start gap-3 rounded-xl border border-base bg-surface-2 p-3">
+          <input
+            type="checkbox"
+            checked={form.envoyer_en_cuisine}
+            onChange={(event) => setForm({ ...form, envoyer_en_cuisine: event.target.checked })}
+            className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
+          />
+          <span>
+            <span className="block text-sm font-medium text-primary">Envoyer cet article à la cuisine</span>
+            <span className="block text-xs text-muted">Les commandes contenant cet article apparaîtront dans la file de préparation.</span>
+          </span>
+        </label>
 
         <section className="space-y-3 rounded-xl border border-base p-4">
           <div className="flex items-center justify-between gap-3">

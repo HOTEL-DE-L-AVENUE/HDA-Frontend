@@ -5,6 +5,7 @@ import ClientsPage from "./pages/ClientsPage";
 // Hébergement module temporarily disabled - import and route commented out
 // import { HebergementPage } from "./pages/HebergementPage";
 import { RestaurantPage } from "./pages/RestaurantPage";
+import { KitchenPage } from "./pages/KitchenPage";
 import { BarPage } from "./pages/BarPage";
 import { AlcoholPage } from "./pages/AlcoholPage";
 import { CasinoPage } from "./pages/CasinoPage";
@@ -33,9 +34,15 @@ const routeTitles: Record<string, string> = {
 const roleTitles: Record<string, string> = {
   admin: 'Administrateur', manager: 'Manager', caisse: 'Caissier', caissier: 'Caissier',
   hotesse: 'Hôtesse', water: 'Serveur', barman: 'Barman', serveur: 'Serveur',
-  receptioniste: 'Réception', stock_manager: 'Gestionnaire de stock',
+  receptioniste: 'Réception', stock_manager: 'Gestionnaire de stock', cuisine: 'Cuisine',
   croupier: 'Croupier', housekeeping: 'Entretien',
 };
+
+function RestaurantModulePage() {
+  return AuthService.getCurrentUser()?.role?.toLowerCase() === 'cuisine'
+    ? <KitchenPage />
+    : <RestaurantPage />;
+}
 
 function DocumentTitle() {
   const { pathname } = useLocation();
@@ -109,11 +116,11 @@ function App() {
                 element={
                   <ProtectedRoute
                     moduleId="restaurant"
-                    allowedRoles={['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse']}
+                    allowedRoles={['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine']}
                   />
                 }
               >
-                <Route path="/restaurant" element={<RestaurantPage />} />
+                <Route path="/restaurant" element={<RestaurantModulePage />} />
               </Route>
 
               <Route

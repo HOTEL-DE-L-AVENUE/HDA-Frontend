@@ -2,6 +2,7 @@ import React from 'react';
 import { Badge, Button, DataTable } from '../../UI';
 import { Plus, Trash2 } from 'lucide-react';
 import type { TableRestaurant } from '../types';
+import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 
 const STATUTS_TABLE: Record<string, { label: string; variant: string }> = {
   LIBRE: { label: 'Libre', variant: 'success' },
@@ -25,7 +26,10 @@ export const TablesTab: React.FC<TablesTabProps> = ({
 }) => {
   const columns = [
     { key: 'numero', label: 'N°', render: (t: TableRestaurant) => (
-      <span className="text-primary font-medium">{t.numero}</span>
+      <span className="inline-flex items-center gap-2 text-primary font-medium">
+        {getRestaurantTableLabel(t.numero)}
+        {isVipRestaurantTable(t.numero) && <Badge variant="info">VIP</Badge>}
+      </span>
     )},
     { key: 'capacite', label: 'Capacité', render: (t: TableRestaurant) => (
       <span className="text-secondary">{t.capacite} pers.</span>

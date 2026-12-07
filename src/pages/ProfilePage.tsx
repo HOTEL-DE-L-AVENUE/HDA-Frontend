@@ -58,6 +58,7 @@ const ProfilePage: React.FC = () => {
       caisse: 'Caissier',
       water: 'Serveur',
       hotesse: 'Hôtesse',
+      cuisine: 'Cuisine',
       housekeeping: 'Ménage',
     };
     return roleLabels[role] || role;
@@ -70,6 +71,7 @@ const ProfilePage: React.FC = () => {
       receptioniste: 'var(--color-info)',
       caisse: 'var(--color-success)',
       water: 'var(--color-primary)',
+      cuisine: 'var(--color-primary)',
       hotesse: 'var(--color-accent)',
       housekeeping: 'var(--color-muted)',
     };

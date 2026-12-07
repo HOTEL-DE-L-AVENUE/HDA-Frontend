@@ -28,7 +28,7 @@ export const TableModal: React.FC<TableModalProps> = ({ isOpen, onClose, onSubmi
           label="Numéro de table" 
           value={form.numero} 
           onChange={(e) => setForm({...form, numero: e.target.value})} 
-          placeholder="Ex: T1, VIP1, Terrasse2..." 
+          placeholder="Ex: T1, TVIP1, Terrasse2..."
         />
         <Input 
           label="Capacité (nombre de personnes)" 

@@ -6,6 +6,8 @@ import type {
   BarProduct,
   BarStockItem,
   BarPaymentMethod,
+  BarPaymentAllocation,
+  BarOrderPayment,
   ProductHistoryItem,
   BarEquipment,
 } from '../types/bar.type';
@@ -104,10 +106,34 @@ export const addBarTransaction = (data: { session_id?: number; product_id: numbe
 export const getBarLatestTransaction = (productId: number) =>
   get<{ id: number; product_id: number; quantite: number; prix_unitaire: number; montant: number; created_at: string }>(`/transactions/latest?product_id=${productId}`);
 
-export const getBarTransactions = () =>
-  get<{ id: number; order_id?: number | null; table_id?: number | null; client_name?: string; moyen_paiement?: BarPaymentMethod; product_id: number; quantite: number; prix_unitaire: number; montant: number; created_at: string; nom: string; categorie: string }[]>('/transactions');
+type BarTransactionResponse = {
+  id: number;
+  order_id?: number | null;
+  table_id?: number | null;
+  table_numero?: string | null;
+  client_name?: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
+  moyen_paiement?: BarPaymentMethod;
+  product_id: number;
+  quantite: number;
+  prix_unitaire: number;
+  montant: number;
+  created_at: string;
+  nom: string;
+  categorie: string;
+};
 
-type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; created_by?: number | null; creator_nom?: string | null; creator_prenom?: string | null; created_at?: string; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number }> };
+export const getBarTransactions = async (): Promise<BarTransactionResponse[]> => {
+  const response = await get<BarTransactionResponse[] | { data?: BarTransactionResponse[] }>('/transactions');
+  const transactions = Array.isArray(response) ? response : response.data;
+  if (!Array.isArray(transactions)) {
+    throw new Error('La réponse des transactions Bar est invalide.');
+  }
+  return transactions;
+};
+
+type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; montant_paye?: number; solde_restant?: number; payments?: BarOrderPayment[]; created_by?: number | null; creator_nom?: string | null; creator_prenom?: string | null; created_at?: string; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number }> };
 export type BarOrderStatus = 'EN_ATTENTE' | 'EN_PREPARATION' | 'PRETE' | 'SERVIE' | 'ENCAISSEE' | 'ANNULEE';
 
 export const getBarOrders = async () => {
@@ -138,12 +164,24 @@ export const saveBarDailyReport = async (data: Omit<BarDailyReport, 'id' | 'crea
 };
 export const createBarOrder = (data: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
   post<{ id: number; client: string; table: number; statut: string; total: number; items: BarOrderResponse['items'] }>('/orders', data);
+export const appendBarItemsToActiveTable = (
+  tableId: number,
+  items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>
+) => post<BarOrderResponse>(`/orders/active-table/${tableId}/items`, { items });
 export const updateBarOrder = (id: number, data: { client?: string; table?: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
   put<BarOrderResponse>(`/orders/${id}`, data);
 export const deleteBarOrder = (id: number) => remove<{ message: string }>('/orders/' + id);
 export const closeAllBarOrders = (order_ids: number[]) => post<{ closed_orders: number; archived: boolean }>('/orders/close-all', { order_ids });
 export const updateBarOrderStatus = (id: number, statut: BarOrderStatus, moyen_paiement?: BarPaymentMethod) =>
   put<BarOrderResponse>('/orders/' + id + '/status', { statut, moyen_paiement });
+export const getBarOrderPayments = async (id: number): Promise<BarOrderPayment[]> => {
+  const response = await get<BarOrderPayment[] | { data?: BarOrderPayment[] }>(`/orders/${id}/payments`);
+  return Array.isArray(response) ? response : response.data ?? [];
+};
+export const recordBarOrderPayments = (id: number, payments: BarPaymentAllocation[]) =>
+  post<{ payment_ids: number[]; montant_encaisse: number; montant_paye: number; solde_restant: number; payee: boolean }>(`/orders/${id}/payments`, { payments });
+export const correctBarOrderPayment = (id: number, paymentId: number, data: { moyen_paiement: BarPaymentMethod; motif: string }) =>
+  post<{ payment_id: number; reversal_id: number; motif: string }>(`/orders/${id}/payments/${paymentId}/correct`, data);
 
 // ==================== HISTORIQUE PRODUITS ====================
 
@@ -165,7 +203,8 @@ const barService = {
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
   getBarOrders, getBarHistory, getBarDailyReport, saveBarDailyReport,
-  createBarOrder, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
+  createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
+  getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
   getProductHistory,
 };
 

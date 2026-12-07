@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { BarCommande, BarTable, BarProduct } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 import { printOrderTicket } from '../../utils/thermalPrint';
@@ -10,7 +10,9 @@ import { Plus, Printer, XCircle, ChefHat, CheckCircle2, DollarSign, AlertTriangl
 import { clientService, type Client } from '../../services/client.service';
 import { reservationService } from '../../services/reservation.service';
 import AuthService from '../../services/authService';
+import { BarOrderPaymentModal, type BarPaymentAllocation } from './BarOrderPaymentModal';
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
+import { isVipRestaurantTable, normalizeVipTableLabel } from '../../utils/restaurantTables';
 import { onRealtimeChange } from '../../services/realtime.service';
 import './BarCommande.css';
 
@@ -21,6 +23,9 @@ interface Props {
   onUpdateCommande?: (commande: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onDeleteCommande?: (id: number) => Promise<void> | void;
   onUpdateStatut?: (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
+  onAppendItemsToTable?: (tableId: number, items: BarCommande['items']) => Promise<void> | void;
+  onEncaisserCommande?: (id: number, payments: BarPaymentAllocation[]) => Promise<void> | void;
+  onPrintInvoice?: (id: number) => void;
   cocktails?: BarProduct[];
   stockMap?: Record<number, { quantite: number; unite: string }>;
   visible?: boolean;
@@ -43,31 +48,65 @@ type OrderLocationOption = {
   tableId: number;
 };
 
+type BarOrderDraft = {
+  client: string;
+  table: string;
+  nombrePersonnes: string;
+  moyenPaiement: NonNullable<BarCommande['moyen_paiement']>;
+  selectedLocation: OrderLocationOption | null;
+  selectedItems: BarCommande['items'];
+  specialPersonName: string;
+  pokerActivePerson: string;
+  pokerPeople: string[];
+  pokerOrders: Record<string, BarCommande['items']>;
+};
+
 export const BarCommandeView: React.FC<Props> = ({
   commandes,
   onCreateCommande,
   onUpdateCommande,
   onDeleteCommande,
   onUpdateStatut,
+  onAppendItemsToTable,
+  onEncaisserCommande,
+  onPrintInvoice,
   cocktails = [],
   stockMap = {},
   visible = true,
 }) => {
   const currentUser = AuthService.getCurrentUser();
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
+  const canPrintTicket = currentUser?.role?.toLowerCase() !== 'hotesse';
+  const canPrintInvoice = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsHostess = isHostess(currentUser);
   const userIsCashier = isCashier(currentUser);
   const userIsServer = currentUser?.role?.toLowerCase() === 'serveur';
-  const canChangeOrderStatus = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsServer || userIsCashier;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsServer || userIsCashier;
   const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || userIsHostess || userIsServer || userIsCashier;
   const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
   const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsServer;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
+  const canCancelOrder = (commande: BarCommande) => {
+    const role = currentUser?.role?.toLowerCase();
+    const hasActivePayments = Number(commande.montant_paye || 0) > 0
+      || (commande.payments || []).some((payment) => Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id);
+    if (hasActivePayments || ['Encaissée', 'Annulée'].includes(commande.statut)) return false;
+    if (role === 'admin' || role === 'manager') return true;
+    return (role === 'hotesse' || role === 'serveur')
+      && commande.statut === 'En attente'
+      && Number(commande.created_by) === Number(currentUser?.id_admin ?? currentUser?.id);
+  };
+  const canDeleteOrder = (commande: BarCommande) =>
+    canDeleteCommande
+    && commande.statut !== 'Encaissée'
+    && Number(commande.montant_paye || 0) <= 0
+    && !(commande.payments?.length);
   const canDeleteTicketItem = isAdmin(currentUser) || isManager(currentUser);
   const canAdjustTicketQuantity = isAdmin(currentUser) || isManager(currentUser);
   const canIncreaseTicketQuantity = canModifyCommande;
+  const currentUserId = currentUser?.id_admin ?? currentUser?.id;
+  const draftKey = currentUserId ? `hda.bar.order-draft.v1:${currentUserId}` : null;
   const [localCommandes, setLocalCommandes] = useState<BarCommande[]>(commandes);
 
   useEffect(() => {
@@ -90,7 +129,10 @@ export const BarCommandeView: React.FC<Props> = ({
   const [selectedLocation, setSelectedLocation] = useState<OrderLocationOption | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<NonNullable<BarCommande['moyen_paiement']>>('ESPECES');
+  const [isAppendingToActiveOrder, setIsAppendingToActiveOrder] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [draftStorageError, setDraftStorageError] = useState<string | null>(null);
   const [isEditingOrder, setIsEditingOrder] = useState(false);
   const [isChangingOrderLocation, setIsChangingOrderLocation] = useState(false);
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
@@ -109,6 +151,93 @@ export const BarCommandeView: React.FC<Props> = ({
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<BarCommande | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const draftHydratedRef = useRef(false);
+  const draftClearPendingRef = useRef(false);
+  const [draftClearRevision, setDraftClearRevision] = useState(0);
+
+  const hasDraftContent = selectedItems.length > 0
+    || Boolean(client.trim() || table || selectedLocation || specialPersonName.trim() || pokerActivePerson)
+    || pokerPeople.length > 0
+    || Object.keys(pokerOrders).length > 0
+    || nombrePersonnes !== '1'
+    || moyenPaiement !== 'ESPECES';
+
+  useEffect(() => {
+    if (!draftKey) {
+      draftHydratedRef.current = true;
+      setDraftRestored(true);
+      setDraftStorageError('Le brouillon ne peut pas être sauvegardé : identifiant utilisateur indisponible.');
+      return;
+    }
+
+    try {
+      const serialized = localStorage.getItem(draftKey);
+      if (serialized) {
+        const draft = JSON.parse(serialized) as Partial<BarOrderDraft>;
+        const itemsAreValid = Array.isArray(draft.selectedItems)
+          && draft.selectedItems.every((item) => (
+            typeof item?.nom === 'string'
+            && Number.isFinite(Number(item.quantite))
+            && Number(item.quantite) > 0
+            && Number.isFinite(Number(item.prix))
+          ));
+        if (!itemsAreValid) {
+          localStorage.removeItem(draftKey);
+        } else {
+          setClient(typeof draft.client === 'string' ? draft.client : '');
+          setTable(typeof draft.table === 'string' ? draft.table : '');
+          setNombrePersonnes(typeof draft.nombrePersonnes === 'string' ? draft.nombrePersonnes : '1');
+          setMoyenPaiement(draft.moyenPaiement || 'ESPECES');
+          setSelectedLocation(draft.selectedLocation || null);
+          setSelectedItems(draft.selectedItems || []);
+          setSpecialPersonName(typeof draft.specialPersonName === 'string' ? draft.specialPersonName : '');
+          setPokerActivePerson(typeof draft.pokerActivePerson === 'string' ? draft.pokerActivePerson : '');
+          setPokerPeople(Array.isArray(draft.pokerPeople) ? draft.pokerPeople : []);
+          setPokerOrders(draft.pokerOrders && typeof draft.pokerOrders === 'object' ? draft.pokerOrders : {});
+          setDraftNotice('Le brouillon de commande Bar a été restauré sur cet appareil.');
+        }
+      }
+      setDraftStorageError(null);
+    } catch {
+      setDraftStorageError('La sauvegarde locale du brouillon Bar est inaccessible sur cet appareil.');
+    } finally {
+      draftHydratedRef.current = true;
+      setDraftRestored(true);
+    }
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftRestored || !draftKey || isEditingOrder) return;
+    if (draftClearPendingRef.current) {
+      draftClearPendingRef.current = false;
+      return;
+    }
+    const draft: BarOrderDraft = {
+      client,
+      table,
+      nombrePersonnes,
+      moyenPaiement,
+      selectedLocation,
+      selectedItems,
+      specialPersonName,
+      pokerActivePerson,
+      pokerPeople,
+      pokerOrders,
+    };
+    try {
+      if (!hasDraftContent) {
+        localStorage.removeItem(draftKey);
+        return;
+      }
+      localStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      setDraftStorageError('Impossible de sauvegarder automatiquement le brouillon Bar sur cet appareil.');
+    }
+  }, [
+    draftRestored, draftKey, isEditingOrder, client, table, nombrePersonnes, moyenPaiement,
+    selectedLocation, selectedItems, specialPersonName, pokerActivePerson, pokerPeople, pokerOrders,
+    draftClearRevision,
+  ]);
 
   const getSelectedProductQuantity = (sourceModule: string, productId: number) =>
     selectedItems
@@ -167,6 +296,7 @@ export const BarCommandeView: React.FC<Props> = ({
     setPokerOrders({});
     setFeedback(null);
     setIsEditingOrder(false);
+    setIsAppendingToActiveOrder(false);
     setIsChangingOrderLocation(false);
     setEditingOrderId(null);
     setSelectedLocation(null);
@@ -175,7 +305,22 @@ export const BarCommandeView: React.FC<Props> = ({
     setShowChamberSuggestions(false);
     setChamberReservationOptions([]);
     setIsLocationSelectionOpen(false);
+    setDraftNotice(null);
     setIsModalOpen(false);
+  };
+
+  const handleClearDraft = () => {
+    draftClearPendingRef.current = true;
+    setDraftClearRevision((revision) => revision + 1);
+    setSelectedItems([]);
+    setPokerOrders({});
+    setDraftNotice(null);
+    try {
+      if (draftKey) localStorage.removeItem(draftKey);
+      setDraftStorageError(null);
+    } catch {
+      setDraftStorageError('Le ticket a été vidé, mais le brouillon n’a pas pu être effacé de cet appareil.');
+    }
   };
 
   const loadChamberReservationOptions = async () => {
@@ -233,26 +378,29 @@ export const BarCommandeView: React.FC<Props> = ({
   };
 
   const handleOpenModal = () => {
-    setClient('');
-    setTable('');
+    const preserveDraft = !draftRestored || hasDraftContent || Boolean(draftNotice);
+    if (!preserveDraft) {
+      setClient('');
+      setTable('');
+      setNombrePersonnes('1');
+      setMoyenPaiement('ESPECES');
+      setSelectedItems([]);
+      setOriginalEditQuantities({});
+      setSearchTerm('');
+      setSpecialPersonName('');
+      setPokerActivePerson('');
+      setPokerPeople([]);
+      setPokerOrders({});
+      setFeedback(null);
+    }
     setIsEditingOrder(false);
     setIsChangingOrderLocation(false);
-    setNombrePersonnes('1');
-    setMoyenPaiement('ESPECES');
-    setSelectedItems([]);
-    setOriginalEditQuantities({});
-    setSearchTerm('');
-    setSpecialPersonName('');
-    setPokerActivePerson('');
-    setPokerPeople([]);
-    setPokerOrders({});
-    setFeedback(null);
     setEditingOrderId(null);
     setChamberReservationSearch('');
     setSelectedChamberRoomLabel('');
     setChamberReservationOptions([]);
-    setIsModalOpen(false);
-    setIsLocationSelectionOpen(true);
+    setIsModalOpen(preserveDraft && Boolean(selectedLocation));
+    setIsLocationSelectionOpen(!preserveDraft || !selectedLocation);
     void loadClients();
   };
 
@@ -260,6 +408,8 @@ export const BarCommandeView: React.FC<Props> = ({
     setSelectedLocation(location);
     setTable(String(location.tableId));
     setIsChangingOrderLocation(isEditingOrder);
+    const tableStatus = tables.find((tableItem) => tableItem.id === location.tableId)?.statut;
+    setIsAppendingToActiveOrder(!isEditingOrder && location.kind === 'table' && String(tableStatus || '').toUpperCase() === 'OCCUPEE');
     setIsLocationSelectionOpen(false);
     setIsModalOpen(true);
     if (location.label === 'Chambre') {
@@ -269,7 +419,7 @@ export const BarCommandeView: React.FC<Props> = ({
       setMoyenPaiement('GRATUIT');
       setChamberReservationOptions([]);
       setChamberReservationSearch('');
-    } else if (!isEditingOrder) {
+    } else if (!isEditingOrder && !hasDraftContent) {
       setMoyenPaiement('ESPECES');
       setChamberReservationOptions([]);
       setChamberReservationSearch('');
@@ -288,12 +438,12 @@ export const BarCommandeView: React.FC<Props> = ({
         ? { kind: 'special' as const, label: 'Chambre', tableId: 0 }
         : isGratuit
           ? { kind: 'special' as const, label: 'Gratuit', tableId: 0 }
-          : { kind: 'table' as const, label: tables.find((tableItem) => tableItem.id === commande.table)?.numero || `T${commande.table}`, tableId: commande.table };
+          : { kind: 'table' as const, label: normalizeVipTableLabel(tables.find((tableItem) => tableItem.id === commande.table)?.numero || `T${commande.table}`), tableId: commande.table };
     const chamberGuest = location.label === 'Chambre' ? String(commande.client || '') : '';
     const chamberParts = chamberGuest ? chamberGuest.split(/\s*—\s*/) : ['', ''];
     const chamberName = chamberParts[0]?.trim() || chamberGuest;
     const chamberRoom = chamberParts[1]?.trim() || extractChamberRoomLabel(chamberGuest) || '';
-    setClient(commande.client);
+    setClient(commande.client?.trim().toLocaleLowerCase('fr-FR') === 'client anonyme' ? '' : commande.client);
     setTable(String(commande.table));
     setNombrePersonnes(String(commande.nombre_personnes || 1));
     setMoyenPaiement(commande.moyen_paiement || (isGratuit || isPoker ? 'GRATUIT' : isChambre ? 'CREDIT' : 'ESPECES'));
@@ -313,6 +463,7 @@ export const BarCommandeView: React.FC<Props> = ({
     setPokerOrders(location.label === 'Pocker gratuit' ? { [commande.client]: commande.items.map((item) => ({ ...item })) } : {});
     setFeedback(null);
     setIsEditingOrder(true);
+    setIsAppendingToActiveOrder(false);
     setIsChangingOrderLocation(false);
     setEditingOrderId(commande.id);
     setIsLocationSelectionOpen(false);
@@ -327,7 +478,9 @@ export const BarCommandeView: React.FC<Props> = ({
   };
 
   const handleCloseModal = () => {
-    resetModal();
+    setIsModalOpen(false);
+    setIsLocationSelectionOpen(false);
+    setFeedback(null);
   };
 
   const handleCancelLocationSelection = () => {
@@ -558,6 +711,9 @@ export const BarCommandeView: React.FC<Props> = ({
           room_guest_name: selectedLocation?.label === 'Chambre' ? rawPersonName : null,
           room_account_paid: false,
         });
+      } else if (isAppendingToActiveOrder) {
+        if (!onAppendItemsToTable) throw new Error('L’ajout au ticket actif n’est pas disponible.');
+        await onAppendItemsToTable(tableNumber, selectedItems);
       } else {
         await onCreateCommande?.({
           client: clientNom,
@@ -579,6 +735,8 @@ export const BarCommandeView: React.FC<Props> = ({
       const apiError = error as { response?: { data?: { error?: { message?: string } } }; message?: string };
       const fallbackMessage = isEditingOrder
         ? "La commande n'a pas pu être modifiée. Vérifiez les données puis réessayez."
+        : isAppendingToActiveOrder
+          ? "Les articles n'ont pas pu être ajoutés au ticket actif. Vérifiez la commande puis réessayez."
         : "La commande n'a pas pu être créée. Vérifiez les données puis réessayez.";
       setFeedback({ type: 'error', message: apiError.response?.data?.error?.message || apiError.message || fallbackMessage });
     } finally {
@@ -610,9 +768,14 @@ export const BarCommandeView: React.FC<Props> = ({
       await onDeleteCommande?.(commande.id);
       await loadTables();
       setFeedback({ type: 'success', message: 'Commande supprimée avec succès.' });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erreur suppression commande bar:', error);
-      setFeedback({ type: 'error', message: "La commande n'a pas pu être supprimée." });
+      const responseError = error?.response?.data?.error;
+      const errorMessage = error?.response?.data?.message
+        || (typeof responseError === 'string' ? responseError : responseError?.message)
+        || error?.message
+        || "La commande n'a pas pu être supprimée.";
+      setFeedback({ type: 'error', message: errorMessage });
     } finally {
       setDeletingId(null);
     }
@@ -648,7 +811,11 @@ export const BarCommandeView: React.FC<Props> = ({
       setFeedback({ type: 'success', message: 'Statut de la commande mis à jour avec succès.' });
     } catch (error: any) {
       console.error('Erreur mise à jour statut commande bar:', error);
-      const errorMsg = error?.response?.data?.message || error?.response?.data?.error || error?.message || "Le statut n'a pas pu être mis à jour.";
+      const responseError = error?.response?.data?.error;
+      const errorMsg = error?.response?.data?.message
+        || (typeof responseError === 'string' ? responseError : responseError?.message)
+        || error?.message
+        || "Le statut n'a pas pu être mis à jour.";
       setFeedback({ type: 'error', message: errorMsg });
     } finally {
       setUpdatingId(null);
@@ -658,41 +825,33 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleOpenPaymentModal = (commande: BarCommande) => {
     if (isChambreOrder(commande)) return;
     setPaymentOrder(commande);
-    setPaymentMethod(commande.moyen_paiement || 'ESPECES');
     setIsPaymentModalOpen(true);
   };
 
-  const handleConfirmPayment = async () => {
-    if (!paymentOrder || isChambreOrder(paymentOrder)) return;
+  const handleConfirmPayment = async (orderId: number, payments: BarPaymentAllocation[]) => {
+    if (!paymentOrder || paymentOrder.id !== orderId || isChambreOrder(paymentOrder)) return;
 
-    setIsPaymentModalOpen(false);
     try {
       setUpdatingId(paymentOrder.id);
-      if (onUpdateStatut) {
-        await onUpdateStatut(paymentOrder.id, 'Encaissée', paymentMethod);
+      if (onEncaisserCommande) {
+        await onEncaisserCommande(paymentOrder.id, payments);
       } else {
-        await barService.updateBarOrderStatus(paymentOrder.id, 'ENCAISSEE', paymentMethod);
+        await barService.recordBarOrderPayments(paymentOrder.id, payments);
       }
-      setLocalCommandes((prev) => prev.map((cmd) => cmd.id === paymentOrder.id ? { ...cmd, statut: 'Encaissée', moyen_paiement: paymentMethod } : cmd));
       await loadTables();
-      setFeedback({ type: 'success', message: 'Commande encaissée avec succès.' });
-    } catch (error: any) {
-      console.error('Erreur encaissement commande bar:', error);
-      const errorMsg = error?.response?.data?.message || error?.response?.data?.error || error?.message || "La commande n'a pas pu être encaissée.";
-      setFeedback({ type: 'error', message: errorMsg });
     } finally {
       setUpdatingId(null);
-      setPaymentOrder(null);
     }
   };
 
   const handlePrintCommande = (commande: BarCommande) => {
-    const tableName = tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const tableNumber = tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const tableName = normalizeVipTableLabel(tableNumber);
     const printed = printOrderTicket({
       module: 'BAR',
       orderId: commande.id,
       status: commande.statut,
-      client: commande.client,
+      client: getOrderDisplayClientName(commande),
       table: tableName,
       date: commande.created_at,
       notes: commande.observation,
@@ -712,6 +871,12 @@ export const BarCommandeView: React.FC<Props> = ({
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('fr-FR', {
       day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
     });
+  };
+
+  const getOrderDisplayClientName = (commande: BarCommande) => {
+    const clientName = String(commande.client || '').trim();
+    if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') return clientName;
+    return [commande.creator_prenom, commande.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme';
   };
 
   const getOrderSpecialType = (commande: BarCommande) => {
@@ -737,7 +902,9 @@ export const BarCommandeView: React.FC<Props> = ({
     }
     if (getOrderSpecialType(commande)) return getOrderSpecialType(commande);
     if (commande.table === 0) return 'Gratuit';
-    return tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const tableNumber = tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const label = normalizeVipTableLabel(tableNumber);
+    return isVipRestaurantTable(tableNumber) ? `${label} · VIP` : label;
   };
 
   const columns = [
@@ -753,7 +920,7 @@ export const BarCommandeView: React.FC<Props> = ({
               <span className="leading-tight">{locationLabel}</span>
             </div>
             <div>
-              <p className="font-semibold text-primary">{commande.client}</p>
+              <p className="font-semibold text-primary">{getOrderDisplayClientName(commande)}</p>
               <p className="text-xs text-slate-500">{commande.nombre_personnes || 1} pers.</p>
               <p className="text-[11px] text-accent">{commande.moyen_paiement === 'TPE' ? 'TPE' : commande.moyen_paiement === 'CREDIT' ? 'Crédit' : commande.moyen_paiement === 'ORANGE_MONEY' ? 'Orange Money' : commande.moyen_paiement === 'MVOLA' ? 'MVola' : commande.moyen_paiement === 'GRATUIT' ? 'Gratuit' : 'Espèces'}</p>
             </div>
@@ -859,7 +1026,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Marquer prête'}
               </Button>
             )}
-            {canChangeOrderStatus && ['En attente', 'En préparation'].includes(commande.statut) && (
+            {canCancelOrder(commande) && (
               <Button
                 size="sm"
                 variant="danger"
@@ -896,8 +1063,11 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Encaisser'}
               </Button>
             )}
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)} title="Imprimer le ticket de commande">Ticket</Button>
-            {canDeleteCommande && (
+            {canPrintTicket && <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)} title="Imprimer le ticket de commande">Ticket</Button>}
+            {canPrintInvoice && onPrintInvoice && (
+              <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => onPrintInvoice(commande.id)} title="Imprimer la facture">Facture</Button>
+            )}
+            {canDeleteOrder(commande) && (
               <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => handleRequestDeleteCommande(commande)} disabled={deletingId === commande.id} title="Supprimer la commande">
                 {deletingId === commande.id ? '...' : 'Supprimer'}
               </Button>
@@ -950,7 +1120,11 @@ export const BarCommandeView: React.FC<Props> = ({
   const orderLocationOptions: OrderLocationOption[] = [
     ...[...tables]
       .sort((first, second) => first.numero.localeCompare(second.numero, 'fr', { numeric: true }))
-      .map((tableItem) => ({ kind: 'table' as const, label: tableItem.numero, tableId: tableItem.id })),
+      .map((tableItem) => ({
+        kind: 'table' as const,
+        label: `${normalizeVipTableLabel(tableItem.numero)}${isVipRestaurantTable(tableItem.numero) ? ' · VIP' : ''}`,
+        tableId: tableItem.id,
+      })),
     { kind: 'special', label: 'Gratuit', tableId: 0 },
     { kind: 'special', label: 'Pocker gratuit', tableId: 0 },
     { kind: 'special', label: 'Chambre', tableId: 0 },
@@ -1002,7 +1176,7 @@ export const BarCommandeView: React.FC<Props> = ({
               const isOccupied = location.kind === 'table'
                 && String(tables.find((tableItem) => tableItem.id === location.tableId)?.statut || '').toUpperCase() === 'OCCUPEE';
               const isCurrentOrderTable = location.kind === 'table' && location.tableId === editingOrderTableId;
-              const isUnavailable = isOccupied && !isCurrentOrderTable;
+              const isUnavailable = isOccupied && !isCurrentOrderTable && isEditingOrder;
               return (
                 <button
                   key={location.kind === 'table' ? location.tableId : location.label}
@@ -1013,6 +1187,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 >
                   {location.label}
                   {isUnavailable && <span className="ml-1 block text-[10px]">Occupée</span>}
+                  {isOccupied && !isEditingOrder && <span className="ml-1 block text-[10px]">Ajouter au ticket</span>}
                   {isCurrentOrderTable && <span className="ml-1 block text-[10px]">Actuelle</span>}
                 </button>
               );
@@ -1072,6 +1247,18 @@ export const BarCommandeView: React.FC<Props> = ({
               <span>{feedback.message}</span>
               <button type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</button>
             </div>
+          )}
+          {draftStorageError && <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">{draftStorageError}</p>}
+          {draftNotice && !isEditingOrder && (
+            <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
+              <span>{draftNotice}</span>
+              <button type="button" className="shrink-0 underline" onClick={handleClearDraft}>Effacer</button>
+            </div>
+          )}
+          {isAppendingToActiveOrder && (
+            <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              Les articles seront ajoutés au ticket actif. S’il était déjà servi, il repassera en préparation.
+            </p>
           )}
 
           {isNamedLocation && (
@@ -1150,6 +1337,24 @@ export const BarCommandeView: React.FC<Props> = ({
                 />
               )}
             </div>
+          )}
+
+          {!isNamedLocation && (
+            <>
+              <Input
+                label="Client (facultatif)"
+                value={client}
+                onChange={(event) => setClient(event.target.value)}
+                list="bar-order-client-suggestions"
+                placeholder="Choisir ou saisir un nom ; laisser vide si anonyme"
+              />
+              <datalist id="bar-order-client-suggestions">
+                {clients.map((clientItem) => {
+                  const clientName = `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}`.trim();
+                  return <option key={clientItem.id} value={clientName} label={clientItem.code_client ? `${clientName} (${clientItem.code_client})` : clientName} />;
+                })}
+              </datalist>
+            </>
           )}
 
           <div className="bar-order-fields grid grid-cols-1 gap-2 rounded-xl border border-accent/20 bg-accent/5 p-3 sm:grid-cols-2">
@@ -1281,37 +1486,23 @@ export const BarCommandeView: React.FC<Props> = ({
             </Button>
             <Button type="submit" className="flex-1" disabled={selectedItems.length === 0 || isSubmittingOrder}>
               <Plus size={16} />
-              {isSubmittingOrder ? 'Enregistrement...' : isEditingOrder ? 'Enregistrer les modifications' : 'Créer la commande'}
+              {isSubmittingOrder ? 'Enregistrement...' : isEditingOrder ? 'Enregistrer les modifications' : isAppendingToActiveOrder ? 'Ajouter au ticket actif' : 'Créer la commande'}
             </Button>
           </div>
         </form>
       </Modal>
 
-      <Modal isOpen={isPaymentModalOpen} onClose={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }} title={`Encaisser la commande #${paymentOrder?.id ?? ''}`} size="sm">
-        <div className="space-y-4">
-          <p className="text-sm text-secondary">Choisissez le mode de paiement pour confirmer cette commande.</p>
-          <Select
-            label="Mode de paiement"
-            value={paymentMethod}
-            onChange={(event) => setPaymentMethod(event.target.value as NonNullable<BarCommande['moyen_paiement']>)}
-            options={[
-              { value: 'ESPECES', label: 'Espèces' },
-              { value: 'CREDIT', label: 'Crédit' },
-              { value: 'TPE', label: 'TPE' },
-              { value: 'ORANGE_MONEY', label: 'Orange Money' },
-              { value: 'MVOLA', label: 'MVola' },
-              { value: 'GRATUIT', label: 'Gratuit' },
-            ]}
-          />
-          <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }} className="flex-1">Annuler</Button>
-            <Button type="button" onClick={() => void handleConfirmPayment()} disabled={updatingId === paymentOrder?.id} className="flex-1">
-              <CheckCircle2 size={16} />
-              {updatingId === paymentOrder?.id ? 'Confirmation...' : 'Confirmer'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      <BarOrderPaymentModal
+        isOpen={isPaymentModalOpen}
+        order={paymentOrder ? {
+          id: paymentOrder.id,
+          total: paymentOrder.total,
+          solde_restant: paymentOrder.solde_restant,
+          moyen_paiement: paymentOrder.moyen_paiement,
+        } : null}
+        onClose={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }}
+        onConfirm={handleConfirmPayment}
+      />
 
       <Modal isOpen={pendingDeleteOrder !== null} onClose={() => setPendingDeleteOrder(null)} title="Confirmer la suppression" size="sm">
         <div className="space-y-5">

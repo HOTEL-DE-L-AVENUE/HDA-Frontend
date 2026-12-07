@@ -24,6 +24,7 @@ export interface Product {
   type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
   actif: boolean;
   afficher_dans_bar: boolean;
+  envoyer_en_cuisine?: boolean | number;
   couleur?: string;
 }
 
@@ -43,20 +44,30 @@ export interface OrderItem {
   product_code?: string;
   product_unite?: string;
   cuisson?: string;
+  envoyer_en_cuisine?: boolean | number;
+  statut_cuisine?: 'EN_ATTENTE' | 'PRETE';
 }
 
 export interface Order {
   id: number;
   client_id: number;
+  table_id?: number | null;
   source_module: string;
   montant_total: number;
+  montant_paye?: number;
+  solde_restant?: number;
   statut: string;
   created_at: string;
   client_nom?: string;
   client_prenom?: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
+  table_numero?: string | null;
+  moyen_paiement?: string | null;
+  moyen_paiement_prevu?: string | null;
   items?: OrderItem[];
   notes?: string;
-  location_type?: string;
+  location_type?: string | null;
   special_person_name?: string;
 }
 
@@ -67,6 +78,12 @@ export interface RestaurantHistoryPayment {
   montant: number;
   moyen_paiement: string | null;
   table_numero: string | null;
+  payment_group_id?: number;
+  reversal_of_payment_id?: number | null;
+  correction_of_payment_id?: number | null;
+  correction_reason?: string | null;
+  is_reversed?: boolean;
+  can_correct?: boolean;
   items: Array<{
     id: number;
     quantite: number;

@@ -1,15 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { formatCurrency, formatDate } from '../../utils/data';
 import { ArrowUpRight, RefreshCw, Loader2, AlertCircle, Printer } from 'lucide-react';
-import { getBarTransactions } from '../../services/bar.service';
+import { Button, Modal, Select } from '../UI';
+import barService from '../../services/bar.service';
 import AuthService from '../../services/authService';
 import { printOrderReceipt } from '../../utils/thermalPrint';
+import type { BarOrderPayment, BarPaymentMethod } from '../../types/bar.type';
+import { isAdmin, isCashier, isManager } from '../../utils/permissions';
+import { normalizeVipTableLabel } from '../../utils/restaurantTables';
 
 interface Transaction {
   id: number;
   order_id?: number | null;
   table_id?: number | null;
+  table_numero?: string | null;
   client_name?: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
   moyen_paiement?: string;
   order_total?: number;
   product_id: number;
@@ -23,7 +30,9 @@ interface Transaction {
 interface OrderTransaction {
   orderId: number;
   tableId?: number | null;
+  tableLabel?: string;
   client: string;
+  creator?: string;
   paymentMethod?: string;
   total: number;
   createdAt: string;
@@ -39,14 +48,23 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
+  const [paymentsByOrder, setPaymentsByOrder] = useState<Record<number, BarOrderPayment[]>>({});
+  const [loadingPaymentsId, setLoadingPaymentsId] = useState<number | null>(null);
+  const [paymentToCorrect, setPaymentToCorrect] = useState<{ orderId: number; payment: BarOrderPayment } | null>(null);
+  const [correctionMethod, setCorrectionMethod] = useState<BarPaymentMethod>('ESPECES');
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const [isCorrecting, setIsCorrecting] = useState(false);
+  const currentUser = AuthService.getCurrentUser();
+  const canCorrectPayment = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
 
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await getBarTransactions();
-      const data = (response as any).data ?? response;
-      setTransactions(data as Transaction[]);
+      const data = await barService.getBarTransactions();
+      setTransactions(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de connexion');
     } finally {
@@ -68,7 +86,12 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       order = {
         orderId,
         tableId: transaction.table_id,
-        client: transaction.client_name || 'Client anonyme',
+        tableLabel: transaction.table_numero ? normalizeVipTableLabel(transaction.table_numero) : undefined,
+        client: transaction.client_name
+          && transaction.client_name.trim().toLocaleLowerCase('fr-FR') !== 'client anonyme'
+          ? transaction.client_name
+          : [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme',
+        creator: [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim(),
         paymentMethod: transaction.moyen_paiement,
         total: 0,
         createdAt: transaction.created_at,
@@ -92,13 +115,14 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   };
 
   const handlePrintTransaction = (transaction: OrderTransaction) => {
-    const currentUser = AuthService.getCurrentUser();
     const cashier = [currentUser?.prenom, currentUser?.nom].filter(Boolean).join(' ') || currentUser?.email || 'Utilisateur connecté';
     printOrderReceipt({
       module: 'BAR',
       orderId: transaction.orderId,
       client: transaction.client,
-      table: transaction.tableId ? `Table ${transaction.tableId}` : '—',
+      table: transaction.tableLabel
+        ? `Table ${transaction.tableLabel}`
+        : transaction.tableId ? `Table ${transaction.tableId}` : '—',
       date: transaction.createdAt,
       cashier,
       terminal: 'BAR-CAISSE',
@@ -110,6 +134,49 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       })),
       total: transaction.total,
     });
+  };
+
+  const toggleOrderPayments = async (orderId: number) => {
+    if (expandedOrderId === orderId) {
+      setExpandedOrderId(null);
+      return;
+    }
+    setExpandedOrderId(orderId);
+    if (paymentsByOrder[orderId]) return;
+    setLoadingPaymentsId(orderId);
+    try {
+      const payments = await barService.getBarOrderPayments(orderId);
+      setPaymentsByOrder((current) => ({ ...current, [orderId]: payments }));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'L’historique des paiements n’a pas pu être chargé.');
+    } finally {
+      setLoadingPaymentsId(null);
+    }
+  };
+
+  const submitCorrection = async () => {
+    if (!paymentToCorrect) return;
+    setIsCorrecting(true);
+    setCorrectionError(null);
+    try {
+      await barService.correctBarOrderPayment(
+        paymentToCorrect.orderId,
+        paymentToCorrect.payment.id,
+        { moyen_paiement: correctionMethod, motif: correctionReason }
+      );
+      const payments = await barService.getBarOrderPayments(paymentToCorrect.orderId);
+      setPaymentsByOrder((current) => ({ ...current, [paymentToCorrect.orderId]: payments }));
+      setPaymentToCorrect(null);
+      setCorrectionReason('');
+      await fetchTransactions();
+    } catch (correctionFailure: any) {
+      setCorrectionError(correctionFailure?.response?.data?.error?.message
+        || correctionFailure?.response?.data?.message
+        || correctionFailure?.message
+        || 'La correction du paiement n’a pas pu être enregistrée.');
+    } finally {
+      setIsCorrecting(false);
+    }
   };
 
   if (loading) {
@@ -163,32 +230,90 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           {orderTransactions.length === 0 ? (
             <div className="p-8 text-center text-slate-600">Aucune transaction</div>
           ) : orderTransactions.map((transaction) => (
-            <div key={transaction.orderId} className="flex items-center gap-3 px-4 py-4 transition-colors hover:bg-slate-800/20 sm:px-6">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
-                <ArrowUpRight size={16} />
+            <div key={transaction.orderId} className="px-4 py-4 transition-colors hover:bg-slate-800/20 sm:px-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
+                  <ArrowUpRight size={16} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
+                  <p className="text-xs text-slate-400">
+                    Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {formatDate(transaction.createdAt)}
+                    {transaction.paymentMethod ? ` · ${paymentLabels[transaction.paymentMethod.toUpperCase()] || transaction.paymentMethod}` : ''}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-bold text-emerald-400">+ {formatCurrency(transaction.total)}</p>
+                </div>
+                <button
+                  onClick={() => handlePrintTransaction(transaction)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
+                  title="Imprimer le reçu de paiement"
+                  aria-label={`Imprimer le reçu de paiement de la commande ${transaction.orderId}`}
+                >
+                  <Printer size={15} />
+                </button>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
-                <p className="text-xs text-slate-400">
-                  Vente Bar{transaction.tableId ? ` · Table ${transaction.tableId}` : ''} · {formatDate(transaction.createdAt)}
-                  {transaction.paymentMethod ? ` · ${paymentLabels[transaction.paymentMethod.toUpperCase()] || transaction.paymentMethod}` : ''}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-sm font-bold text-emerald-400">+ {formatCurrency(transaction.total)}</p>
-              </div>
-              <button
-                onClick={() => handlePrintTransaction(transaction)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
-                title="Imprimer le reçu de paiement"
-                aria-label={`Imprimer le reçu de paiement de la commande ${transaction.orderId}`}
-              >
-                <Printer size={15} />
-              </button>
+              {canCorrectPayment && (
+                <button type="button" className="mt-2 text-xs text-accent hover:underline" onClick={() => void toggleOrderPayments(transaction.orderId)}>
+                  {expandedOrderId === transaction.orderId ? 'Masquer les paiements' : 'Voir / corriger les paiements'}
+                </button>
+              )}
+              {expandedOrderId === transaction.orderId && (
+                <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+                  {loadingPaymentsId === transaction.orderId ? (
+                    <p className="text-xs text-slate-400">Chargement des paiements...</p>
+                  ) : (paymentsByOrder[transaction.orderId] || []).length === 0 ? (
+                    <p className="text-xs text-slate-400">Aucun détail de paiement disponible.</p>
+                  ) : paymentsByOrder[transaction.orderId].map((payment) => (
+                    <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                      <span>
+                        {paymentLabels[payment.moyen_paiement] || payment.moyen_paiement} · {formatDate(payment.date_paiement || transaction.createdAt)}
+                        {payment.is_reversed && <strong className="ml-2 text-amber-300">Corrigé</strong>}
+                        {payment.reversal_of_payment_id && <strong className="ml-2 text-red-300">Contrepassation</strong>}
+                        {payment.correction_of_payment_id && <strong className="ml-2 text-emerald-300">Remplacement</strong>}
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <strong className={payment.montant < 0 ? 'text-red-400' : 'text-white'}>{formatCurrency(payment.montant)}</strong>
+                        {payment.montant > 0 && !payment.is_reversed && !payment.reversal_of_payment_id && (
+                          <button type="button" className="rounded border border-accent/40 px-2 py-1 text-accent hover:bg-accent/10" onClick={() => {
+                            setPaymentToCorrect({ orderId: transaction.orderId, payment });
+                            setCorrectionMethod(payment.moyen_paiement === 'ESPECES' ? 'TPE' : 'ESPECES');
+                            setCorrectionReason('');
+                            setCorrectionError(null);
+                          }}>Corriger</button>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>
       </div>
+      <Modal isOpen={paymentToCorrect !== null} onClose={() => { if (!isCorrecting) setPaymentToCorrect(null); }} title={`Corriger le paiement #${paymentToCorrect?.payment.id ?? ''}`} size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">L’écriture initiale sera conservée et contrepassée. Le montant sera réenregistré sous le mode choisi.</p>
+          <Select label="Mode de paiement correct" value={correctionMethod} onChange={(event) => setCorrectionMethod(event.target.value as BarPaymentMethod)} options={[
+            { value: 'ESPECES', label: 'Espèces' },
+            { value: 'TPE', label: 'TPE' },
+            { value: 'MVOLA', label: 'MVola' },
+            { value: 'ORANGE_MONEY', label: 'Orange Money' },
+            { value: 'CREDIT', label: 'Crédit' },
+            { value: 'GRATUIT', label: 'Gratuit' },
+          ]} />
+          <label className="block text-xs text-secondary">
+            <span className="mb-1 block font-medium">Motif obligatoire</span>
+            <textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} maxLength={500} rows={3} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" />
+          </label>
+          {correctionError && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{correctionError}</p>}
+          <div className="flex gap-3">
+            <Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setPaymentToCorrect(null)} className="flex-1">Annuler</Button>
+            <Button type="button" disabled={isCorrecting || !correctionReason.trim() || correctionMethod === paymentToCorrect?.payment.moyen_paiement} onClick={() => void submitCorrection()} className="flex-1">{isCorrecting ? 'Enregistrement...' : 'Confirmer la correction'}</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
