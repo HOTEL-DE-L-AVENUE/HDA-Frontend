@@ -11,7 +11,7 @@ import './OrderModal.css';
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
 type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; cuisson?: string };
 type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
-interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; onNewClient: () => void; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
+interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
 
 function getRestaurantOrderDraftKey(userId: number | string | undefined, table: string, location?: string) {
   if (userId == null) return null;
@@ -62,7 +62,7 @@ function mapOrderItems(items: any[], products: Product[]): SelectedItem[] {
   });
 }
 
-export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables, products, barDrinks, categories, clients, onSubmit, onNewClient, orderToEdit, initialTableId, initialLocation }) => {
+export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables, products, barDrinks, categories, clients, onSubmit, orderToEdit, initialTableId, initialLocation }) => {
   const currentUser = AuthService.getCurrentUser();
   const canOnlyAddItems = ['caisse', 'caissier', 'hotesse', 'serveur'].includes(currentUser?.role?.toLowerCase() || '');
   const currentUserId = currentUser?.id_admin ?? currentUser?.id;
@@ -72,6 +72,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [moyenPaiement, setMoyenPaiement] = useState('ESPECES');
   const [specialPersonName, setSpecialPersonName] = useState('');
   const [notes, setNotes] = useState('');
+  const [showNotes, setShowNotes] = useState(false);
   const [selectedItems, setSelectedItems] = useState<SelectedItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [menuCategory, setMenuCategory] = useState('Toutes');
@@ -139,6 +140,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setMoyenPaiement(restoredDraft?.moyenPaiement ?? orderToEdit?.moyen_paiement ?? orderToEdit?.moyen_paiement_prevu ?? 'ESPECES');
     setSpecialPersonName(restoredDraft?.specialPersonName ?? orderToEdit?.special_person_name ?? '');
     setNotes(restoredDraft?.notes ?? orderToEdit?.notes ?? '');
+    setShowNotes(Boolean(restoredDraft?.notes || orderToEdit?.notes));
     setSelectedItems(restoredDraft?.selectedItems ?? mapOrderItems(orderToEdit?.items || [], productsRef.current));
     setDraftRestored(Boolean(restoredDraft));
     setDraftNotice(restoredDraft ? 'Brouillon récupéré pour cette table.' : null);
@@ -216,6 +218,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         setMoyenPaiement(draftToRestore.moyenPaiement);
         setSpecialPersonName(draftToRestore.specialPersonName);
         setNotes(draftToRestore.notes);
+        setShowNotes(Boolean(draftToRestore.notes));
         setSelectedItems(draftToRestore.selectedItems);
       }
     } else {
@@ -267,6 +270,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setMoyenPaiement('ESPECES');
     setSpecialPersonName('');
     setNotes('');
+    setShowNotes(false);
     setSelectedItems([]);
     draftBaselineRef.current = JSON.stringify({
       table,
@@ -292,6 +296,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const selectedLocationLabel = selectedLocation || (selectedTable
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
     : 'Choisir une table');
+  const selectedClient = clients.find((clientItem) => String(clientItem.id) === client);
+  const clientInputValue = selectedClient
+    ? `${selectedClient.nom}${selectedClient.prenom ? ` ${selectedClient.prenom}` : ''}`.trim()
+    : client;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -304,10 +312,16 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       return;
     }
     try {
+      const normalizedClientInput = client.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR');
+      const matchedClient = clients.find((clientItem) => (
+        String(clientItem.id) === client
+        || `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}`.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR') === normalizedClientInput
+      ));
       await onSubmit({
         ...(orderToEdit ? { id: orderToEdit.id } : {}),
         table_id: Number(table),
-        client_id: client ? Number(client) : 0,
+        client_id: matchedClient?.id,
+        client_name: matchedClient ? undefined : client.trim() || undefined,
         special_person_name: specialPersonName.trim() || undefined,
         location_type: selectedLocation,
         nombre_personnes: Number(nombrePersonnes) || 1,
@@ -376,55 +390,52 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <div className="restaurant-order-location-label"><MapPin size={16} /><span>{selectedLocationLabel}</span></div>
             <button type="button" onClick={() => setShowLocationPicker(true)}>Changer</button>
           </div>
-          <div className="restaurant-order-ticket-heading"><div><h3>Ticket de commande</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div><Plus size={19} aria-hidden="true" /></div>
-          <div className="flex items-end gap-2">
-            <Select
+          <div className="restaurant-order-client">
+            <Input
               label="Client (facultatif)"
-              value={client}
+              value={clientInputValue}
               onChange={(event) => setClient(event.target.value)}
+              list="restaurant-order-client-suggestions"
               disabled={Boolean(orderToEdit && canOnlyAddItems)}
-              options={[
-                { value: '', label: 'Client anonyme' },
-                ...clients.map((clientItem) => ({
-                  value: String(clientItem.id),
-                  label: `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}${clientItem.code_client ? ` (${clientItem.code_client})` : ''}`,
-                })),
-              ]}
-              className="min-w-0 flex-1"
+              placeholder="Choisir ou saisir un nom ; laisser vide si anonyme"
             />
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={onNewClient}
-              disabled={Boolean(orderToEdit && canOnlyAddItems)}
-              className="shrink-0"
-            >
-              <Plus size={16} />
-              Nouveau client
-            </Button>
           </div>
+          <datalist id="restaurant-order-client-suggestions">
+            {clients.map((clientItem) => {
+              const clientName = `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}`.trim();
+              return <option key={clientItem.id} value={clientName} label={clientItem.code_client ? `${clientName} (${clientItem.code_client})` : clientName} />;
+            })}
+          </datalist>
           <div className="restaurant-order-fields">
             <Input label="Personnes" type="number" min="1" value={nombrePersonnes} onChange={(event) => setNombrePersonnes(event.target.value)} />
             <Select label="Paiement prévu" value={moyenPaiement} onChange={(event) => setMoyenPaiement(event.target.value)} options={[{ value: 'ESPECES', label: 'Espèces' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'TPE', label: 'TPE' }, { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'MVOLA', label: 'MVola' }, { value: 'GRATUIT', label: 'Gratuit' }]} />
           </div>
-          {selectedLocation && <Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} />}
+          {selectedLocation && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} /></div>}
           {orderToEdit && selectedLocation && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
-          <div className="restaurant-order-items">
-            {selectedItems.length === 0 ? <p className="restaurant-order-empty-ticket">Votre ticket est vide. Ajoutez des articles du menu.</p> : selectedItems.map((item, index) => (
-              <div key={`${item.product_id}-${index}`} className="restaurant-order-item">
-                <div className="restaurant-order-item-name">{item.nom}{item.cuisson ? ` (${item.cuisson})` : ''}</div>
-                <div className="restaurant-order-item-controls">
-                  {!canOnlyAddItems && <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label={`Diminuer ${item.nom}`}>−</button>}
-                  {canOnlyAddItems ? <span>×{item.quantite}</span> : <input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} aria-label={`Quantité de ${item.nom}`} />}
-                  <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label={`Ajouter une unité de ${item.nom}`}>+</button>
-                  <strong>{formatCurrency(item.prix * item.quantite)}</strong>
-                  {!canOnlyAddItems && <button type="button" className="restaurant-order-remove" onClick={() => setSelectedItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Retirer ${item.nom}`}><XCircle size={16} /></button>}
+          <section className="restaurant-order-summary">
+            <div className="restaurant-order-ticket-heading"><h3>TICKET</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div>
+            <div className="restaurant-order-items">
+              {selectedItems.length === 0 ? <p className="restaurant-order-empty-ticket">Votre ticket est vide. Ajoutez des articles du menu.</p> : selectedItems.map((item, index) => (
+                <div key={`${item.product_id}-${index}`} className="restaurant-order-item">
+                  <div className="restaurant-order-item-name">{item.nom}{item.cuisson ? ` (${item.cuisson})` : ''}</div>
+                  <div className="restaurant-order-item-controls">
+                    {!canOnlyAddItems && <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label={`Diminuer ${item.nom}`}>−</button>}
+                    {canOnlyAddItems ? <span>×{item.quantite}</span> : <input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} aria-label={`Quantité de ${item.nom}`} />}
+                    <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label={`Ajouter une unité de ${item.nom}`}>+</button>
+                    <strong>{formatCurrency(item.prix * item.quantite)}</strong>
+                    {!canOnlyAddItems && <button type="button" className="restaurant-order-remove" onClick={() => setSelectedItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Retirer ${item.nom}`}><XCircle size={16} /></button>}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-          <label className="restaurant-order-notes"><span>Informations complémentaires</span><textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ex. Allergie aux noix, sans sauce..." /></label>
-          <div className="restaurant-order-total"><span>Total</span><strong>{formatCurrency(total)}</strong></div>
+              ))}
+            </div>
+            <div className="restaurant-order-notes">
+              <button type="button" aria-expanded={showNotes} aria-controls="restaurant-order-notes-field" onClick={() => setShowNotes((shown) => !shown)}>
+                {showNotes ? 'Masquer les informations complémentaires' : 'Ajouter des informations complémentaires'}
+              </button>
+              <textarea id="restaurant-order-notes-field" hidden={!showNotes} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ex. Allergie aux noix, sans sauce..." />
+            </div>
+            <div className="restaurant-order-total"><span>Total</span><strong>{formatCurrency(total)}</strong></div>
+          </section>
           <div className="restaurant-order-actions">
             <Button variant="secondary" type="button" onClick={handleClose}>Annuler</Button>
             <Button type="submit" disabled={selectedItems.length === 0}><Plus size={16} />{orderToEdit ? (canOnlyAddItems ? 'Ajouter au ticket' : 'Modifier') : 'Créer la commande'}</Button>

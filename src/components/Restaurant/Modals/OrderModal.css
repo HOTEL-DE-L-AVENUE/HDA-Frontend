@@ -246,21 +246,21 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
+  overflow: hidden;
   border-left: 1px solid var(--color-border);
   background: var(--color-surface);
-  padding: 18px 20px;
+  padding: 0;
 }
 
 .restaurant-order-location {
   display: flex;
+  flex: 0 0 auto;
   min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   border-bottom: 1px solid var(--color-border);
-  padding-bottom: 12px;
+  padding: 12px 16px;
 }
 
 .restaurant-order-location-label {
@@ -298,31 +298,56 @@
   background: var(--color-surface-3);
 }
 
+.restaurant-order-client {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 16px 10px;
+}
+
+.restaurant-order-fields {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 16px 12px;
+}
+
+.restaurant-order-named-field {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 16px 12px;
+}
+
 .restaurant-order-ticket-heading {
   display: flex;
-  align-items: flex-start;
+  flex: 0 0 auto;
+  align-items: center;
   justify-content: space-between;
   color: var(--color-accent);
 }
 
 .restaurant-order-ticket-heading h3 {
   margin: 0;
-  color: var(--color-primary);
-  font-size: 18px;
+  color: var(--color-secondary);
+  font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .restaurant-order-ticket-heading span {
-  display: block;
-  margin-top: 3px;
   color: var(--color-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.restaurant-order-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
+.restaurant-order-summary {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  padding: 12px 16px;
 }
 
 .restaurant-order-ticket label {
@@ -344,22 +369,23 @@
 }
 
 .restaurant-order-special-name {
-  margin: -7px 0 0;
+  flex: 0 0 auto;
+  margin: 0;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0 16px 8px;
   color: var(--color-muted);
   font-size: 12px;
 }
 
 .restaurant-order-items {
   display: flex;
-  min-height: 92px;
-  max-height: 34vh;
+  min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   overflow-y: auto;
-  border: 1px dashed var(--color-border);
-  border-radius: 9px;
-  padding: 10px;
+  border: 0;
+  padding: 0;
 }
 
 .restaurant-order-empty-ticket {
@@ -367,6 +393,7 @@
   flex: 1 1 auto;
   place-items: center;
   margin: 0;
+  padding: 18px 8px;
   color: var(--color-muted);
   font-size: 13px;
   text-align: center;
@@ -374,11 +401,12 @@
 
 .restaurant-order-item {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   border-bottom: 1px solid var(--color-border);
-  padding: 3px 0 8px;
+  padding: 9px 0;
   font-size: 12px;
 }
 
@@ -440,9 +468,20 @@
   gap: 6px;
 }
 
+.restaurant-order-notes > button {
+  align-self: flex-start;
+  color: var(--color-muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.restaurant-order-notes > button:hover {
+  color: var(--color-primary);
+}
+
 .restaurant-order-notes textarea {
   width: 100%;
-  min-height: 72px;
+  min-height: 60px;
   resize: vertical;
   border-radius: 8px !important;
   padding: 9px 11px !important;
@@ -455,7 +494,7 @@
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid var(--color-border);
-  padding-top: 12px;
+  padding-top: 10px;
   color: var(--color-primary);
   font-size: 15px;
   font-weight: 700;
@@ -469,9 +508,10 @@
 .restaurant-order-actions {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  padding-top: 2px;
+  border-top: 1px solid var(--color-border);
+  padding: 10px 16px 14px;
 }
 
 .restaurant-order-actions > button {
@@ -493,7 +533,7 @@
   }
 
   .restaurant-order-ticket {
-    padding: 14px;
+    padding: 0;
   }
 }
 
@@ -528,8 +568,8 @@
     border-left: 0;
   }
 
-  .restaurant-order-items {
-    max-height: 35vh;
+  .restaurant-order-actions {
+    border-left: 0;
   }
 
   .restaurant-order-menu-toolbar {

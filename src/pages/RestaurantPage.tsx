@@ -18,7 +18,6 @@ import { RestaurantReports } from '../components/Restaurant/RestaurantReports';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import type { RestaurantPaymentAllocation } from '../components/Restaurant/Modals/RestaurantPaymentModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
-import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
 import { Button, Modal } from '../components/UI';
 import { compareRestaurantTables, getRestaurantTableLabel, isVipRestaurantTable } from '../utils/restaurantTables';
 
@@ -130,7 +129,6 @@ export const RestaurantPage: React.FC = () => {
   const [tableOrderNotice, setTableOrderNotice] = useState<string | null>(null);
   const [occupiedTableOrderDetails, setOccupiedTableOrderDetails] = useState<OccupiedTableOrderDetails | null>(null);
   const [showProductModal, setShowProductModal] = useState(false);
-  const [showClientModal, setShowClientModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
@@ -359,6 +357,37 @@ export const RestaurantPage: React.FC = () => {
 
   // ---------- Handlers Commandes ----------
   const handleAddOrder = async (formData: any) => {
+    let clientId = Number(formData.client_id) || undefined;
+    const enteredClientName = String(formData.client_name || '').trim().replace(/\s+/g, ' ');
+    if (enteredClientName) {
+      const normalizedName = enteredClientName.toLocaleLowerCase('fr-FR');
+      const existingClient = clients.find((candidate) =>
+        `${candidate.nom || ''} ${candidate.prenom || ''}`.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR') === normalizedName
+      );
+      if (existingClient) {
+        clientId = existingClient.id;
+      } else {
+        const created = await clientService.createClient({ nom: enteredClientName, statut: 'ACTIF' });
+        const normalizedClient: Client = {
+          id: created.id,
+          code_client: created.code_client || `CL${String(created.id).padStart(3, '0')}`,
+          nom: created.nom,
+          prenom: created.prenom || '',
+          telephone: created.telephone || '',
+          email: created.email || '',
+          adresse: created.adresse || '',
+          date_naissance: created.date_naissance || '',
+          type_piece: created.type_piece || '',
+          numero_piece: created.numero_piece || '',
+          statut: created.statut,
+        };
+        setClients((current) => [...current, normalizedClient].sort((first, second) =>
+          `${first.nom} ${first.prenom || ''}`.trim().localeCompare(`${second.nom} ${second.prenom || ''}`.trim(), 'fr')
+        ));
+        clientId = created.id;
+      }
+    }
+
     const submittedItems = (formData.items || []).map((item: any) => ({
       product_id: item.product_id,
       source_module: item.source_module,
@@ -372,7 +401,7 @@ export const RestaurantPage: React.FC = () => {
     if (editingOrder) {
       try {
         const res = await restaurantService.updateOrder(Number(editingOrder.id), {
-          client_id: formData.client_id || undefined,
+          client_id: clientId,
           table_id: formData.table_id || undefined,
           items: submittedItems,
           notes: formData.notes,
@@ -393,7 +422,7 @@ export const RestaurantPage: React.FC = () => {
 
     try {
       const res = await restaurantService.createOrder({
-        client_id: formData.client_id || undefined,
+        client_id: clientId,
         table_id: formData.table_id || undefined,
         items: submittedItems,
         notes: formData.notes,
@@ -735,39 +764,6 @@ export const RestaurantPage: React.FC = () => {
       );
     } finally {
       setIsDeletingProduct(false);
-    }
-  };
-
-  // Clients
-  const handleAddClient = async (formData: any) => {
-    try {
-      const created = await clientService.createClient(formData);
-      const normalizedClient: Client = {
-        id: created.id,
-        code_client: created.code_client || `CL${String(created.id).padStart(3, '0')}`,
-        nom: created.nom,
-        prenom: created.prenom || '',
-        telephone: created.telephone || '',
-        email: created.email || '',
-        adresse: created.adresse || '',
-        date_naissance: created.date_naissance || '',
-        type_piece: created.type_piece || '',
-        numero_piece: created.numero_piece || '',
-        statut: created.statut,
-      };
-      setClients(prev => [...prev, normalizedClient]);
-      setShowClientModal(false);
-      alert('Client créé avec succès !');
-    } catch (err) {
-      console.error('Erreur création client', err);
-      alert('Impossible de créer le client sur le serveur. Le client a été conservé localement.');
-      const newClient: Client = {
-        id: clients.length + 1,
-        code_client: `CL${String(clients.length + 1).padStart(3, '0')}`,
-        ...formData,
-      };
-      setClients([...clients, newClient]);
-      setShowClientModal(false);
     }
   };
 
@@ -1141,7 +1137,6 @@ export const RestaurantPage: React.FC = () => {
         categories={categories}
         clients={clients}
         onSubmit={handleAddOrder}
-        onNewClient={() => setShowClientModal(true)}
         orderToEdit={editingOrder || undefined}
         initialTableId={selectedOrderTable}
         initialLocation={selectedOrderLocation}
@@ -1155,11 +1150,6 @@ export const RestaurantPage: React.FC = () => {
         onSubmit={editingProduct ? handleUpdateProduct : handleAddProduct}
         products={products}
         editingProduct={editingProduct}
-      />
-      <ClientModal
-        isOpen={showClientModal}
-        onClose={() => setShowClientModal(false)}
-        onSubmit={handleAddClient}
       />
     </div>
   );
