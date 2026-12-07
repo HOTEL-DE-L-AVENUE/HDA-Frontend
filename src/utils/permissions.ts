@@ -23,6 +23,7 @@ export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
   housekeeping: ['hotel', 'hebergement'],
   croupier: ['casino'],
   serveur: [],
+  cuisine: ['restaurant'],
 };
 
 /**
@@ -199,6 +200,8 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
     return tabs;
   }
 
+  if (role === 'cuisine') return [];
+
   if (role === 'serveur' || role === 'hotesse') {
     return tabs.filter(t => t.id === 'commandes' || t.id === 'menu' || t.id === 'bar');
   }
@@ -235,6 +238,7 @@ export function getDefaultTabForRole(defaultTab: string, userRole?: string): str
   const role = userRole?.toLowerCase() || '';
   if (role === 'water' || role === 'barman' || role === 'hotesse') return 'commandes';
   if (role === 'serveur') return 'commandes';
+  if (role === 'cuisine') return 'cuisine';
   if (role === 'caisse' || role === 'caissier') return 'caisse';
   if (role === 'stock_manager') return 'stock';
   if (role !== 'admin' && (defaultTab === 'caisse' || defaultTab.includes('caisse'))) {
@@ -266,6 +270,8 @@ export function getDefaultRoute(user: { role: string; module?: string[] | any } 
 
   // Replis par défaut selon le rôle
   switch (role) {
+    case 'cuisine':
+      return '/restaurant';
     case 'water':
     case 'barman':
     case 'hotesse':

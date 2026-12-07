@@ -202,7 +202,7 @@ export const RestaurantPage: React.FC = () => {
         const response = await restaurantService.getActiveOrderByTable(tableId);
         if (!response.success) throw new Error(response.message || 'Impossible de vérifier le ticket de cette table.');
         if (response.data) {
-          const activeStatus = (['EN_ATTENTE', 'EN_COURS', 'SERVIE'] as const)
+          const activeStatus = (['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'] as const)
             .find((status) => status === response.data?.statut);
           if (!activeStatus) throw new Error('Le statut de la commande de cette table ne permet pas un ajout.');
           activeOrder = {
@@ -649,7 +649,7 @@ export const RestaurantPage: React.FC = () => {
   // ---------- Statistiques ----------
   const stats: any[] = [
     { label: 'Total Commandes', value: orders.length, icon: <ShoppingCart size={20} className="text-black" /> },
-    { label: 'En Cours', value: orders.filter(o => o.statut === 'EN_COURS' || o.statut === 'EN_ATTENTE').length, icon: <Clock size={20} className="text-black" /> },
+    { label: 'En Cours', value: orders.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
     { label: 'Payées', value: orders.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').length, icon: <CheckCircle size={20} className="text-black" /> },
     { label: 'CA Journée', value: formatCurrency(orders.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').reduce((sum, o) => sum + o.montant_total, 0)), icon: <TrendingUp size={20} className="text-black" /> },
   ];
@@ -689,6 +689,7 @@ export const RestaurantPage: React.FC = () => {
             <option value="">Tous les statuts</option>
             <option value="EN_ATTENTE">En attente</option>
             <option value="EN_COURS">En cours</option>
+            <option value="PRETE">Prête</option>
             <option value="SERVIE">Servie</option>
             <option value="PAYEE">Payée</option>
           </select>
@@ -707,6 +708,7 @@ export const RestaurantPage: React.FC = () => {
             products={products}
             onUpdateStatus={handleUpdateOrderStatus}
             onPayment={handlePayment}
+            onPrintInvoice={handlePrintInvoice}
             onCancel={handleCancelOrder}
             onDelete={handleRequestDeleteOrder}
             onNewOrder={handleNewOrder}

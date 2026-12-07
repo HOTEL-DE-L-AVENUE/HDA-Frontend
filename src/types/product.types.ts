@@ -8,6 +8,7 @@ export interface Product {
   prix_achat: number | null;
   prix_vente: number | null;
   actif: boolean;
+  envoyer_en_cuisine?: boolean | number;
   type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
 }
 

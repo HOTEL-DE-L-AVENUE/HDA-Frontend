@@ -12,6 +12,7 @@ import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Mod
 const STATUTS_ORDER: Record<string, { label: string; variant: string }> = {
   EN_ATTENTE: { label: 'En attente', variant: 'warning' },
   EN_COURS: { label: 'En cours', variant: 'info' },
+  PRETE: { label: 'Prête', variant: 'success' },
   SERVIE: { label: 'Servie', variant: 'success' },
   PAYE: { label: 'Payée', variant: 'success' },
   PAYEE: { label: 'Payée', variant: 'success' },
@@ -24,6 +25,7 @@ interface CommandesTabProps {
   products: any[];
   onUpdateStatus: (orderId: number, status: Order['statut']) => void;
   onPayment: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
+  onPrintInvoice: (orderId: number) => void;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
   onNewOrder: () => void;
@@ -37,6 +39,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   products,
   onUpdateStatus,
   onPayment,
+  onPrintInvoice,
   onCancel,
   onDelete,
   onNewOrder,
@@ -57,6 +60,17 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     || role === 'hotesse'
     || role === 'serveur';
   const canDeleteCommande = isAdmin(currentUser);
+  const canPrintOrderTicket = role !== 'hotesse';
+  const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
+  const canCancelOrder = (order: Order) => {
+    if (['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut)) return false;
+    if (isAdmin(currentUser) || isManager(currentUser)) return true;
+    const userId = Number(currentUser?.id_admin ?? currentUser?.id);
+    return role === 'hotesse'
+      && order.statut === 'EN_ATTENTE'
+      && Number.isSafeInteger(userId)
+      && Number(order.created_by) === userId;
+  };
   const handleChangeOrderStatus = async (orderId: number, status: Order['statut']) => {
     try {
       setStatusError(null);
@@ -140,20 +154,23 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     )},
     { key: 'actions', label: 'Actions', render: (order: Order) => (
       <div className="flex flex-wrap items-center justify-end gap-1">
-        {['EN_ATTENTE', 'EN_COURS', 'SERVIE'].includes(order.statut) && (
+        {['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(order.statut) && (
           <Button size="sm" variant="secondary" icon={<Pencil size={14} />} onClick={() => onEditOrder(order)} title="Modifier" aria-label="Modifier la commande" />
         )}
-        {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
+        {['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(order.statut) && (
           <Button size="sm" variant="secondary" icon={<MapPin size={14} />} onClick={() => setMovingOrder(order)} title="Changer d'emplacement" aria-label="Changer d'emplacement" />
         )}
 
         {canChangeOrderStatus && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
         )}
-        {canChangeOrderStatus && order.statut === 'EN_COURS' && (
+        {canChangeOrderStatus && (
+          order.statut === 'PRETE'
+          || (order.statut === 'EN_COURS' && !(order.items || []).some((item) => Boolean(Number(item.envoyer_en_cuisine))))
+        ) && (
           <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'SERVIE')}>Servir</Button>
         )}
-        {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
+        {canCancelOrder(order) && (
           <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => onCancel(order.id)} title="Annuler la commande" aria-label="Annuler la commande" />
         )}
         {canEncaisser && order.statut === 'SERVIE' && (
@@ -161,9 +178,16 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
             setPaymentOrderId(order.id);
           }}>Encaisser</Button>
         )}
-        <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintOrder(order)} title="Imprimer le ticket de commande">
-          Ticket
-        </Button>
+        {canPrintOrderTicket && (
+          <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintOrder(order)} title="Imprimer le ticket de commande">
+            Ticket
+          </Button>
+        )}
+        {canPrintInvoice && (
+          <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => onPrintInvoice(order.id)} title="Imprimer la facture">
+            Facture
+          </Button>
+        )}
         {canDeleteCommande && <Button
           size="sm"
           variant="danger"

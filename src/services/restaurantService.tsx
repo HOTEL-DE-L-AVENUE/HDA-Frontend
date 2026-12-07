@@ -151,6 +151,14 @@ export const updateOrder = (id: number, data: {
 export const updateOrderStatus = (id: number, statut: string) =>
   api.put<ApiResponse<Order>>(`/api/restaurant/orders/${id}/status`, { statut }).then(res => res.data);
 
+export const getKitchenOrders = () =>
+  api.get<ApiResponse<Order[]>>('/api/restaurant/kitchen/orders').then(res => res.data);
+
+export const markKitchenOrderItemReady = (itemId: number) =>
+  api.put<ApiResponse<{ order_id: number; statut: string; already_ready: boolean }>>(
+    `/api/restaurant/kitchen/items/${itemId}/ready`
+  ).then(res => res.data);
+
 export const deleteOrder = (id: number) =>
   api.delete<ApiResponse<null>>(`/api/restaurant/orders/${id}`).then(res => res.data);
 
@@ -266,6 +274,8 @@ export const createProduct = (data: {
   subcategory_id?: number;
   portion_size?: number;
   portion_unite?: string;
+  afficher_dans_bar?: boolean;
+  envoyer_en_cuisine?: boolean;
   ingredients?: RestaurantRecipeIngredient[];
 }) =>
   api.post('/api/restaurant/products', data).then(res => res.data);
@@ -277,6 +287,7 @@ export const getNextRestaurantProductCode = () =>
 export const updateProduct = (id: number, data: Partial<{
   nom: string; unite: string; prix_achat: number; prix_vente: number;
   actif: boolean; type_produit: string; category_id: number | null;
+  afficher_dans_bar: boolean; envoyer_en_cuisine: boolean;
 }>) =>
   api.put(`/api/restaurant/products/${id}`, data).then(res => res.data);
 

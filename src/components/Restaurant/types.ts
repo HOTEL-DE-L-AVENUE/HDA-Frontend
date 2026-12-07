@@ -13,7 +13,7 @@ export interface Order {
   montant_total: number;
   montant_paye?: number;
   solde_restant?: number;
-  statut: 'EN_ATTENTE' | 'EN_COURS' | 'SERVIE' | 'PAYE' | 'PAYEE' | 'ANNULEE';
+  statut: 'EN_ATTENTE' | 'EN_COURS' | 'PRETE' | 'SERVIE' | 'PAYE' | 'PAYEE' | 'ANNULEE';
   created_at: string;
   created_by?: number | null;
   creator_nom?: string | null;
@@ -39,6 +39,8 @@ export interface OrderItem {
   product_nom?: string;
   product?: Product;
   cuisson?: string;
+  envoyer_en_cuisine?: boolean | number;
+  statut_cuisine?: 'EN_ATTENTE' | 'PRETE';
 }
 
 export interface Product {
@@ -52,6 +54,7 @@ export interface Product {
   prix_vente: number;
   actif: boolean;
   afficher_dans_bar: boolean;
+  envoyer_en_cuisine?: boolean | number;
   type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
   category?: Category;
   couleur?: string; // <-- Propriété de couleur ajoutée ici

@@ -15,6 +15,7 @@ export const UserRole = {
   CROUPIER: "croupier",
   HOSTESS: "hotesse",
   WAITER: "serveur",
+  CUISINE: "cuisine",
 } as const;
 
 export type UserRoleType = (typeof UserRole)[keyof typeof UserRole];
