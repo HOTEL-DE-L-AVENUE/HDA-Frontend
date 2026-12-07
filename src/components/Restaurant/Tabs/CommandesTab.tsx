@@ -5,13 +5,14 @@ import { Plus, Trash2, XCircle, Pencil, CheckCircle2, MapPin, Printer, ChefHat, 
 import type { Order } from '../types';
 import type { TableRestaurant } from '../../../types/restaurant';
 import AuthService from '../../../services/authService';
-import { isAdmin, isCashier, isManager } from '../../../utils/permissions';
+import { canServeRestaurantOrder, canStartRestaurantOrder, isAdmin, isCashier, isManager } from '../../../utils/permissions';
 import { printOrderTicket } from '../../../utils/thermalPrint';
+import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
 
 const STATUTS_ORDER: Record<string, { label: string; variant: string }> = {
   EN_ATTENTE: { label: 'En attente', variant: 'warning' },
-  EN_COURS: { label: 'En cours', variant: 'info' },
+  EN_COURS: { label: 'En cours de traitement', variant: 'info' },
   PRETE: { label: 'Prête', variant: 'success' },
   SERVIE: { label: 'Servie', variant: 'success' },
   PAYE: { label: 'Payée', variant: 'success' },
@@ -53,12 +54,8 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const currentUser = AuthService.getCurrentUser();
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const role = currentUser?.role?.toLowerCase();
-  const canChangeOrderStatus =
-    isAdmin(currentUser)
-    || isManager(currentUser)
-    || isCashier(currentUser)
-    || role === 'hotesse'
-    || role === 'serveur';
+  const canStartOrder = canStartRestaurantOrder(currentUser);
+  const canServeOrder = canServeRestaurantOrder(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
   const canPrintOrderTicket = role !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
@@ -84,7 +81,10 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     if (normalized === 'POCKER' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER') return 'Gratuit Pocker';
     if (normalized === 'GRATUIT') return 'Gratuit';
     if (normalized === 'CHAMBRE') return 'Chambre';
-    return order.table?.numero || order.table_numero || order.table_id || 'N/A';
+    const tableNumber = order.table?.numero || order.table_numero;
+    return tableNumber
+      ? `${getRestaurantTableLabel(tableNumber)}${isVipRestaurantTable(tableNumber) ? ' · VIP' : ''}`
+      : order.table_id || 'N/A';
   };
   const handlePrintOrder = (order: Order) => {
     printOrderTicket({
@@ -161,13 +161,10 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <Button size="sm" variant="secondary" icon={<MapPin size={14} />} onClick={() => setMovingOrder(order)} title="Changer d'emplacement" aria-label="Changer d'emplacement" />
         )}
 
-        {canChangeOrderStatus && order.statut === 'EN_ATTENTE' && (
+        {canStartOrder && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
         )}
-        {canChangeOrderStatus && (
-          order.statut === 'PRETE'
-          || (order.statut === 'EN_COURS' && !(order.items || []).some((item) => Boolean(Number(item.envoyer_en_cuisine))))
-        ) && (
+        {canServeOrder && order.statut === 'PRETE' && (
           <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'SERVIE')}>Servir</Button>
         )}
         {canCancelOrder(order) && (
@@ -231,7 +228,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           { value: '', label: 'Toutes les tables' },
           ...Array.from(new Map(tables.map((table) => [String(table.id), {
             value: String(table.id),
-            label: `Table ${String(table.numero).toUpperCase().startsWith('T') ? table.numero : `T${table.numero}`}`,
+            label: `Table ${getRestaurantTableLabel(table.numero)}${isVipRestaurantTable(table.numero) ? ' · VIP' : ''}`,
           }])).values()),
           { value: '0', label: 'Autres emplacements' },
         ]} />
@@ -242,11 +239,14 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
       <Modal isOpen={movingOrder !== null} onClose={() => setMovingOrder(null)} title="Changer l'emplacement" size="sm">
         <div className="grid grid-cols-3 gap-2">
-          {tables.map((table) => (
-            <Button key={table.id} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, table.id); setMovingOrder(null); }}>
-              {String(table.numero).toUpperCase().startsWith('T') ? table.numero : `T${table.numero}`}
-            </Button>
-          ))}
+          {tables.map((table) => {
+            const vipTable = isVipRestaurantTable(table.numero);
+            return (
+              <Button key={table.id} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, table.id); setMovingOrder(null); }}>
+                {getRestaurantTableLabel(table.numero)}{vipTable ? ' · VIP' : ''}
+              </Button>
+            );
+          })}
           {['GRATUIT', 'POCKER GRATUIT', 'CHAMBRE'].map((location) => (
             <Button key={location} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, 0, location); setMovingOrder(null); }}>
               {location === 'POCKER GRATUIT' ? 'Pocker gratuit' : location[0] + location.slice(1).toLowerCase()}

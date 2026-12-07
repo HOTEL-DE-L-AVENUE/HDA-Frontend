@@ -165,6 +165,16 @@ export function isCashier(userOrRole?: { role?: string } | string | null): boole
   return ['caisse', 'caissier'].includes((role || '').toLowerCase());
 }
 
+export function canStartRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
+  const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
+  return ['admin', 'manager', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+}
+
+export function canServeRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
+  const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
+  return ['admin', 'manager', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+}
+
 export function isBarman(userOrRole?: { role?: string } | string | null): boolean {
   if (!userOrRole) return false;
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;

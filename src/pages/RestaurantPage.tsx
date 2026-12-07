@@ -20,6 +20,7 @@ import type { RestaurantPaymentAllocation } from '../components/Restaurant/Modal
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
 import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
 import { Button, Modal } from '../components/UI';
+import { compareRestaurantTables, getRestaurantTableLabel, isVipRestaurantTable } from '../utils/restaurantTables';
 
 // Services et types
 import * as restaurantService from '../services/restaurantService';
@@ -43,8 +44,8 @@ const RESTAURANT_TABLE_COUNT = 16;
 
 const normalizeTableNumber = (value: string | number) => String(value).trim().toUpperCase().replace(/^TB?\s*/, '');
 
-const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaurant[] => (
-  Array.from({ length: RESTAURANT_TABLE_COUNT }, (_, index) => {
+const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaurant[] => {
+  const standardTables = Array.from({ length: RESTAURANT_TABLE_COUNT }, (_, index) => {
     const tableNumber = index + 1;
     const tableAliases = [`TB${tableNumber}`, `T${tableNumber}`, String(tableNumber)];
     const apiTable = apiTables.find((table) => tableAliases.includes(String(table.numero).trim().toUpperCase()))
@@ -56,8 +57,14 @@ const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaura
       capacite: apiTable?.capacite ?? 4,
       statut: apiTable?.statut ?? 'LIBRE',
     };
-  })
-);
+  });
+  const standardTableIds = new Set(standardTables.map((table) => table.id));
+  const vipTables = apiTables.filter((table) =>
+    isVipRestaurantTable(table.numero) && !standardTableIds.has(table.id)
+  );
+
+  return [...standardTables, ...vipTables].sort(compareRestaurantTables);
+};
 
 export const RestaurantPage: React.FC = () => {
   const { state, dispatch } = useHDA();
@@ -649,7 +656,7 @@ export const RestaurantPage: React.FC = () => {
   // ---------- Statistiques ----------
   const stats: any[] = [
     { label: 'Total Commandes', value: orders.length, icon: <ShoppingCart size={20} className="text-black" /> },
-    { label: 'En Cours', value: orders.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
+    { label: 'En cours de traitement', value: orders.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
     { label: 'Payées', value: orders.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').length, icon: <CheckCircle size={20} className="text-black" /> },
     { label: 'CA Journée', value: formatCurrency(orders.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').reduce((sum, o) => sum + o.montant_total, 0)), icon: <TrendingUp size={20} className="text-black" /> },
   ];
@@ -688,7 +695,7 @@ export const RestaurantPage: React.FC = () => {
           >
             <option value="">Tous les statuts</option>
             <option value="EN_ATTENTE">En attente</option>
-            <option value="EN_COURS">En cours</option>
+            <option value="EN_COURS">En cours de traitement</option>
             <option value="PRETE">Prête</option>
             <option value="SERVIE">Servie</option>
             <option value="PAYEE">Payée</option>
@@ -872,20 +879,28 @@ export const RestaurantPage: React.FC = () => {
           <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
           {tableOrderError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">{tableOrderError}</p>}
           <div className="grid grid-cols-4 gap-2">
-            {[...tables].sort((firstTable, secondTable) => Number(firstTable.numero) - Number(secondTable.numero)).map((restaurantTable) => (
+            {[...tables].sort(compareRestaurantTables).map((restaurantTable) => {
+              const vipTable = isVipRestaurantTable(restaurantTable.numero);
+              const isOccupied = String(restaurantTable.statut).toUpperCase() === 'OCCUPEE';
+              return (
               <button
                 key={restaurantTable.id}
                 type="button"
                 disabled={isLoadingTableOrder}
                 onClick={() => void handleSelectOrderLocation(restaurantTable.id)}
-                className={`flex min-h-16 items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${String(restaurantTable.statut).toUpperCase() === 'OCCUPEE' ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'}`}
+                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}`}
+                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'} ${isOccupied ? 'ring-1 ring-amber-400/40' : ''}`}
               >
-                <span>
-                  {String(restaurantTable.numero).toUpperCase().startsWith('T') ? restaurantTable.numero : `T${restaurantTable.numero}`}
-                  {String(restaurantTable.statut).toUpperCase() === 'OCCUPEE' && <span className="mt-1 block text-[10px]">Ajouter au ticket</span>}
-                </span>
+                <span>{getRestaurantTableLabel(restaurantTable.numero)}</span>
+                {vipTable && <span className="mt-1 rounded-full bg-violet-300/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide">VIP</span>}
+                {isOccupied && (
+                  <span>
+                    <span className="mt-1 block text-[10px]">Ajouter au ticket</span>
+                  </span>
+                )}
               </button>
-            ))}
+              );
+            })}
             {tables.length === 0 && <p className="col-span-4 py-6 text-center text-xs text-muted">Aucune table disponible.</p>}
             {['Gratuit', 'Pocker gratuit', 'Chambre'].map((label) => (
               <button

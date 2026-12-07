@@ -110,7 +110,7 @@ export function KitchenPage() {
                   </p>
                 </div>
                 <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">
-                  {order.statut === 'EN_COURS' ? 'En cours' : 'À préparer'}
+                  {order.statut === 'EN_COURS' ? 'En cours de traitement' : 'À préparer'}
                 </span>
               </header>
 

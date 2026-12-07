@@ -5,6 +5,7 @@ import { Plus, Search, XCircle, MapPin } from 'lucide-react';
 import type { TableRestaurant, Product, Client, Category } from '../types';
 import type { BarProduct } from '../../../types/bar.type';
 import AuthService from '../../../services/authService';
+import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
@@ -210,7 +211,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const menuBarDrinks = barDrinks.filter((drink) => (menuCategory === 'Toutes' || (drink.categorie || 'Boisson') === menuCategory) && (!searchTerm.trim() || drink.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()) || (drink.categorie || '').toLowerCase().includes(searchTerm.trim().toLowerCase())));
   const menuCategories = ['Toutes', ...new Set([...categories.map((category) => category.nom), ...barDrinks.map((drink) => drink.categorie?.trim() || 'Boisson')])];
   const selectedTable = tables.find((restaurantTable) => String(restaurantTable.id) === table);
-  const selectedLocationLabel = selectedLocation || (selectedTable ? `Table ${String(selectedTable.numero).toUpperCase().startsWith('T') ? selectedTable.numero : `T${selectedTable.numero}`}` : 'Choisir une table');
+  const selectedLocationLabel = selectedLocation || (selectedTable
+    ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
+    : 'Choisir une table');
 
   const handleSubmit = async (event: React.FormEvent) => { event.preventDefault(); if (!table || selectedItems.length === 0) { setFeedback('Sélectionnez une table et au moins un article.'); return; } if (selectedLocation && !specialPersonName.trim()) { setFeedback('Saisissez le nom de la personne avant de créer la commande.'); return; } try { await onSubmit({ ...(orderToEdit ? { id: orderToEdit.id } : {}), table_id: Number(table), client_id: client ? Number(client) : 0, special_person_name: specialPersonName.trim() || undefined, location_type: selectedLocation, nombre_personnes: Number(nombrePersonnes) || 1, moyen_paiement: moyenPaiement, notes, montant_total: total, items: selectedItems.map((item) => ({ product_id: item.product_id || undefined, source_module: item.source_module, source_product_id: item.source_product_id, nom: item.nom, quantite: item.quantite, prix_unitaire: item.prix, cuisson: item.cuisson })) }); if (draftKey) { try { localStorage.removeItem(draftKey); } catch { setFeedback('Commande enregistrée, mais le brouillon local n’a pas pu être supprimé.'); } } handleClose(); } catch (error) { console.error('Erreur modification commande restaurant:', error); setFeedback('La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.'); } };
 
@@ -288,7 +291,21 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     <div className="space-y-4">
       <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
       <div className="grid grid-cols-4 gap-2">
-        {tables.map((restaurantTable) => <button key={restaurantTable.id} type="button" onClick={() => { setTable(String(restaurantTable.id)); setSelectedLocation(undefined); setSpecialPersonName(''); setShowLocationPicker(false); }} className="flex min-h-16 items-center justify-center rounded-lg border border-base bg-surface-2 px-2 py-2 text-center text-xs font-semibold text-primary transition hover:border-accent hover:bg-accent/10">{String(restaurantTable.numero).toUpperCase().startsWith('T') ? restaurantTable.numero : `T${restaurantTable.numero}`}</button>)}
+        {tables.map((restaurantTable) => {
+          const vipTable = isVipRestaurantTable(restaurantTable.numero);
+          return (
+            <button
+              key={restaurantTable.id}
+              type="button"
+              onClick={() => { setTable(String(restaurantTable.id)); setSelectedLocation(undefined); setSpecialPersonName(''); setShowLocationPicker(false); }}
+              aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}`}
+              className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'}`}
+            >
+              <span>{getRestaurantTableLabel(restaurantTable.numero)}</span>
+              {vipTable && <span className="mt-1 rounded-full bg-violet-300/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide">VIP</span>}
+            </button>
+          );
+        })}
         {['Gratuit', 'Pocker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => { setTable('0'); setSelectedLocation(location); setSpecialPersonName(''); setShowLocationPicker(false); }} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
       </div>
       <Button variant="danger" size="sm" type="button" onClick={() => setShowLocationPicker(false)} className="w-auto self-end rounded-md px-3 py-1.5">Annuler</Button>

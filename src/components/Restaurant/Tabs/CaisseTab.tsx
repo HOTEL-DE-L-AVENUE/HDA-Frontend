@@ -2,6 +2,7 @@ import React from 'react';
 import { CaisseManager } from '../../StockManager';
 import { useState } from 'react';
 import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
+import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 
 interface CaisseTabProps {
   orders?: any[];
@@ -17,16 +18,25 @@ interface CaisseTabProps {
 export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onCloseAllOrders, onRefresh, onInvoice }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
   const paymentOrder = orders.find((order) => Number(order.id) === paymentOrderId) || null;
-  const getOrderPersonName = (order: any) => {
-    const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
-    if (creatorName) return creatorName;
-
+  const getOrderClientName = (order: any) => {
     const clientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim();
     if (clientName) return clientName;
     if (order.client?.prenom || order.client?.nom) {
       return [order.client.prenom, order.client.nom].filter(Boolean).join(' ').trim();
     }
     return order.special_person_name?.trim() || 'Client anonyme';
+  };
+  const getOrderCreatorName = (order: any) => {
+    const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
+    return creatorName || 'Non renseigné';
+  };
+  const getOrderTableLabel = (order: any) => {
+    const tableNumber = order.table?.numero || order.table_numero;
+    if (tableNumber) {
+      const label = getRestaurantTableLabel(tableNumber);
+      return isVipRestaurantTable(tableNumber) ? `${label} · VIP` : label;
+    }
+    return order.location_type || order.table_id || '—';
   };
   const getOrderTotal = (order: any) => {
     const itemTotal = (order.items || []).reduce((sum: number, item: any) => (
@@ -37,8 +47,9 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
 
   const allOrders = orders.filter((order) => order.statut !== 'ANNULEE').map((order) => ({
     id: Number(order.id),
-    client: getOrderPersonName(order),
-    table: order.table?.numero || order.table_numero || order.table_id,
+    client: getOrderClientName(order),
+    creator: getOrderCreatorName(order),
+    table: getOrderTableLabel(order),
     total: getOrderTotal(order),
     statut: order.statut,
     created_at: order.created_at,
@@ -61,8 +72,9 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         allOrders={allOrders}
         pendingOrders={orders.filter((order) => order.statut === 'SERVIE').map((order) => ({
           id: Number(order.id),
-          client: getOrderPersonName(order),
-          table: order.table?.numero || order.table_numero || order.table_id,
+          client: getOrderClientName(order),
+          creator: getOrderCreatorName(order),
+          table: getOrderTableLabel(order),
           total: Number(order.solde_restant ?? getOrderTotal(order)),
           created_at: order.created_at,
           nombre_personnes: order.nombre_personnes,
