@@ -1,7 +1,7 @@
 // src/pages/RestaurantPage.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useHDA } from '../context/HDAContext';
-import { formatCurrency } from '../utils/data';
+import { formatCurrency, formatDate } from '../utils/data';
 import { openPrintWindow, printOrderInvoice } from '../utils/thermalPrint';
 import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2 } from 'lucide-react';
 
@@ -18,7 +18,6 @@ import { RestaurantReports } from '../components/Restaurant/RestaurantReports';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import type { RestaurantPaymentAllocation } from '../components/Restaurant/Modals/RestaurantPaymentModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
-import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
 import { Button, Modal } from '../components/UI';
 import { compareRestaurantTables, getRestaurantTableLabel, isVipRestaurantTable } from '../utils/restaurantTables';
 
@@ -41,27 +40,50 @@ import { getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
 import { onRealtimeChange } from '../services/realtime.service';
 
 const RESTAURANT_TABLE_COUNT = 16;
+const ACTIVE_RESTAURANT_ORDER_STATUSES = new Set(['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE']);
+const RESTAURANT_ORDER_STATUS_LABELS: Record<string, string> = {
+  EN_ATTENTE: 'En attente',
+  EN_COURS: 'En cours',
+  PRETE: 'Prête',
+  SERVIE: 'Servie',
+};
+
+interface OccupiedTableOrderDetails {
+  tableLabel: string;
+  creatorName: string | null;
+  status: string;
+  detailsAvailable: boolean;
+  createdAt?: string;
+  total?: number;
+  items?: Array<{
+    product_nom: string;
+    quantite: number;
+    cuisson: string | null;
+    statut_cuisine: string | null;
+  }>;
+}
 
 const normalizeTableNumber = (value: string | number) => String(value).trim().toUpperCase().replace(/^TB?\s*/, '');
 
 const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaurant[] => {
   const standardTables = Array.from({ length: RESTAURANT_TABLE_COUNT }, (_, index) => {
     const tableNumber = index + 1;
-    const tableAliases = [`TB${tableNumber}`, `T${tableNumber}`, String(tableNumber)];
-    const apiTable = apiTables.find((table) => tableAliases.includes(String(table.numero).trim().toUpperCase()))
-      ?? apiTables.find((table) => normalizeTableNumber(table.numero) === String(tableNumber));
+    const tableAliases = [`TB${tableNumber}`, `T${tableNumber}`];
+    const apiTable = apiTables.find((table) => String(table.numero).trim() === String(tableNumber))
+      ?? apiTables.find((table) => tableAliases.includes(String(table.numero).trim().toUpperCase()))
+      ?? apiTables.find((table) => Number(normalizeTableNumber(table.numero)) === tableNumber);
 
     return {
-      id: apiTable?.id ?? tableNumber,
+      id: apiTable ? Number(apiTable.id) : -tableNumber,
       numero: String(tableNumber),
       capacite: apiTable?.capacite ?? 4,
-      statut: apiTable?.statut ?? 'LIBRE',
+      statut: apiTable?.statut ?? 'HORS_SERVICE',
     };
   });
   const standardTableIds = new Set(standardTables.map((table) => table.id));
   const vipTables = apiTables.filter((table) =>
-    isVipRestaurantTable(table.numero) && !standardTableIds.has(table.id)
-  );
+    isVipRestaurantTable(table.numero) && !standardTableIds.has(Number(table.id))
+  ).map((table) => ({ ...table, id: Number(table.id) }));
 
   return [...standardTables, ...vipTables].sort(compareRestaurantTables);
 };
@@ -71,7 +93,8 @@ export const RestaurantPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsCashier = isCashier(currentUser);
-  const userIsServer = currentUser?.role === 'serveur' || currentUser?.role === 'hotesse';
+  const userIsServer = ['serveur', 'hotesse'].includes(currentUser?.role?.toLowerCase() || '');
+  const currentUserId = Number(currentUser?.id_admin ?? currentUser?.id);
 
   // ---------- États ----------
   const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('commandes', currentUser?.role));
@@ -100,9 +123,12 @@ export const RestaurantPage: React.FC = () => {
   const [selectedOrderTable, setSelectedOrderTable] = useState<string | undefined>();
   const [selectedOrderLocation, setSelectedOrderLocation] = useState<string | undefined>();
   const [isLoadingTableOrder, setIsLoadingTableOrder] = useState(false);
+  const [isRefreshingOrderLocations, setIsRefreshingOrderLocations] = useState(false);
+  const [orderLocationRefreshFailed, setOrderLocationRefreshFailed] = useState(false);
   const [tableOrderError, setTableOrderError] = useState<string | null>(null);
+  const [tableOrderNotice, setTableOrderNotice] = useState<string | null>(null);
+  const [occupiedTableOrderDetails, setOccupiedTableOrderDetails] = useState<OccupiedTableOrderDetails | null>(null);
   const [showProductModal, setShowProductModal] = useState(false);
-  const [showClientModal, setShowClientModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
@@ -117,11 +143,12 @@ export const RestaurantPage: React.FC = () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
       const res = await restaurantService.getOrders({ source_module: 'RESTAURANT' });
-      if (requestVersion === ordersRequestVersion.current && res.success && Array.isArray(res.data)) {
-        setOrders(res.data as Order[]);
-      }
+      if (requestVersion !== ordersRequestVersion.current || !res.success || !Array.isArray(res.data)) return false;
+      setOrders(res.data as Order[]);
+      return true;
     } catch (error) {
       console.warn('Erreur lors du chargement des commandes live:', error);
+      return false;
     }
   }, []);
 
@@ -129,13 +156,17 @@ export const RestaurantPage: React.FC = () => {
     const requestVersion = ++tablesRequestVersion.current;
     try {
       const res = await restaurantService.getTables();
-      if (requestVersion === tablesRequestVersion.current && res.success) {
-        setTables(buildRestaurantTables(Array.isArray(res.data) ? res.data : []));
-      } else if (requestVersion === tablesRequestVersion.current) {
+      if (requestVersion !== tablesRequestVersion.current) return false;
+      if (res.success && Array.isArray(res.data)) {
+        setTables(buildRestaurantTables(res.data));
+        return true;
+      } else {
         console.warn('Échec du chargement des tables :', res.message);
       }
+      return false;
     } catch (error) {
       console.error('Erreur réseau lors du chargement des tables', error);
+      return false;
     }
   }, []);
 
@@ -194,14 +225,87 @@ export const RestaurantPage: React.FC = () => {
   }, [fetchOrders, fetchTables, refreshRestaurantCatalog, userIsCashier, userIsServer]);
 
   // ---------- Handlers Tables (API) ----------
+  const refreshOrderLocations = async () => {
+    setIsRefreshingOrderLocations(true);
+    setOrderLocationRefreshFailed(false);
+    try {
+      const [tablesLoaded, ordersLoaded] = await Promise.all([fetchTables(), fetchOrders()]);
+      const refreshFailed = !tablesLoaded || !ordersLoaded;
+      setOrderLocationRefreshFailed(refreshFailed);
+      if (refreshFailed) {
+        setTableOrderError('Impossible d’actualiser les statuts des tables. Réessayez avant de choisir un emplacement.');
+      }
+    } catch (error) {
+      console.error('Erreur lors de l’actualisation des emplacements Restaurant', error);
+      setOrderLocationRefreshFailed(true);
+      setTableOrderError('Impossible d’actualiser les statuts des tables. Réessayez avant de choisir un emplacement.');
+    } finally {
+      setIsRefreshingOrderLocations(false);
+    }
+  };
+
   const handleNewOrder = () => {
     setEditingOrder(null);
     setTableOrderError(null);
+    setTableOrderNotice(null);
+    setOrderLocationRefreshFailed(false);
     setShowOrderLocationModal(true);
+    void refreshOrderLocations();
+  };
+
+  const handleShowOccupiedTable = async (restaurantTable: TableRestaurant) => {
+    setTableOrderError(null);
+    setTableOrderNotice(null);
+    setIsLoadingTableOrder(true);
+    try {
+      const response = await restaurantService.getActiveOrderByTable(restaurantTable.id);
+      if (!response.success) throw new Error(response.message || 'Impossible de vérifier le serveur qui occupe cette table.');
+      if (!response.data) {
+        setTableOrderNotice(`La table ${getRestaurantTableLabel(restaurantTable.numero)} n’a plus de commande active.`);
+        await Promise.all([fetchOrders(), fetchTables()]);
+        return;
+      }
+      if (Number(response.data.table_id) !== Number(restaurantTable.id)) {
+        throw new Error('Le ticket actif renvoyé ne correspond pas à cette table. Actualisez les tables avant de continuer.');
+      }
+      if (response.data.can_add === false) {
+        setOccupiedTableOrderDetails({
+          tableLabel: getRestaurantTableLabel(restaurantTable.numero),
+          creatorName: response.data.creator_name,
+          status: response.data.statut,
+          detailsAvailable: response.data.details_available,
+          createdAt: response.data.created_at,
+          total: response.data.montant_total,
+          items: response.data.items,
+        });
+      } else {
+        setTableOrderNotice(`Le ticket de la table ${getRestaurantTableLabel(restaurantTable.numero)} vous appartient. Actualisez la liste des commandes.`);
+        await fetchOrders();
+      }
+    } catch (error: any) {
+      setTableOrderError(error?.response?.data?.message || error?.message || 'Impossible de vérifier le serveur qui occupe cette table.');
+    } finally {
+      setIsLoadingTableOrder(false);
+    }
   };
 
   const handleSelectOrderLocation = async (tableId: number, locationLabel?: string) => {
     setTableOrderError(null);
+    setTableOrderNotice(null);
+    if (userIsServer && tableId > 0) {
+      const activeTableOrder = orders.find((order) =>
+        Number(order.table_id || order.table?.id) === tableId
+        && ACTIVE_RESTAURANT_ORDER_STATUSES.has(String(order.statut).toUpperCase())
+      );
+      if (activeTableOrder && Number(activeTableOrder.created_by) !== currentUserId) {
+        setTableOrderError('Cette table est occupée par un autre serveur.');
+        return;
+      }
+      if (!activeTableOrder && String(tables.find((table) => table.id === tableId)?.statut).toUpperCase() === 'OCCUPEE') {
+        setTableOrderError('Cette table est occupée par un autre serveur.');
+        return;
+      }
+    }
     setIsLoadingTableOrder(true);
     let activeOrder: Order | null = null;
     try {
@@ -209,6 +313,12 @@ export const RestaurantPage: React.FC = () => {
         const response = await restaurantService.getActiveOrderByTable(tableId);
         if (!response.success) throw new Error(response.message || 'Impossible de vérifier le ticket de cette table.');
         if (response.data) {
+          if (Number(response.data.table_id) !== Number(tableId)) {
+            throw new Error('Le ticket actif renvoyé ne correspond pas à cette table. Actualisez les tables avant de continuer.');
+          }
+          if (response.data.can_add === false || (userIsServer && Number(response.data.created_by) !== currentUserId)) {
+            throw new Error('Cette table est occupée par un autre serveur.');
+          }
           const activeStatus = (['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'] as const)
             .find((status) => status === response.data?.statut);
           if (!activeStatus) throw new Error('Le statut de la commande de cette table ne permet pas un ajout.');
@@ -247,6 +357,37 @@ export const RestaurantPage: React.FC = () => {
 
   // ---------- Handlers Commandes ----------
   const handleAddOrder = async (formData: any) => {
+    let clientId = Number(formData.client_id) || undefined;
+    const enteredClientName = String(formData.client_name || '').trim().replace(/\s+/g, ' ');
+    if (enteredClientName) {
+      const normalizedName = enteredClientName.toLocaleLowerCase('fr-FR');
+      const existingClient = clients.find((candidate) =>
+        `${candidate.nom || ''} ${candidate.prenom || ''}`.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR') === normalizedName
+      );
+      if (existingClient) {
+        clientId = existingClient.id;
+      } else {
+        const created = await clientService.createClient({ nom: enteredClientName, statut: 'ACTIF' });
+        const normalizedClient: Client = {
+          id: created.id,
+          code_client: created.code_client || `CL${String(created.id).padStart(3, '0')}`,
+          nom: created.nom,
+          prenom: created.prenom || '',
+          telephone: created.telephone || '',
+          email: created.email || '',
+          adresse: created.adresse || '',
+          date_naissance: created.date_naissance || '',
+          type_piece: created.type_piece || '',
+          numero_piece: created.numero_piece || '',
+          statut: created.statut,
+        };
+        setClients((current) => [...current, normalizedClient].sort((first, second) =>
+          `${first.nom} ${first.prenom || ''}`.trim().localeCompare(`${second.nom} ${second.prenom || ''}`.trim(), 'fr')
+        ));
+        clientId = created.id;
+      }
+    }
+
     const submittedItems = (formData.items || []).map((item: any) => ({
       product_id: item.product_id,
       source_module: item.source_module,
@@ -260,7 +401,7 @@ export const RestaurantPage: React.FC = () => {
     if (editingOrder) {
       try {
         const res = await restaurantService.updateOrder(Number(editingOrder.id), {
-          client_id: formData.client_id || undefined,
+          client_id: clientId,
           table_id: formData.table_id || undefined,
           items: submittedItems,
           notes: formData.notes,
@@ -281,7 +422,7 @@ export const RestaurantPage: React.FC = () => {
 
     try {
       const res = await restaurantService.createOrder({
-        client_id: formData.client_id || undefined,
+        client_id: clientId,
         table_id: formData.table_id || undefined,
         items: submittedItems,
         notes: formData.notes,
@@ -303,6 +444,9 @@ export const RestaurantPage: React.FC = () => {
         const activeOrder = activeResponse.data;
         if (!activeResponse.success || !activeOrder) {
           throw new Error(activeResponse.message || 'La table vient d’être occupée et son ticket ne peut pas être récupéré.');
+        }
+        if (activeOrder.can_add === false || (userIsServer && Number(activeOrder.created_by) !== currentUserId)) {
+          throw new Error('Cette table est occupée par un autre serveur.');
         }
         const existingItems = (activeOrder.items || []).map((item: any) => ({
           product_id: item.product_id,
@@ -623,39 +767,6 @@ export const RestaurantPage: React.FC = () => {
     }
   };
 
-  // Clients
-  const handleAddClient = async (formData: any) => {
-    try {
-      const created = await clientService.createClient(formData);
-      const normalizedClient: Client = {
-        id: created.id,
-        code_client: created.code_client || `CL${String(created.id).padStart(3, '0')}`,
-        nom: created.nom,
-        prenom: created.prenom || '',
-        telephone: created.telephone || '',
-        email: created.email || '',
-        adresse: created.adresse || '',
-        date_naissance: created.date_naissance || '',
-        type_piece: created.type_piece || '',
-        numero_piece: created.numero_piece || '',
-        statut: created.statut,
-      };
-      setClients(prev => [...prev, normalizedClient]);
-      setShowClientModal(false);
-      alert('Client créé avec succès !');
-    } catch (err) {
-      console.error('Erreur création client', err);
-      alert('Impossible de créer le client sur le serveur. Le client a été conservé localement.');
-      const newClient: Client = {
-        id: clients.length + 1,
-        code_client: `CL${String(clients.length + 1).padStart(3, '0')}`,
-        ...formData,
-      };
-      setClients([...clients, newClient]);
-      setShowClientModal(false);
-    }
-  };
-
   // ---------- Statistiques ----------
   const stats: any[] = [
     { label: 'Total Commandes', value: orders.length, icon: <ShoppingCart size={20} className="text-black" /> },
@@ -754,7 +865,7 @@ export const RestaurantPage: React.FC = () => {
             onCloseAllOrders={async (orderIds) => {
               await restaurantService.closeAllOrders(orderIds);
             }}
-            onRefresh={fetchOrders}
+            onRefresh={async () => { await fetchOrders(); }}
             onInvoice={handlePrintInvoice}
           />
         )}
@@ -874,33 +985,63 @@ export const RestaurantPage: React.FC = () => {
 
       <Modal
         isOpen={showOrderLocationModal}
-        onClose={() => { if (!isLoadingTableOrder) setShowOrderLocationModal(false); }}
+        onClose={() => { if (!isLoadingTableOrder && !isRefreshingOrderLocations) setShowOrderLocationModal(false); }}
         title="Choisir l'emplacement de la commande"
         size="sm"
       >
         <div className="space-y-4">
           <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
+          {currentUser && (
+            <p className="text-xs text-muted">
+              Compte connecté : {[currentUser.prenom, currentUser.nom].filter(Boolean).join(' ')}
+            </p>
+          )}
           {tableOrderError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">{tableOrderError}</p>}
+          {tableOrderNotice && <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">{tableOrderNotice}</p>}
+          {isRefreshingOrderLocations && <p role="status" className="text-sm text-secondary">Actualisation des statuts des tables…</p>}
           <div className="grid grid-cols-4 gap-2">
             {[...tables].sort(compareRestaurantTables).map((restaurantTable) => {
               const vipTable = isVipRestaurantTable(restaurantTable.numero);
-              const isOccupied = String(restaurantTable.statut).toUpperCase() === 'OCCUPEE';
+              const activeTableOrder = orders.find((order) =>
+                Number(order.table_id || order.table?.id) === Number(restaurantTable.id)
+                && ACTIVE_RESTAURANT_ORDER_STATUSES.has(String(order.statut).toUpperCase())
+              );
+              const isOwnedActiveOrder = userIsServer
+                && activeTableOrder
+                && Number(activeTableOrder.created_by) === currentUserId;
+              const normalizedTableStatus = String(restaurantTable.statut).toUpperCase();
+              const isFree = normalizedTableStatus === 'LIBRE';
+              const isOccupied = normalizedTableStatus === 'OCCUPEE'
+                || Boolean(activeTableOrder);
+              const isUnavailable = normalizedTableStatus === 'HORS_SERVICE'
+                || (userIsServer && !isOwnedActiveOrder && !isOccupied && !isFree);
+              const statusLabel = isOwnedActiveOrder
+                ? 'Ajouter au ticket'
+                : isOccupied
+                  ? 'Occupée'
+                  : normalizedTableStatus === 'RESERVEE'
+                    ? 'Réservée'
+                    : normalizedTableStatus === 'HORS_SERVICE'
+                      ? 'Hors service'
+                      : 'Disponible';
               return (
               <button
                 key={restaurantTable.id}
                 type="button"
-                disabled={isLoadingTableOrder}
-                onClick={() => void handleSelectOrderLocation(restaurantTable.id)}
-                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}`}
-                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'} ${isOccupied ? 'ring-1 ring-amber-400/40' : ''}`}
+                disabled={isLoadingTableOrder || isRefreshingOrderLocations || orderLocationRefreshFailed || isUnavailable}
+                onClick={() => {
+                  if (userIsServer && isOccupied && !isOwnedActiveOrder) {
+                    void handleShowOccupiedTable(restaurantTable);
+                    return;
+                  }
+                  void handleSelectOrderLocation(restaurantTable.id);
+                }}
+                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}, ${statusLabel}${isOccupied && userIsServer && !isOwnedActiveOrder ? ', cliquer pour voir le serveur' : ''}`}
+                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isOwnedActiveOrder ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'} ${isOccupied ? 'ring-1 ring-amber-400/40' : ''} ${isUnavailable ? 'cursor-not-allowed opacity-75' : ''}`}
               >
                 <span>{getRestaurantTableLabel(restaurantTable.numero)}</span>
                 {vipTable && <span className="mt-1 rounded-full bg-violet-300/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide">VIP</span>}
-                {isOccupied && (
-                  <span>
-                    <span className="mt-1 block text-[10px]">Ajouter au ticket</span>
-                  </span>
-                )}
+                <span className="mt-1 block text-[10px]">{statusLabel}</span>
               </button>
               );
             })}
@@ -909,7 +1050,7 @@ export const RestaurantPage: React.FC = () => {
               <button
                 key={label}
                 type="button"
-                disabled={isLoadingTableOrder}
+                disabled={isLoadingTableOrder || isRefreshingOrderLocations || orderLocationRefreshFailed}
                 onClick={() => void handleSelectOrderLocation(0, label)}
                 className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20"
               >
@@ -918,10 +1059,74 @@ export const RestaurantPage: React.FC = () => {
             ))}
           </div>
           {isLoadingTableOrder && <p role="status" className="text-sm text-secondary">Vérification de la commande en cours…</p>}
-          <Button variant="danger" size="sm" type="button" disabled={isLoadingTableOrder} onClick={() => setShowOrderLocationModal(false)} className="w-auto self-end rounded-md px-3 py-1.5">
+          {orderLocationRefreshFailed && (
+            <Button type="button" variant="secondary" disabled={isRefreshingOrderLocations} onClick={() => void refreshOrderLocations()}>
+              Réessayer
+            </Button>
+          )}
+          <Button variant="danger" size="sm" type="button" disabled={isLoadingTableOrder || isRefreshingOrderLocations} onClick={() => setShowOrderLocationModal(false)} className="w-auto self-end rounded-md px-3 py-1.5">
             Annuler
           </Button>
         </div>
+      </Modal>
+      <Modal
+        isOpen={occupiedTableOrderDetails !== null}
+        onClose={() => setOccupiedTableOrderDetails(null)}
+        title={`Commande · Table ${occupiedTableOrderDetails?.tableLabel || ''}`}
+        size="md"
+      >
+        {occupiedTableOrderDetails && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-base bg-surface-2 p-3">
+                <p className="text-xs text-muted">Serveur</p>
+                <p className="mt-1 font-semibold text-primary">{occupiedTableOrderDetails.creatorName || 'Non renseigné'}</p>
+              </div>
+              <div className="rounded-lg border border-base bg-surface-2 p-3">
+                <p className="text-xs text-muted">Statut</p>
+                <p className="mt-1 font-semibold text-primary">
+                  {RESTAURANT_ORDER_STATUS_LABELS[occupiedTableOrderDetails.status] || occupiedTableOrderDetails.status}
+                </p>
+              </div>
+            </div>
+            {occupiedTableOrderDetails.createdAt && (
+              <p className="text-sm text-secondary">Créée le {formatDate(occupiedTableOrderDetails.createdAt)}</p>
+            )}
+            {occupiedTableOrderDetails.detailsAvailable ? (
+              <div>
+                <h4 className="mb-2 font-semibold text-primary">Articles commandés</h4>
+                {occupiedTableOrderDetails.items?.length ? (
+                  <ul className="divide-y divide-border rounded-lg border border-base">
+                    {occupiedTableOrderDetails.items.map((item, index) => (
+                      <li key={`${item.product_nom}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                        <span className="text-primary">
+                          {item.product_nom}
+                          {item.cuisson && <span className="ml-1 text-xs text-muted">· {item.cuisson}</span>}
+                        </span>
+                        <span className="shrink-0 font-semibold text-secondary">×{item.quantite}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="rounded-lg border border-base p-3 text-sm text-secondary">Aucun article dans cette commande.</p>
+                )}
+                {occupiedTableOrderDetails.total !== undefined && (
+                  <p className="mt-3 flex justify-between border-t border-border pt-3 font-semibold text-primary">
+                    <span>Total</span>
+                    <span>{formatCurrency(occupiedTableOrderDetails.total)}</span>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+                Le détail des articles est disponible pour les commandes en cours de préparation ou prêtes.
+              </p>
+            )}
+            <div className="flex justify-end">
+              <Button type="button" variant="secondary" onClick={() => setOccupiedTableOrderDetails(null)}>Fermer</Button>
+            </div>
+          </div>
+        )}
       </Modal>
       <OrderModal
         isOpen={showOrderModal}
@@ -932,7 +1137,6 @@ export const RestaurantPage: React.FC = () => {
         categories={categories}
         clients={clients}
         onSubmit={handleAddOrder}
-        onNewClient={() => setShowClientModal(true)}
         orderToEdit={editingOrder || undefined}
         initialTableId={selectedOrderTable}
         initialLocation={selectedOrderLocation}
@@ -946,11 +1150,6 @@ export const RestaurantPage: React.FC = () => {
         onSubmit={editingProduct ? handleUpdateProduct : handleAddProduct}
         products={products}
         editingProduct={editingProduct}
-      />
-      <ClientModal
-        isOpen={showClientModal}
-        onClose={() => setShowClientModal(false)}
-        onSubmit={handleAddClient}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { BarCommande, BarTable, BarProduct } from '../../types/bar.type';
-import { formatCurrency } from '../../utils/data';
+import { formatCurrency, formatDate } from '../../utils/data';
 import { printOrderTicket } from '../../utils/thermalPrint';
 import api from '../../lib/api';
 import barService from '../../services/bar.service';
@@ -13,6 +13,7 @@ import AuthService from '../../services/authService';
 import { BarOrderPaymentModal, type BarPaymentAllocation } from './BarOrderPaymentModal';
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
 import { isVipRestaurantTable, normalizeVipTableLabel } from '../../utils/restaurantTables';
+import { normalizeBarTables } from '../../utils/barTables';
 import { onRealtimeChange } from '../../services/realtime.service';
 import './BarCommande.css';
 
@@ -61,6 +62,64 @@ type BarOrderDraft = {
   pokerOrders: Record<string, BarCommande['items']>;
 };
 
+type OccupiedBarTableDetails = {
+  tableLabel: string;
+  isLoading: boolean;
+  creatorName?: string;
+  status?: string;
+  detailsAvailable?: boolean;
+  createdAt?: string;
+  total?: number;
+  items?: Array<{ product_nom: string; quantite: number }>;
+  error?: string;
+};
+
+const BAR_ORDER_STATUS_LABELS: Record<string, string> = {
+  EN_ATTENTE: 'En attente',
+  EN_PREPARATION: 'En préparation',
+  PRETE: 'Prête',
+  SERVIE: 'Servie',
+};
+
+function getBarOrderDraftKey(userId: number | string | undefined, location: OrderLocationOption | null) {
+  if (userId == null || !location) return null;
+  const scope = location.kind === 'table'
+    ? `table-${location.tableId}`
+    : `special-${encodeURIComponent(location.label.trim().toLowerCase())}`;
+  return `hda.bar.order-draft.v2:${userId}:${scope}`;
+}
+
+function parseBarOrderDraft(serialized: string): BarOrderDraft | null {
+  try {
+    const value = JSON.parse(serialized);
+    const location = value?.selectedLocation;
+    if (!value || typeof value !== 'object' || !Array.isArray(value.selectedItems)) return null;
+    if (!location || !['table', 'special'].includes(location.kind)
+      || typeof location.label !== 'string'
+      || !Number.isFinite(Number(location.tableId))) return null;
+    if (!value.selectedItems.every((item: any) => (
+      typeof item?.nom === 'string'
+      && Number.isFinite(Number(item.quantite))
+      && Number(item.quantite) > 0
+      && Number.isFinite(Number(item.prix))
+    ))) return null;
+    return {
+      client: typeof value.client === 'string' ? value.client : '',
+      table: typeof value.table === 'string' ? value.table : '',
+      nombrePersonnes: typeof value.nombrePersonnes === 'string' ? value.nombrePersonnes : '1',
+      moyenPaiement: value.moyenPaiement || 'ESPECES',
+      selectedLocation: location,
+      selectedItems: value.selectedItems,
+      specialPersonName: typeof value.specialPersonName === 'string' ? value.specialPersonName : '',
+      pokerActivePerson: typeof value.pokerActivePerson === 'string' ? value.pokerActivePerson : '',
+      pokerPeople: Array.isArray(value.pokerPeople) ? value.pokerPeople : [],
+      pokerOrders: value.pokerOrders && typeof value.pokerOrders === 'object' ? value.pokerOrders : {},
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const BarCommandeView: React.FC<Props> = ({
   commandes,
   onCreateCommande,
@@ -106,7 +165,6 @@ export const BarCommandeView: React.FC<Props> = ({
   const canAdjustTicketQuantity = isAdmin(currentUser) || isManager(currentUser);
   const canIncreaseTicketQuantity = canModifyCommande;
   const currentUserId = currentUser?.id_admin ?? currentUser?.id;
-  const draftKey = currentUserId ? `hda.bar.order-draft.v1:${currentUserId}` : null;
   const [localCommandes, setLocalCommandes] = useState<BarCommande[]>(commandes);
 
   useEffect(() => {
@@ -124,9 +182,13 @@ export const BarCommandeView: React.FC<Props> = ({
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
   const [moyenPaiement, setMoyenPaiement] = useState<NonNullable<BarCommande['moyen_paiement']>>('ESPECES');
   const [tables, setTables] = useState<BarTable[]>([]);
+  const [isRefreshingTables, setIsRefreshingTables] = useState(false);
+  const [tableRefreshFailed, setTableRefreshFailed] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLocationSelectionOpen, setIsLocationSelectionOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<OrderLocationOption | null>(null);
+  const draftKey = getBarOrderDraftKey(currentUserId, selectedLocation);
+  const [occupiedTableDetails, setOccupiedTableDetails] = useState<OccupiedBarTableDetails | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
   const [isAppendingToActiveOrder, setIsAppendingToActiveOrder] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
@@ -150,60 +212,106 @@ export const BarCommandeView: React.FC<Props> = ({
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<BarCommande | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const draftHydratedRef = useRef(false);
   const draftClearPendingRef = useRef(false);
   const [draftClearRevision, setDraftClearRevision] = useState(0);
 
   const hasDraftContent = selectedItems.length > 0
-    || Boolean(client.trim() || table || selectedLocation || specialPersonName.trim() || pokerActivePerson)
+    || Boolean(client.trim() || specialPersonName.trim() || pokerActivePerson)
     || pokerPeople.length > 0
     || Object.keys(pokerOrders).length > 0
     || nombrePersonnes !== '1'
     || moyenPaiement !== 'ESPECES';
 
+  const makeDraft = (): BarOrderDraft => ({
+    client,
+    table,
+    nombrePersonnes,
+    moyenPaiement,
+    selectedLocation,
+    selectedItems,
+    specialPersonName,
+    pokerActivePerson,
+    pokerPeople,
+    pokerOrders,
+  });
+
+  const persistDraft = (key: string | null, draft: BarOrderDraft) => {
+    if (!key) return false;
+    try {
+      if (draft.selectedItems.length > 0
+        || Boolean(draft.client.trim() || draft.specialPersonName.trim() || draft.pokerActivePerson)
+        || draft.pokerPeople.length > 0
+        || Object.keys(draft.pokerOrders).length > 0
+        || draft.nombrePersonnes !== '1'
+        || draft.moyenPaiement !== 'ESPECES') {
+        localStorage.setItem(key, JSON.stringify(draft));
+      } else {
+        localStorage.removeItem(key);
+      }
+      setDraftStorageError(null);
+      return true;
+    } catch {
+      setDraftStorageError('Impossible de sauvegarder le brouillon Bar sur cet appareil.');
+      return false;
+    }
+  };
+
   useEffect(() => {
-    if (!draftKey) {
-      draftHydratedRef.current = true;
+    if (isEditingOrder) {
       setDraftRestored(true);
-      setDraftStorageError('Le brouillon ne peut pas être sauvegardé : identifiant utilisateur indisponible.');
+      return;
+    }
+    if (!draftKey || !selectedLocation) {
+      setDraftRestored(true);
       return;
     }
 
     try {
-      const serialized = localStorage.getItem(draftKey);
+      let serialized = localStorage.getItem(draftKey);
+      if (!serialized && currentUserId != null) {
+        const legacyKey = `hda.bar.order-draft.v1:${currentUserId}`;
+        const legacySerialized = localStorage.getItem(legacyKey);
+        const legacyDraft = legacySerialized ? parseBarOrderDraft(legacySerialized) : null;
+        const legacyMatchesLocation = legacyDraft
+          && Number(legacyDraft.selectedLocation?.tableId) === Number(selectedLocation.tableId)
+          && legacyDraft.selectedLocation?.kind === selectedLocation.kind
+          && legacyDraft.selectedLocation?.label === selectedLocation.label
+          && legacyDraft.table === String(selectedLocation.tableId);
+        if (legacySerialized && legacyMatchesLocation) {
+          localStorage.setItem(draftKey, legacySerialized);
+          localStorage.removeItem(legacyKey);
+          serialized = legacySerialized;
+        }
+      }
       if (serialized) {
-        const draft = JSON.parse(serialized) as Partial<BarOrderDraft>;
-        const itemsAreValid = Array.isArray(draft.selectedItems)
-          && draft.selectedItems.every((item) => (
-            typeof item?.nom === 'string'
-            && Number.isFinite(Number(item.quantite))
-            && Number(item.quantite) > 0
-            && Number.isFinite(Number(item.prix))
-          ));
-        if (!itemsAreValid) {
+        const draft = parseBarOrderDraft(serialized);
+        const matchesLocation = draft
+          && Number(draft.selectedLocation?.tableId) === Number(selectedLocation.tableId)
+          && draft.selectedLocation?.kind === selectedLocation.kind
+          && draft.selectedLocation?.label === selectedLocation.label
+          && draft.table === String(selectedLocation.tableId);
+        if (!matchesLocation) {
           localStorage.removeItem(draftKey);
         } else {
-          setClient(typeof draft.client === 'string' ? draft.client : '');
-          setTable(typeof draft.table === 'string' ? draft.table : '');
-          setNombrePersonnes(typeof draft.nombrePersonnes === 'string' ? draft.nombrePersonnes : '1');
-          setMoyenPaiement(draft.moyenPaiement || 'ESPECES');
-          setSelectedLocation(draft.selectedLocation || null);
-          setSelectedItems(draft.selectedItems || []);
-          setSpecialPersonName(typeof draft.specialPersonName === 'string' ? draft.specialPersonName : '');
-          setPokerActivePerson(typeof draft.pokerActivePerson === 'string' ? draft.pokerActivePerson : '');
-          setPokerPeople(Array.isArray(draft.pokerPeople) ? draft.pokerPeople : []);
-          setPokerOrders(draft.pokerOrders && typeof draft.pokerOrders === 'object' ? draft.pokerOrders : {});
-          setDraftNotice('Le brouillon de commande Bar a été restauré sur cet appareil.');
+          setClient(draft.client);
+          setTable(draft.table);
+          setNombrePersonnes(draft.nombrePersonnes);
+          setMoyenPaiement(draft.moyenPaiement);
+          setSelectedItems(draft.selectedItems);
+          setSpecialPersonName(draft.specialPersonName);
+          setPokerActivePerson(draft.pokerActivePerson);
+          setPokerPeople(draft.pokerPeople);
+          setPokerOrders(draft.pokerOrders);
+          setDraftNotice('Le brouillon de commande Bar a été restauré pour cet emplacement.');
         }
       }
       setDraftStorageError(null);
     } catch {
       setDraftStorageError('La sauvegarde locale du brouillon Bar est inaccessible sur cet appareil.');
     } finally {
-      draftHydratedRef.current = true;
       setDraftRestored(true);
     }
-  }, [draftKey]);
+  }, [currentUserId, draftKey, isEditingOrder, selectedLocation]);
 
   useEffect(() => {
     if (!draftRestored || !draftKey || isEditingOrder) return;
@@ -211,25 +319,7 @@ export const BarCommandeView: React.FC<Props> = ({
       draftClearPendingRef.current = false;
       return;
     }
-    const draft: BarOrderDraft = {
-      client,
-      table,
-      nombrePersonnes,
-      moyenPaiement,
-      selectedLocation,
-      selectedItems,
-      specialPersonName,
-      pokerActivePerson,
-      pokerPeople,
-      pokerOrders,
-    };
-    try {
-      if (!hasDraftContent) {
-        localStorage.removeItem(draftKey);
-        return;
-      }
-      localStorage.setItem(draftKey, JSON.stringify(draft));
-    } catch {
+    if (!persistDraft(draftKey, makeDraft())) {
       setDraftStorageError('Impossible de sauvegarder automatiquement le brouillon Bar sur cet appareil.');
     }
   }, [
@@ -263,9 +353,13 @@ export const BarCommandeView: React.FC<Props> = ({
     try {
       const data = await barService.getBarTables();
       const tablesList = Array.isArray(data) ? data : (data as { data?: BarTable[] }).data ?? [];
-      setTables(tablesList);
+      setTables(normalizeBarTables(tablesList));
+      setTableRefreshFailed(false);
+      return true;
     } catch (error) {
       console.error('Erreur chargement tables bar:', error);
+      setTableRefreshFailed(true);
+      return false;
     }
   };
 
@@ -304,6 +398,7 @@ export const BarCommandeView: React.FC<Props> = ({
     setShowChamberSuggestions(false);
     setChamberReservationOptions([]);
     setIsLocationSelectionOpen(false);
+    setOccupiedTableDetails(null);
     setDraftNotice(null);
     setIsModalOpen(false);
   };
@@ -311,7 +406,13 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleClearDraft = () => {
     draftClearPendingRef.current = true;
     setDraftClearRevision((revision) => revision + 1);
+    setClient('');
+    setNombrePersonnes('1');
+    setMoyenPaiement('ESPECES');
     setSelectedItems([]);
+    setSpecialPersonName('');
+    setPokerActivePerson('');
+    setPokerPeople([]);
     setPokerOrders({});
     setDraftNotice(null);
     try {
@@ -377,38 +478,43 @@ export const BarCommandeView: React.FC<Props> = ({
   };
 
   const handleOpenModal = () => {
-    const preserveDraft = !draftRestored || hasDraftContent || Boolean(draftNotice);
-    if (!preserveDraft) {
-      setClient('');
-      setTable('');
-      setNombrePersonnes('1');
-      setMoyenPaiement('ESPECES');
-      setSelectedItems([]);
-      setOriginalEditQuantities({});
-      setSearchTerm('');
-      setSpecialPersonName('');
-      setPokerActivePerson('');
-      setPokerPeople([]);
-      setPokerOrders({});
-      setFeedback(null);
-    }
-    setIsEditingOrder(false);
-    setIsChangingOrderLocation(false);
-    setEditingOrderId(null);
-    setChamberReservationSearch('');
-    setSelectedChamberRoomLabel('');
-    setChamberReservationOptions([]);
-    setIsModalOpen(preserveDraft && Boolean(selectedLocation));
-    setIsLocationSelectionOpen(!preserveDraft || !selectedLocation);
+    resetModal();
+    setTableRefreshFailed(false);
+    setIsRefreshingTables(true);
+    setIsLocationSelectionOpen(true);
+    void loadTables().finally(() => setIsRefreshingTables(false));
     void loadClients();
   };
 
   const handleSelectLocation = (location: OrderLocationOption) => {
+    if (!isEditingOrder && draftKey && !persistDraft(draftKey, makeDraft())) return;
     setSelectedLocation(location);
     setTable(String(location.tableId));
+    if (!isEditingOrder) {
+      setDraftRestored(false);
+      setClient('');
+      setNombrePersonnes('1');
+      setMoyenPaiement(location.label === 'Chambre'
+        ? 'CREDIT'
+        : location.label === 'Gratuit' || location.label === 'Pocker gratuit'
+          ? 'GRATUIT'
+          : 'ESPECES');
+      setSelectedItems([]);
+      setSpecialPersonName('');
+      setPokerActivePerson('');
+      setPokerPeople([]);
+      setPokerOrders({});
+      setDraftNotice(null);
+    }
     setIsChangingOrderLocation(isEditingOrder);
-    const tableStatus = tables.find((tableItem) => tableItem.id === location.tableId)?.statut;
-    setIsAppendingToActiveOrder(!isEditingOrder && location.kind === 'table' && String(tableStatus || '').toUpperCase() === 'OCCUPEE');
+    const tableStatus = tables.find((tableItem) => Number(tableItem.id) === Number(location.tableId))?.statut;
+    const hasOwnedActiveOrder = localCommandes.some((commande) => (
+      Number(commande.table) === Number(location.tableId)
+      && Number(commande.created_by) === Number(currentUserId)
+      && !['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(String(commande.statut).toUpperCase())
+    ));
+    setIsAppendingToActiveOrder(!isEditingOrder && location.kind === 'table'
+      && (['OCCUPEE', 'EN_COURS'].includes(String(tableStatus || '').toUpperCase()) || hasOwnedActiveOrder));
     setIsLocationSelectionOpen(false);
     setIsModalOpen(true);
     if (location.label === 'Chambre') {
@@ -425,6 +531,47 @@ export const BarCommandeView: React.FC<Props> = ({
     }
   };
 
+  const handleShowOccupiedTable = async (location: OrderLocationOption) => {
+    setOccupiedTableDetails({ tableLabel: location.label, isLoading: true });
+    try {
+      const order = await barService.getBarActiveOrderByTable(location.tableId);
+      if (!order) {
+        setOccupiedTableDetails({
+          tableLabel: location.label,
+          isLoading: false,
+          error: 'Aucune commande active n’est associée à cette table. Actualisez son état puis réessayez.',
+        });
+        void loadTables();
+        return;
+      }
+      if (Number(order.table_id) !== Number(location.tableId)) {
+        throw new Error('La commande active renvoyée ne correspond pas à cette table.');
+      }
+      if (order.can_add) {
+        setOccupiedTableDetails(null);
+        handleSelectLocation(location);
+        return;
+      }
+      const creatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
+      setOccupiedTableDetails({
+        tableLabel: location.label,
+        isLoading: false,
+        creatorName: creatorName || 'Non renseigné',
+        status: order.statut,
+        detailsAvailable: order.details_available,
+        createdAt: order.created_at,
+        total: order.montant_total,
+        items: order.items,
+      });
+    } catch (error) {
+      setOccupiedTableDetails({
+        tableLabel: location.label,
+        isLoading: false,
+        error: error instanceof Error ? error.message : 'Impossible de vérifier la commande active de cette table.',
+      });
+    }
+  };
+
   const handleOpenEditModal = (commande: BarCommande) => {
     const specialMode = commande.observation?.trim().toUpperCase();
     const isPoker = specialMode === 'POCKER' || specialMode === 'POKER' || specialMode === 'POCKER GRATUIT' || specialMode === 'POKER GRATUIT';
@@ -437,7 +584,7 @@ export const BarCommandeView: React.FC<Props> = ({
         ? { kind: 'special' as const, label: 'Chambre', tableId: 0 }
         : isGratuit
           ? { kind: 'special' as const, label: 'Gratuit', tableId: 0 }
-          : { kind: 'table' as const, label: normalizeVipTableLabel(tables.find((tableItem) => tableItem.id === commande.table)?.numero || `T${commande.table}`), tableId: commande.table };
+          : { kind: 'table' as const, label: normalizeVipTableLabel(tables.find((tableItem) => Number(tableItem.id) === Number(commande.table))?.numero || `T${commande.table}`), tableId: commande.table };
     const chamberGuest = location.label === 'Chambre' ? String(commande.client || '') : '';
     const chamberParts = chamberGuest ? chamberGuest.split(/\s*—\s*/) : ['', ''];
     const chamberName = chamberParts[0]?.trim() || chamberGuest;
@@ -477,8 +624,20 @@ export const BarCommandeView: React.FC<Props> = ({
   };
 
   const handleCloseModal = () => {
+    if (!isEditingOrder && draftKey) {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        setDraftStorageError('Impossible de supprimer le brouillon Bar sur cet appareil.');
+        return;
+      }
+    }
+    resetModal();
+  };
+
+  const handleBackdropCloseModal = () => {
+    if (!isEditingOrder && draftKey && !persistDraft(draftKey, makeDraft())) return;
     setIsModalOpen(false);
-    setIsLocationSelectionOpen(false);
     setFeedback(null);
   };
 
@@ -727,6 +886,14 @@ export const BarCommandeView: React.FC<Props> = ({
           room_account_paid: false,
         });
       }
+      if (!isEditingOrder && draftKey) {
+        try {
+          localStorage.removeItem(draftKey);
+          setDraftStorageError(null);
+        } catch {
+          setDraftStorageError('La commande est enregistrée, mais le brouillon Bar n’a pas pu être supprimé.');
+        }
+      }
       await loadTables();
       resetModal();
     } catch (error) {
@@ -843,7 +1010,7 @@ export const BarCommandeView: React.FC<Props> = ({
   };
 
   const handlePrintCommande = (commande: BarCommande) => {
-    const tableNumber = tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const tableNumber = tables.find((tableItem) => Number(tableItem.id) === Number(commande.table))?.numero || `Table ${commande.table}`;
     const tableName = normalizeVipTableLabel(tableNumber);
     const printed = printOrderTicket({
       module: 'BAR',
@@ -900,7 +1067,7 @@ export const BarCommandeView: React.FC<Props> = ({
     }
     if (getOrderSpecialType(commande)) return getOrderSpecialType(commande);
     if (commande.table === 0) return 'Gratuit';
-    const tableNumber = tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const tableNumber = tables.find((tableItem) => Number(tableItem.id) === Number(commande.table))?.numero || `Table ${commande.table}`;
     const label = normalizeVipTableLabel(tableNumber);
     return isVipRestaurantTable(tableNumber) ? `${label} · VIP` : label;
   };
@@ -1085,7 +1252,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
     const searchableValue = [
       commande.client,
-      tables.find((tableItem) => tableItem.id === commande.table)?.numero || String(commande.table),
+      tables.find((tableItem) => Number(tableItem.id) === Number(commande.table))?.numero || String(commande.table),
       formatCommandeDate(commande.created_at),
       ...commande.items.map((item) => item.nom),
     ].join(' ').toLocaleLowerCase('fr-FR');
@@ -1170,24 +1337,68 @@ export const BarCommandeView: React.FC<Props> = ({
       <Modal isOpen={isLocationSelectionOpen} onClose={handleCancelLocationSelection} title="Choisir l'emplacement de la commande" size="sm">
         <div className="space-y-4">
           <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
+          {isRefreshingTables && <p role="status" className="text-sm text-secondary">Actualisation des statuts des tables…</p>}
+          {tableRefreshFailed && (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-red-400">Impossible d’actualiser les statuts des tables. Réessayez avant de choisir un emplacement.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isRefreshingTables}
+                onClick={() => {
+                  setIsRefreshingTables(true);
+                  void loadTables().finally(() => setIsRefreshingTables(false));
+                }}
+              >
+                Réessayer
+              </Button>
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-2">
             {orderLocationOptions.map((location) => {
+              const status = location.kind === 'table'
+                ? String(tables.find((tableItem) => Number(tableItem.id) === Number(location.tableId))?.statut || '').toUpperCase()
+                : '';
+              const activeTableOrder = location.kind === 'table'
+                ? localCommandes.find((commande) => (
+                  Number(commande.table) === Number(location.tableId)
+                  && !['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(String(commande.statut).toUpperCase())
+                ))
+                : undefined;
+              const isOwnedActiveOrder = Boolean(activeTableOrder)
+                && Number(activeTableOrder?.created_by) === Number(currentUserId);
               const isOccupied = location.kind === 'table'
-                && String(tables.find((tableItem) => tableItem.id === location.tableId)?.statut || '').toUpperCase() === 'OCCUPEE';
-              const isCurrentOrderTable = location.kind === 'table' && location.tableId === editingOrderTableId;
-              const isUnavailable = isOccupied && !isCurrentOrderTable && isEditingOrder;
+                && (['OCCUPEE', 'EN_COURS'].includes(status) || Boolean(activeTableOrder));
+              const isCurrentOrderTable = location.kind === 'table' && Number(location.tableId) === Number(editingOrderTableId);
+              const isUnavailable = status === 'HORS_SERVICE' || (isOccupied && !isCurrentOrderTable && isEditingOrder);
+              const statusLabel = isOwnedActiveOrder && !isEditingOrder
+                ? 'Ajouter au ticket'
+                : isCurrentOrderTable
+                  ? `Actuelle · ${isOccupied ? 'Occupée' : 'Disponible'}`
+                  : isOccupied
+                    ? 'Occupée'
+                  : status === 'RESERVEE'
+                    ? 'Réservée'
+                    : status === 'HORS_SERVICE'
+                      ? 'Hors service'
+                      : 'Disponible';
               return (
                 <button
                   key={location.kind === 'table' ? location.tableId : location.label}
                   type="button"
-                  disabled={isUnavailable}
-                  onClick={() => handleSelectLocation(location)}
-                  className={`flex min-h-16 items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isUnavailable ? 'cursor-not-allowed border-red-500/30 bg-red-500/10 text-red-400' : location.kind === 'table' ? 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400'}`}
+                  disabled={isRefreshingTables || tableRefreshFailed || isUnavailable}
+                  onClick={() => {
+                    if (isOccupied && !isOwnedActiveOrder && location.kind === 'table' && !isEditingOrder) {
+                      void handleShowOccupiedTable(location);
+                      return;
+                    }
+                    handleSelectLocation(location);
+                  }}
+                  aria-label={location.kind === 'table' ? `${location.label}, ${statusLabel}` : location.label}
+                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isUnavailable ? 'cursor-not-allowed border-red-500/30 bg-red-500/10 text-red-400' : isOwnedActiveOrder && !isEditingOrder ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 text-violet-300 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400'}`}
                 >
-                  {location.label}
-                  {isUnavailable && <span className="ml-1 block text-[10px]">Occupée</span>}
-                  {isOccupied && !isEditingOrder && <span className="ml-1 block text-[10px]">Ajouter au ticket</span>}
-                  {isCurrentOrderTable && <span className="ml-1 block text-[10px]">Actuelle</span>}
+                  <span>{location.label}</span>
+                  {location.kind === 'table' && <span className="mt-1 block text-[10px]">{statusLabel}</span>}
                 </button>
               );
             })}
@@ -1199,8 +1410,72 @@ export const BarCommandeView: React.FC<Props> = ({
       </Modal>
 
       <Modal
+        isOpen={occupiedTableDetails !== null}
+        onClose={() => setOccupiedTableDetails(null)}
+        title={`Table ${occupiedTableDetails?.tableLabel || ''} occupée`}
+        size="sm"
+      >
+        {occupiedTableDetails && (
+          <div className="space-y-4">
+            {occupiedTableDetails.isLoading && <p role="status" className="text-sm text-secondary">Vérification de la commande active…</p>}
+            {occupiedTableDetails.error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{occupiedTableDetails.error}</p>}
+            {occupiedTableDetails.creatorName && (
+              <>
+                <div className="rounded-lg border border-base bg-surface-2 p-3">
+                  <p className="text-xs text-muted">Serveur</p>
+                  <p className="mt-1 font-semibold text-primary">{occupiedTableDetails.creatorName}</p>
+                </div>
+                {occupiedTableDetails.status && (
+                  <div className="rounded-lg border border-base bg-surface-2 p-3">
+                    <p className="text-xs text-muted">Statut de la commande</p>
+                    <p className="mt-1 font-semibold text-primary">
+                      {BAR_ORDER_STATUS_LABELS[occupiedTableDetails.status] || occupiedTableDetails.status}
+                    </p>
+                  </div>
+                )}
+                {occupiedTableDetails.createdAt && (
+                  <p className="text-sm text-secondary">Créée le {formatDate(occupiedTableDetails.createdAt)}</p>
+                )}
+                {occupiedTableDetails.detailsAvailable ? (
+                  <div>
+                    <h4 className="mb-2 font-semibold text-primary">Articles commandés</h4>
+                    {occupiedTableDetails.items?.length ? (
+                      <ul className="divide-y divide-border rounded-lg border border-base">
+                        {occupiedTableDetails.items.map((item, index) => (
+                          <li key={`${item.product_nom}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                            <span className="text-primary">{item.product_nom}</span>
+                            <span className="shrink-0 font-semibold text-secondary">×{item.quantite}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="rounded-lg border border-base p-3 text-sm text-secondary">Aucun article dans cette commande.</p>
+                    )}
+                    {occupiedTableDetails.total !== undefined && (
+                      <p className="mt-3 flex justify-between border-t border-border pt-3 font-semibold text-primary">
+                        <span>Total</span>
+                        <span>{formatCurrency(occupiedTableDetails.total)}</span>
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+                    Le détail des articles est disponible pour les commandes en préparation ou prêtes.
+                  </p>
+                )}
+              </>
+            )}
+            <div className="flex justify-end">
+              <Button type="button" variant="secondary" onClick={() => setOccupiedTableDetails(null)}>Fermer</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
+        onBackdropClick={handleBackdropCloseModal}
         title={`${isEditingOrder ? 'Modifier la commande · Bar' : 'Nouvelle commande · Bar'} — ${selectedLocationInfo.badgeLabel}`}
         size="full"
         panelClassName="bar-order-modal"
@@ -1209,36 +1484,27 @@ export const BarCommandeView: React.FC<Props> = ({
       >
         <form onSubmit={handleAjouterCommande} className="bar-order-form">
 
-          {/* Libellé explicite et immédiatement visible en haut du modal selon la table / emplacement sélectionné */}
-          <div className={`bar-order-location flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 shadow-sm transition-all ${selectedLocationInfo.cardBorder}`}>
-            <div className="flex items-center gap-3 sm:gap-4">
-              <div className={`flex min-h-12 min-w-[95px] sm:min-w-[120px] items-center justify-center gap-2 rounded-xl border px-3 py-1.5 text-center text-xs sm:text-sm font-black tracking-wider uppercase ${selectedLocationInfo.badgeBg} ${selectedLocationInfo.badgeBorder}`}>
-                <selectedLocationInfo.icon size={16} />
-                <span className="leading-tight">{selectedLocationInfo.badgeLabel}</span>
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Emplacement sélectionné :</span>
-                  <span className={`text-sm sm:text-base font-extrabold ${selectedLocationInfo.textColor}`}>
-                    {selectedLocationInfo.title}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-slate-300/80">{selectedLocationInfo.subtitle}</p>
-              </div>
+          <div className="bar-order-location">
+            <div className="bar-order-location-label">
+              <MapPin size={16} aria-hidden="true" />
+              <span>
+                {selectedLocationInfo.type === 'TABLE'
+                  ? selectedLocationInfo.title.replace(/^Emplacement\s*:\s*/, '')
+                  : selectedLocationInfo.title}
+              </span>
             </div>
-
-            <Button
+            <button
               type="button"
-              variant="secondary"
-              size="sm"
               onClick={() => {
+                setTableRefreshFailed(false);
+                setIsRefreshingTables(true);
                 setIsModalOpen(false);
                 setIsLocationSelectionOpen(true);
+                void loadTables().finally(() => setIsRefreshingTables(false));
               }}
-              className="text-xs"
             >
-              Changer d'emplacement
-            </Button>
+              Changer
+            </button>
           </div>
 
           {feedback && (

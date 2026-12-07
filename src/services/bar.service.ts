@@ -140,6 +140,24 @@ export const getBarOrders = async () => {
   const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/orders');
   return Array.isArray(response) ? response : response.data ?? [];
 };
+export type BarActiveTableOrder = {
+  id: number;
+  table_id: number;
+  statut: string;
+  created_by: number | null;
+  creator_nom: string | null;
+  creator_prenom: string | null;
+  can_add: boolean;
+  details_available: boolean;
+  created_at?: string;
+  montant_total?: number;
+  items?: Array<{ product_nom: string; quantite: number }>;
+};
+export const getBarActiveOrderByTable = async (tableId: number): Promise<BarActiveTableOrder | null> => {
+  const response = await get<BarActiveTableOrder | null | { data?: BarActiveTableOrder | null }>(`/orders/active-by-table/${tableId}`);
+  if (response && typeof response === 'object' && 'data' in response) return response.data ?? null;
+  return response as BarActiveTableOrder | null;
+};
 export const getBarHistory = async () => {
   const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/history');
   return Array.isArray(response) ? response : response.data ?? [];
@@ -202,7 +220,7 @@ const barService = {
   getBarProducts, getBarProductById, createBarProduct, updateBarProduct, deleteBarProduct,
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
-  getBarOrders, getBarHistory, getBarDailyReport, saveBarDailyReport,
+  getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarDailyReport, saveBarDailyReport,
   createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
   getProductHistory,

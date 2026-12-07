@@ -7,6 +7,7 @@ import type {
   Cashier,
   RestaurantStats,
   RestaurantHistoryPayment,
+  ActiveRestaurantOrder,
   ApiResponse,
 } from '../types/restaurant';
 
@@ -109,7 +110,7 @@ export const getOrderById = (id: number) =>
   api.get<ApiResponse<Order>>(`/api/restaurant/orders/${id}/detail`).then(res => res.data);
 
 export const getActiveOrderByTable = (tableId: number) =>
-  api.get<ApiResponse<Order | null>>(`/api/restaurant/orders/active-by-table/${tableId}`).then(res => res.data);
+  api.get<ApiResponse<ActiveRestaurantOrder>>(`/api/restaurant/orders/active-by-table/${tableId}`).then(res => res.data);
 
 export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
   api.get<ApiResponse<{

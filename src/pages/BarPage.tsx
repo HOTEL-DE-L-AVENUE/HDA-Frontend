@@ -30,6 +30,7 @@ import { useToast } from '../context/ToastContext';
 import { printOrderInvoice } from '../utils/thermalPrint';
 import { onRealtimeChange } from '../services/realtime.service';
 import { normalizeVipTableLabel } from '../utils/restaurantTables';
+import { normalizeBarTables } from '../utils/barTables';
 
 export const BarPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
@@ -255,7 +256,7 @@ export const BarPage: React.FC = () => {
   };
 
   const getBarTableLabel = (tableId: number) => {
-    const tableNumber = tables.find((table) => table.id === tableId)?.numero;
+    const tableNumber = tables.find((table) => Number(table.id) === Number(tableId))?.numero;
     return tableNumber ? normalizeVipTableLabel(tableNumber) : String(tableId);
   };
 
@@ -320,7 +321,7 @@ export const BarPage: React.FC = () => {
       const stock = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: BarStockItem[] }).data;
       const baseCocktails = Array.isArray(cocktailsData) ? (cocktailsData as BarProduct[]) : [];
       setCocktails(baseCocktails);
-      setTables(Array.isArray(tablesRes) ? tablesRes : []);
+      setTables(normalizeBarTables(Array.isArray(tablesRes) ? tablesRes : []));
       const restaurantProducts = restaurantProductsRes?.success && Array.isArray(restaurantProductsRes.data)
         ? restaurantProductsRes.data as Array<RestaurantProduct & { category_nom?: string }>
         : [];
