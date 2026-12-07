@@ -108,6 +108,9 @@ export const getOrders = (params?: {
 export const getOrderById = (id: number) =>
   api.get<ApiResponse<Order>>(`/api/restaurant/orders/${id}/detail`).then(res => res.data);
 
+export const getActiveOrderByTable = (tableId: number) =>
+  api.get<ApiResponse<Order | null>>(`/api/restaurant/orders/active-by-table/${tableId}`).then(res => res.data);
+
 export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
   api.get<ApiResponse<{
     total_payments: number;

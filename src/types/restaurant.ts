@@ -48,15 +48,21 @@ export interface OrderItem {
 export interface Order {
   id: number;
   client_id: number;
+  table_id?: number | null;
   source_module: string;
   montant_total: number;
   statut: string;
   created_at: string;
   client_nom?: string;
   client_prenom?: string;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
+  table_numero?: string | null;
+  moyen_paiement?: string | null;
+  moyen_paiement_prevu?: string | null;
   items?: OrderItem[];
   notes?: string;
-  location_type?: string;
+  location_type?: string | null;
   special_person_name?: string;
 }
 
