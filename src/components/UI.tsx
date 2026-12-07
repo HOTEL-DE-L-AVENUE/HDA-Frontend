@@ -105,9 +105,12 @@ interface ModalProps {
   headerExtra?: React.ReactNode;
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  panelClassName?: string;
+  headerClassName?: string;
+  bodyClassName?: string;
 }
 
-export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, headerExtra, children, size = 'md' }) => {
+export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, headerExtra, children, size = 'md', panelClassName = '', headerClassName = '', bodyClassName = '' }) => {
   useEffect(() => {
     if (!isOpen) return;
 
@@ -135,10 +138,10 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, headerExtr
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden ${sizeClasses[size]} bg-slate-900 border border-slate-700/50 rounded-2xl shadow-2xl`}
+        className={`relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden ${sizeClasses[size]} bg-slate-900 border border-slate-700/50 rounded-2xl shadow-2xl ${panelClassName}`}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800/50">
+        <div className={`flex items-center justify-between px-6 py-4 border-b border-slate-800/50 ${headerClassName}`}>
           <h3 className="flex-1 text-white font-semibold text-lg">{title}</h3>
           {headerExtra}
           <button
@@ -149,7 +152,7 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, headerExtr
             ×
           </button>
         </div>
-        <div className="min-h-0 overflow-y-auto p-4 sm:p-6">{children}</div>
+        <div className={`min-h-0 overflow-y-auto p-4 sm:p-6 ${bodyClassName}`}>{children}</div>
       </div>
     </div>,
     document.body

@@ -12,6 +12,7 @@ import { reservationService } from '../../services/reservation.service';
 import AuthService from '../../services/authService';
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
 import { onRealtimeChange } from '../../services/realtime.service';
+import './BarCommande.css';
 
 
 interface Props {
@@ -858,17 +859,6 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Marquer prête'}
               </Button>
             )}
-            {canServeOrder && commande.statut === 'En préparation' && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<CheckCircle2 size={14} />}
-                onClick={() => void handleStatusChange(commande.id, 'Servie')}
-                disabled={isUpdating}
-              >
-                {isUpdating ? '...' : 'Servir'}
-              </Button>
-            )}
             {canChangeOrderStatus && ['En attente', 'En préparation'].includes(commande.statut) && (
               <Button
                 size="sm"
@@ -1039,11 +1029,14 @@ export const BarCommandeView: React.FC<Props> = ({
         onClose={handleCloseModal}
         title={`${isEditingOrder ? 'Modifier la commande · Bar' : 'Nouvelle commande · Bar'} — ${selectedLocationInfo.badgeLabel}`}
         size="full"
+        panelClassName="bar-order-modal"
+        headerClassName="bar-order-header"
+        bodyClassName="bar-order-body"
       >
-        <form onSubmit={handleAjouterCommande} className="space-y-3 sm:space-y-4">
+        <form onSubmit={handleAjouterCommande} className="bar-order-form">
 
           {/* Libellé explicite et immédiatement visible en haut du modal selon la table / emplacement sélectionné */}
-          <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 shadow-sm transition-all ${selectedLocationInfo.cardBorder}`}>
+          <div className={`bar-order-location flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 shadow-sm transition-all ${selectedLocationInfo.cardBorder}`}>
             <div className="flex items-center gap-3 sm:gap-4">
               <div className={`flex min-h-12 min-w-[95px] sm:min-w-[120px] items-center justify-center gap-2 rounded-xl border px-3 py-1.5 text-center text-xs sm:text-sm font-black tracking-wider uppercase ${selectedLocationInfo.badgeBg} ${selectedLocationInfo.badgeBorder}`}>
                 <selectedLocationInfo.icon size={16} />
@@ -1075,14 +1068,14 @@ export const BarCommandeView: React.FC<Props> = ({
           </div>
 
           {feedback && (
-            <div className={`rounded-xl p-3 text-sm flex items-center justify-between border ${feedback.type === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'}`}>
+            <div role="alert" className={`bar-order-feedback rounded-xl p-3 text-sm flex items-center justify-between border ${feedback.type === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'}`}>
               <span>{feedback.message}</span>
               <button type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</button>
             </div>
           )}
 
           {isNamedLocation && (
-            <div className="rounded-xl border border-accent/20 bg-accent/5 p-3">
+            <div className="bar-order-named rounded-xl border border-accent/20 bg-accent/5 p-3">
               {selectedLocation?.label === 'Chambre' ? (
                 <div className="relative grid gap-2">
                   <Input
@@ -1159,7 +1152,7 @@ export const BarCommandeView: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-2 rounded-xl border border-accent/20 bg-accent/5 p-3 sm:grid-cols-2">
+          <div className="bar-order-fields grid grid-cols-1 gap-2 rounded-xl border border-accent/20 bg-accent/5 p-3 sm:grid-cols-2">
             <Input label="Personnes" type="number" min="1" value={nombrePersonnes} onChange={(event) => setNombrePersonnes(event.target.value)} />
             <Select
               label="Paiement prévu"
@@ -1176,7 +1169,7 @@ export const BarCommandeView: React.FC<Props> = ({
             />
           </div>
 
-          <section className="rounded-xl border border-base bg-[#171b1c] p-3 shadow-inner">
+          <section className="bar-order-ticket rounded-xl border border-base bg-[#171b1c] p-3 shadow-inner">
             <div className="mb-3 flex items-center justify-between border-b border-base pb-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Ticket</p>
@@ -1187,7 +1180,7 @@ export const BarCommandeView: React.FC<Props> = ({
             {selectedItems.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted">Sélectionnez un article</p>
             ) : (
-              <div className="space-y-2">
+              <div className="bar-order-ticket-items space-y-2">
                 {selectedItems.map((item, index) => (
                   <div key={`${item.nom}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base bg-surface-2 px-3 py-2 text-xs">
                     <span className="min-w-0 flex-1 truncate text-secondary">{item.nom}</span>
@@ -1219,13 +1212,15 @@ export const BarCommandeView: React.FC<Props> = ({
             </div>
           </section>
 
-          <div className="overflow-hidden rounded-2xl border-2 border-accent/40 bg-[#0c1112] shadow-[0_0_28px_rgba(245,158,11,0.12)]">
-            <div className="flex items-center justify-between border-b border-accent/25 bg-accent/5 px-4 py-3">
+          <div className="bar-order-menu overflow-hidden rounded-2xl border-2 border-accent/40 bg-[#0c1112] shadow-[0_0_28px_rgba(245,158,11,0.12)]">
+            <div className="bar-order-menu-toolbar flex items-center justify-between border-b border-accent/25 bg-accent/5 px-4 py-3">
               <p className="text-sm font-bold uppercase tracking-[0.18em] text-accent">Menu du bar</p>
-              <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher" className="w-52 text-sm" />
+              <div className="bar-order-search">
+                <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher" aria-label="Rechercher un article" />
+              </div>
             </div>
-            <div className="grid h-[min(900px,88dvh)] min-h-[520px] grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:h-[min(900px,88dvh)] lg:grid-cols-[176px_minmax(0,1fr)] lg:grid-rows-1">
-              <nav className="flex gap-1 overflow-x-auto border-b border-base bg-[#171b1c] p-2 touch-pan-x overscroll-contain lg:block lg:space-y-1 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r">
+            <div className="bar-order-menu-grid">
+              <nav className="bar-order-categories touch-pan-x overscroll-contain" aria-label="Catégories du bar">
                 {menuCategories.map((category) => (
                   <button
                     key={category}
@@ -1235,19 +1230,20 @@ export const BarCommandeView: React.FC<Props> = ({
                       setMenuSubcategory('Toutes');
                       setSearchTerm('');
                     }}
-                    className={`w-max shrink-0 rounded-lg px-3 py-4 text-left text-xs font-semibold transition lg:w-full lg:px-3 ${menuCategory === category ? 'bg-red-500 text-white shadow-lg shadow-red-950/30' : 'text-secondary hover:bg-surface-3'}`}
+                    aria-pressed={menuCategory === category}
+                    className={`bar-order-category ${menuCategory === category ? 'is-active' : ''}`}
                   >
                     {category}
                   </button>
                 ))}
               </nav>
-              <div className="flex h-full min-h-0 min-w-0 flex-col p-2 sm:p-3">
+              <div className="bar-order-menu-content">
                 {menuSubcategories.length > 1 && (
-                  <div className="mb-3 flex shrink-0 gap-2 overflow-x-auto border-b border-base pb-3">
+                  <div className="bar-order-subcategories mb-3 flex shrink-0 gap-2 overflow-x-auto border-b border-base pb-3">
                     {menuSubcategories.map((subcategory) => <button key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'bg-surface-2 text-muted'}`}>{subcategory}</button>)}
                   </div>
                 )}
-                <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto overscroll-contain pr-2 touch-pan-y lg:grid-cols-3 2xl:grid-cols-4">
+                <div className="bar-order-products touch-pan-y">
                   {menuItems.map((cocktail) => {
                     const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT';
                     const isSpecialBillardItem = cocktail.id <= 0 && !isRestaurantMenuItem;
@@ -1264,15 +1260,22 @@ export const BarCommandeView: React.FC<Props> = ({
                     const unavailable = !isRestaurantMenuItem
                       && !isSpecialBillardItem
                       && (!stock || !Number.isFinite(availableQuantity) || remainingQuantity <= 0);
-                    return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} className={`flex min-h-[112px] flex-col items-center justify-center rounded-xl border px-3 py-3 text-center text-white shadow-md transition hover:-translate-y-0.5 disabled:cursor-not-allowed ${unavailable ? 'border-red-800 bg-red-600 hover:bg-red-600' : 'border-emerald-950 bg-emerald-500 hover:bg-emerald-400'}`}><span className="text-sm font-bold leading-tight">{cocktail.nom}</span><span className="mt-2 text-xs font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span>{!isRestaurantMenuItem && !isSpecialBillardItem && <span className={`mt-2 text-[11px] font-semibold ${unavailable ? 'text-white' : 'text-emerald-950'}`}>{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>}</button>;
+                    return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} className={`bar-order-product ${unavailable ? 'is-unavailable' : ''}`}>
+                      <span className="bar-order-product-info">
+                        <span className="bar-order-product-name">{cocktail.nom}</span>
+                        {!isRestaurantMenuItem && !isSpecialBillardItem && <span className="bar-order-product-stock">{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>}
+                        <span className="bar-order-product-price">{formatCurrency(cocktail.prix)}</span>
+                      </span>
+                      <span className="bar-order-product-add" aria-hidden="true"><Plus size={19} /></span>
+                    </button>;
                   })}
-                  {menuItems.length === 0 && <p className="col-span-full py-10 text-center text-xs text-muted">Aucun article disponible.</p>}
+                  {menuItems.length === 0 && <p className="bar-order-empty-menu">Aucun article disponible.</p>}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex gap-3 pt-2">
+          <div className="bar-order-actions flex gap-3 pt-2">
             <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
               Annuler
             </Button>
