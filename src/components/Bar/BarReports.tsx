@@ -39,14 +39,27 @@ const isSameDay = (dateStr?: string, targetDate?: string) => {
   return `${year}-${month}-${day}` === targetDate;
 };
 
+const getEffectivePayments = (order: BarCommande) => {
+  if (order.payments && order.payments.length > 0) {
+    return order.payments.filter((payment) =>
+      Number(payment.montant) > 0
+      && !payment.is_reversed
+      && !payment.reversal_of_payment_id
+    );
+  }
+  if (order.statut !== 'Encaissée') return [];
+  return [{
+    moyen_paiement: order.moyen_paiement || 'ESPECES',
+    montant: Number(order.total || 0),
+    date_paiement: order.created_at,
+  }];
+};
+
 export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
   const [reportDate, setReportDate] = useState(getTodayDateString);
   const commandesDuJour = useMemo(() => commandes.filter((commande) => {
     return isSameDay(commande.created_at, reportDate);
   }), [commandes, reportDate]);
-  const ventes = commandesDuJour.filter((commande) => commande.statut === 'Encaissée');
-  const chiffreAffaires = ventes.reduce((total, commande) => total + commande.total, 0);
-  const articlesVendus = ventes.reduce((total, commande) => total + commande.items.reduce((sum, item) => sum + item.quantite, 0), 0);
   const [personnel, setPersonnel] = useState(defaultPersonnel);
   const [manual, setManual] = useState(defaultManual);
   const [isSaving, setIsSaving] = useState(false);
@@ -78,50 +91,43 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
 
   const metrics = useMemo(() => {
     const ordersForDate = commandesDuJour;
-    const ventesForDate = ordersForDate.filter((order) => order.statut === 'Encaissée');
-    const amountByPayment = (method: string) => ventesForDate
-      .filter((order) => String(order.moyen_paiement || 'ESPECES').toUpperCase() === method)
-      .reduce((sum, order) => sum + order.total, 0);
+    const paymentsForDate = commandes.flatMap((order) => getEffectivePayments(order)
+      .filter((payment) => isSameDay(payment.date_paiement || order.created_at, reportDate))
+      .map((payment) => ({ order, payment })));
+    const amountByPayment = (method: string) => paymentsForDate
+      .filter(({ payment }) => String(payment.moyen_paiement || 'ESPECES').toUpperCase() === method)
+      .reduce((sum, { payment }) => sum + Number(payment.montant || 0), 0);
 
-    const isFreeOrder = (order: BarCommande) => {
-      const payment = String(order.moyen_paiement || '').trim().toUpperCase();
-      const obs = String(order.observation || '').trim().toUpperCase();
-      return (
-        payment === 'GRATUIT' ||
-        obs === 'GRATUIT' ||
-        obs === 'POCKER' ||
-        obs === 'POKER' ||
-        obs === 'POCKER GRATUIT' ||
-        obs === 'POKER GRATUIT' ||
-        (Number(order.table) === 0 && payment === 'GRATUIT')
-      );
-    };
-
-    const freeOrders = ordersForDate.filter(isFreeOrder);
-    const gratuitDetails = freeOrders.map((order) => {
+    const gratuitDetails = [...new Map(paymentsForDate
+      .filter(({ payment }) => payment.moyen_paiement === 'GRATUIT')
+      .map(({ order }) => [order.id, order])).values()].map((order) => {
       const clientName = order.client?.trim() || 'Client anonyme';
       const obs = order.observation?.trim().toUpperCase();
       const isPoker = obs === 'POCKER' || obs === 'POKER' || obs === 'POCKER GRATUIT' || obs === 'POKER GRATUIT';
       const tag = isPoker ? ' (Poker)' : '';
+      const freePayments = paymentsForDate
+        .filter(({ order: paidOrder, payment }) => paidOrder.id === order.id && payment.moyen_paiement === 'GRATUIT')
+        .reduce((sum, { payment }) => sum + Number(payment.montant || 0), 0);
       return {
         name: `${clientName}${tag}`,
-        total: Number(order.total || 0),
+        total: freePayments,
       };
     });
 
     const unpaidOrders = ordersForDate.filter((order) => String(order.statut).toLowerCase() !== 'encaissée');
+    const paidOrdersForDate = [...new Map(paymentsForDate.map(({ order }) => [order.id, order])).values()];
     return {
       c1: amountByPayment('ESPECES'),
       mvola: amountByPayment('MVOLA'),
       tpe: amountByPayment('TPE'),
-      gratuit: freeOrders.reduce((sum, order) => sum + order.total, 0),
+      gratuit: amountByPayment('GRATUIT'),
       gratuitDetails,
-      tableOccupee: new Set(ventesForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
-      np: unpaidOrders.reduce((sum, order) => sum + order.total, 0),
+      tableOccupee: new Set(paidOrdersForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
+      np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.total), 0),
       credit: amountByPayment('CREDIT'),
       bouteilles: ordersForDate.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + item.quantite, 0),
     };
-  }, [commandesDuJour, stock]);
+  }, [commandes, commandesDuJour, reportDate, stock]);
 
   const saveReport = async () => {
     setIsSaving(true);

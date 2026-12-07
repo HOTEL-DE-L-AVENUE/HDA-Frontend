@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
-import { BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
+import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
 import type { Product as RestaurantProduct } from '../types/restaurant';
 
 // ─── Layout ───────────────────────────────────────────────
@@ -113,6 +113,9 @@ export const BarPage: React.FC = () => {
         created_by: order.created_by ?? null,
         creator_nom: order.creator_nom || null,
         creator_prenom: order.creator_prenom || null,
+        montant_paye: Number(order.montant_paye || 0),
+        solde_restant: Number(order.solde_restant ?? order.total ?? 0),
+        payments: order.payments || [],
         items: order.items || [],
       })) : [];
       if (previousOrderStatuses.current) {
@@ -245,6 +248,16 @@ export const BarPage: React.FC = () => {
       setError(errorMessage);
       throw error;
     }
+  };
+
+  const handleAppendItemsToTable = async (tableId: number, items: BarCommande['items']) => {
+    await barService.appendBarItemsToActiveTable(tableId, items);
+    await Promise.all([loadOrders(), fetchData()]);
+  };
+
+  const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[]) => {
+    await barService.recordBarOrderPayments(orderId, payments);
+    await loadOrders();
   };
 
   const handlePrintBarInvoice = (orderId: number) => {
@@ -455,6 +468,8 @@ export const BarPage: React.FC = () => {
           onUpdateCommande={handleUpdateCommande}
           onDeleteCommande={handleDeleteCommande}
           onUpdateStatut={handleUpdateStatut}
+          onAppendItemsToTable={handleAppendItemsToTable}
+          onEncaisserCommande={handleEncaisserCommande}
           cocktails={[...cocktails, ...restaurantMenuProducts]}
           stockMap={stockMap}
         />
@@ -490,6 +505,9 @@ export const BarPage: React.FC = () => {
               created_at: commande.created_at,
               nombre_personnes: commande.nombre_personnes,
               moyen_paiement: commande.moyen_paiement,
+              solde_restant: commande.solde_restant,
+              montant_paye: commande.montant_paye,
+              payments: commande.payments,
               items: commande.items,
             }))}
             allOrders={commandes.filter((commande) => commande.statut !== 'Annulée').map((commande) => ({
@@ -499,6 +517,9 @@ export const BarPage: React.FC = () => {
               total: commande.total,
               statut: commande.statut,
               moyen_paiement: commande.moyen_paiement,
+              solde_restant: commande.solde_restant,
+              montant_paye: commande.montant_paye,
+              payments: commande.payments,
               created_at: commande.created_at,
               items: commande.items.map((item) => ({
                 nom: item.nom,
@@ -507,8 +528,9 @@ export const BarPage: React.FC = () => {
                 categorie: cocktails.find((product) => product.id === item.product_id)?.categorie || 'Autre',
               })),
             }))}
-            onEncaisserCommande={async (orderId, paymentMethod) => {
-              await handleUpdateStatut(orderId, 'Encaissée', paymentMethod as BarPaymentMethod);
+            onEncaisserCommande={async (orderId, payments) => {
+              if (!Array.isArray(payments)) throw new Error('Un paiement détaillé est requis pour encaisser cette commande.');
+              await handleEncaisserCommande(orderId, payments);
             }}
             onInvoiceOrder={handlePrintBarInvoice}
             onCloseAllOrders={async (orderIds) => {
