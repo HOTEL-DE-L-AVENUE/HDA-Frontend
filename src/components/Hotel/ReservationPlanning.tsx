@@ -41,7 +41,14 @@ const statusStyle: Record<Reservation['statut'], string> = {
   TERMINEE: 'border-slate-400/40 bg-slate-400/15 text-slate-700',
   NO_SHOW: 'border-slate-400/40 bg-slate-400/15 text-slate-700',
 };
-const roomColors = ['bg-blue-500/10', 'bg-emerald-500/10', 'bg-violet-500/10', 'bg-orange-500/10', 'bg-rose-500/10', 'bg-cyan-500/10'];
+const roomColors = [
+  'color-mix(in srgb, #3b82f6 10%, var(--color-surface))',
+  'color-mix(in srgb, #10b981 10%, var(--color-surface))',
+  'color-mix(in srgb, #8b5cf6 10%, var(--color-surface))',
+  'color-mix(in srgb, #f97316 10%, var(--color-surface))',
+  'color-mix(in srgb, #f43f5e 10%, var(--color-surface))',
+  'color-mix(in srgb, #06b6d4 10%, var(--color-surface))',
+];
 const clientName = (reservation: Reservation) => [reservation.client?.prenom || reservation.client_prenom, reservation.client?.nom || reservation.client_nom].filter(Boolean).join(' ') || `Réservation #${reservation.id}`;
 
 export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onDetails, onDataChange, refreshTrigger, clearSelectionTrigger }) => {
@@ -161,7 +168,140 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
       <div className="flex items-center justify-between rounded-lg bg-surface-2 px-1"><button type="button" aria-label="Période précédente" onClick={() => changePeriod(-1)} className="p-2 text-muted hover:text-primary"><ChevronLeft size={17} /></button><span className="min-w-32 text-center text-xs font-semibold text-primary">{parseDate(days[0]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} - {parseDate(days.at(-1)!).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span><button type="button" aria-label="Période suivante" onClick={() => changePeriod(1)} className="p-2 text-muted hover:text-primary"><ChevronRight size={17} /></button></div>
     </div>
     {multiSelect && selectedCells.size > 0 && <div className="mb-3 w-full max-w-[350px] rounded-xl border border-primary bg-surface p-2 text-xs shadow-soft-sm"><div className="grid grid-cols-[minmax(0,1fr)_173px] gap-2"><p className="self-center leading-4 text-primary"><strong>{selectedCells.size}</strong> cellule(s) sélectionnée(s), <strong>{selectedRooms.length}</strong> chambre(s) concernée(s). <span className="text-muted">Ctrl/Cmd + clic pour ajouter.</span></p><div className="grid grid-cols-2 gap-1.5"><button type="button" onClick={() => { if (!selectedCellForReservation) return; onCreate({ room_id: selectedCellForReservation.roomId, date_arrivee: selectedCellForReservation.day, date_depart: addDays(selectedCellForReservation.day, 1) }, selectedPlanningSelections); }} className="col-span-2 rounded-lg bg-accent px-2 py-2 text-[11px] font-semibold text-black hover:bg-accent/90">Créer les réservations ({selectedCells.size})</button><button type="button" onClick={() => void applyRoomStatus('LIBRE')} className="rounded-lg bg-emerald-500/15 px-2 py-1.5 text-[11px] text-emerald-700">Libérer</button><button type="button" onClick={() => void applyRoomStatus('MAINTENANCE')} className="rounded-lg bg-amber-500/15 px-2 py-1.5 text-[11px] text-amber-700">Maintenance</button><button type="button" onClick={() => void applyRoomStatus('HORS_SERVICE')} className="rounded-lg bg-red-500/15 px-2 py-1.5 text-[11px] text-red-700">Bloquer</button><button type="button" onClick={() => setSelectedCells(new Set())} className="rounded-lg bg-surface-2 px-2 py-1.5 text-[11px] text-muted">Annuler</button></div></div></div>}
-    {(roomsLoading || reservationsLoading) ? <div className="py-14 text-center text-sm text-muted">Chargement du planning…</div> : <div className="h-[calc(100dvh-15rem)] min-h-[480px] overflow-auto rounded-xl border border-base"><div className="h-full min-w-max"><div className="grid h-full" style={{ gridTemplateColumns: `180px repeat(${days.length}, minmax(108px, 1fr))`, gridTemplateRows: `auto repeat(${visibleRooms.length}, auto) minmax(0, 1fr) auto` }}><div className="sticky left-0 top-0 z-30 border-b border-r border-base bg-surface-2 p-3 text-xs font-bold text-primary">Chambre</div>{days.map((day) => <div key={day} className="sticky top-0 z-20 border-b border-base bg-surface-2 p-3 text-center text-xs font-semibold capitalize text-primary">{parseDate(day).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</div>)}{visibleRooms.map((room) => <React.Fragment key={room.id}><div className={`sticky left-0 z-10 flex min-h-12 items-center gap-2 border-b border-r border-base px-3 py-2 ${roomColor.get(room.id) || roomColors[0]}`}><DoorOpen size={16} className="text-accent" /><span><span className="block text-sm font-bold text-primary">{room.numero}</span><span className="block text-[10px] text-muted">{room.room_type?.nom || 'Type non défini'}</span></span></div>{days.map((day) => { const reservation = reservationForDay(visibleReservations, room.id, day); const unavailable = room.statut === 'MAINTENANCE' || room.statut === 'HORS_SERVICE'; const cellKey = `${room.id}:${day}`; return <div key={`${room.id}-${day}`} onDragOver={(event) => event.preventDefault()} onDrop={() => void onDrop(room, day)} onContextMenu={(event) => { event.preventDefault(); setContext({ x: Math.min(event.clientX, window.innerWidth - 250), y: Math.min(event.clientY, window.innerHeight - 300), room, day, reservation }); }} onClick={(event) => { const selecting = multiSelect || event.ctrlKey || event.metaKey; if (selecting) { if (!multiSelect) setMultiSelect(true); setSelectedCells((previous) => { const next = new Set(previous); next.has(cellKey) ? next.delete(cellKey) : next.add(cellKey); return next; }); } else if (!reservation) onCreate({ room_id: room.id, date_arrivee: day, date_depart: addDays(day, 1) }); }} className={`min-h-12 border-b border-r border-base p-1.5 ${unavailable ? 'bg-red-500/5' : 'bg-surface'} ${selectedCells.has(cellKey) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${draggedReservation ? 'hover:bg-accent/10' : ''}`}>{reservation ? <button type="button" draggable={isActive(reservation)} onDragStart={() => setDraggedReservation(reservation)} onDragEnd={() => setDraggedReservation(null)} onClick={(event) => { event.stopPropagation(); onDetails(reservation); }} className={`h-full w-full rounded-lg border px-2 py-1 text-left text-[11px] font-semibold ${statusStyle[reservation.statut]}`} title="Glisser pour déplacer ou cliquer pour modifier"><span className="block truncate">{reservation.date_arrivee.slice(0, 10) === day ? clientName(reservation) : '↳ séjour en cours'}</span><span className="mt-1 block text-[10px] font-normal">{statusLabel[reservation.statut]}</span></button> : <span className={`block pt-2 text-[10px] ${unavailable ? 'text-red-600' : 'text-muted'}`}>{unavailable ? room.statut === 'MAINTENANCE' ? 'Maintenance' : 'Hors service' : 'Disponible'}</span>}</div>; })}</React.Fragment>)}<div className="col-span-full" aria-hidden="true" /><div className="sticky bottom-0 left-0 z-20 border-r border-t border-base bg-emerald-500/15 px-3 py-2 text-xs font-bold text-primary">Disponibles</div>{days.map((day) => <div key={`available-${day}`} className="sticky bottom-0 z-10 border-l border-t border-base bg-emerald-500/15 py-2 text-center text-base font-bold text-emerald-700">{availableRoomCountByDay.get(day) || 0}</div>)}</div></div></div>}
+    {(roomsLoading || reservationsLoading) ? (
+      <div className="py-14 text-center text-sm text-muted">Chargement du planning…</div>
+    ) : (
+      <div className="h-[calc(100dvh-15rem)] min-h-[480px] overflow-auto rounded-xl border border-base">
+        <div className="h-full min-w-max">
+          <div
+            className="grid h-full"
+            style={{
+              gridTemplateColumns: `180px repeat(${days.length}, minmax(108px, 1fr))`,
+              gridTemplateRows: `auto repeat(${visibleRooms.length}, auto) minmax(48px, 1fr) auto`,
+            }}
+          >
+            <div
+              className="sticky left-0 top-0 z-30 border-b border-r border-base bg-surface-2 p-3 text-xs font-bold text-primary"
+              style={{ gridColumn: 1, gridRow: 1 }}
+            >
+              Chambre
+            </div>
+            {days.map((day, dayIndex) => (
+              <div
+                key={day}
+                className="sticky top-0 z-20 border-b border-base bg-surface-2 p-3 text-center text-xs font-semibold capitalize text-primary"
+                style={{ gridColumn: dayIndex + 2, gridRow: 1 }}
+              >
+                {parseDate(day).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}
+              </div>
+            ))}
+            {visibleRooms.map((room, roomIndex) => (
+              <React.Fragment key={room.id}>
+                <div
+                  className="sticky left-0 z-10 flex min-h-12 items-center gap-2 border-b border-r border-base px-3 py-2"
+                  style={{
+                    gridColumn: 1,
+                    gridRow: roomIndex + 2,
+                    backgroundColor: roomColor.get(room.id) || roomColors[0],
+                  }}
+                >
+                  <DoorOpen size={16} className="text-accent" />
+                  <span>
+                    <span className="block text-sm font-bold text-primary">{room.numero}</span>
+                    <span className="block text-[10px] text-muted">{room.room_type?.nom || 'Type non défini'}</span>
+                  </span>
+                </div>
+                {days.map((day, dayIndex) => {
+                  const reservation = reservationForDay(visibleReservations, room.id, day);
+                  const unavailable = room.statut === 'MAINTENANCE' || room.statut === 'HORS_SERVICE';
+                  const cellKey = `${room.id}:${day}`;
+                  return (
+                    <div
+                      key={`${room.id}-${day}`}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={() => void onDrop(room, day)}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setContext({
+                          x: Math.min(event.clientX, window.innerWidth - 250),
+                          y: Math.min(event.clientY, window.innerHeight - 300),
+                          room,
+                          day,
+                          reservation,
+                        });
+                      }}
+                      onClick={(event) => {
+                        const selecting = multiSelect || event.ctrlKey || event.metaKey;
+                        if (selecting) {
+                          if (!multiSelect) setMultiSelect(true);
+                          setSelectedCells((previous) => {
+                            const next = new Set(previous);
+                            next.has(cellKey) ? next.delete(cellKey) : next.add(cellKey);
+                            return next;
+                          });
+                        } else if (!reservation) {
+                          onCreate({ room_id: room.id, date_arrivee: day, date_depart: addDays(day, 1) });
+                        }
+                      }}
+                      className={`min-h-12 border-b border-r border-base p-1.5 ${unavailable ? 'bg-red-500/5' : 'bg-surface'} ${selectedCells.has(cellKey) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${draggedReservation ? 'hover:bg-accent/10' : ''}`}
+                      style={{ gridColumn: dayIndex + 2, gridRow: roomIndex + 2 }}
+                    >
+                      {reservation ? (
+                        <button
+                          type="button"
+                          draggable={isActive(reservation)}
+                          onDragStart={() => setDraggedReservation(reservation)}
+                          onDragEnd={() => setDraggedReservation(null)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onDetails(reservation);
+                          }}
+                          className={`h-full w-full rounded-lg border px-2 py-1 text-left text-[11px] font-semibold ${statusStyle[reservation.statut]}`}
+                          title="Glisser pour déplacer ou cliquer pour modifier"
+                        >
+                          <span className="block truncate">
+                            {reservation.date_arrivee.slice(0, 10) === day ? clientName(reservation) : '↳ séjour en cours'}
+                          </span>
+                          <span className="mt-1 block text-[10px] font-normal">{statusLabel[reservation.statut]}</span>
+                        </button>
+                      ) : (
+                        <span className={`block pt-2 text-[10px] ${unavailable ? 'text-red-600' : 'text-muted'}`}>
+                          {unavailable ? room.statut === 'MAINTENANCE' ? 'Maintenance' : 'Hors service' : 'Disponible'}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </React.Fragment>
+            ))}
+            <div className="col-span-full" aria-hidden="true" style={{ gridRow: visibleRooms.length + 2 }} />
+            <div
+              className="sticky bottom-0 left-0 z-20 border-r border-t border-base px-3 py-2 text-xs font-bold text-primary"
+              style={{
+                gridColumn: 1,
+                gridRow: visibleRooms.length + 3,
+                backgroundColor: 'color-mix(in srgb, #10b981 15%, var(--color-surface))',
+              }}
+            >
+              Disponibles
+            </div>
+            {days.map((day, dayIndex) => (
+              <div
+                key={`available-${day}`}
+                className="sticky bottom-0 z-10 border-l border-t border-base py-2 text-center text-base font-bold text-emerald-700"
+                style={{
+                  gridColumn: dayIndex + 2,
+                  gridRow: visibleRooms.length + 3,
+                  backgroundColor: 'color-mix(in srgb, #10b981 15%, var(--color-surface))',
+                }}
+              >
+                {availableRoomCountByDay.get(day) || 0}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    )}
     {!roomsLoading && visibleRooms.length === 0 && <p className="py-8 text-center text-sm text-muted">Aucune chambre ne correspond aux filtres.</p>}
     {context && <div className="fixed z-[80] w-60 rounded-xl border border-base bg-surface p-1.5 shadow-2xl" style={{ left: context.x, top: context.y }} onClick={(event) => event.stopPropagation()}><div className="flex items-center justify-between border-b border-base px-3 py-2"><span className="text-xs font-bold text-primary">Chambre {context.room.numero}</span><button type="button" onClick={() => setContext(null)} className="text-muted"><X size={14} /></button></div><button type="button" disabled={Boolean(context.reservation)} onClick={() => { onCreate({ room_id: context.room.id, date_arrivee: context.day, date_depart: addDays(context.day, 1) }); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CalendarDays size={15} />Nouvelle réservation</button>{context.reservation && <button type="button" onClick={() => { onDetails(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} />Voir les détails</button>}{context.reservation?.statut === 'CONFIRMEE' && <button type="button" disabled={moving} onClick={() => void runAction('checkin')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} />Check-in</button>}{context.reservation && ['CHECKED_IN', 'EN_COURS'].includes(context.reservation.statut) && <button type="button" disabled={moving} onClick={() => void runAction('checkout')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} />Check-out</button>}<button type="button" disabled={moving || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'HORS_SERVICE' ? 'release' : 'block')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><DoorOpen size={15} />{context.room.statut === 'HORS_SERVICE' ? 'Débloquer la chambre' : 'Bloquer la chambre'}</button><button type="button" disabled={moving || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'MAINTENANCE' ? 'release' : 'maintenance')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><Wrench size={15} />{context.room.statut === 'MAINTENANCE' ? 'Terminer maintenance' : 'Mettre en maintenance'}</button></div>}
   </section>;
