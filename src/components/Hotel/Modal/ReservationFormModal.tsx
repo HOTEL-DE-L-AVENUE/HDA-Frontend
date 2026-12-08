@@ -68,6 +68,8 @@ interface ReservationFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialData: Reservation | null;
+  prefill?: Partial<Pick<Reservation, 'room_id' | 'date_arrivee' | 'date_depart'>> | null;
+  planningSelections?: Array<Pick<Reservation, 'room_id' | 'date_arrivee' | 'date_depart'>> | null;
   onSuccess?: () => void;
 }
 
@@ -75,6 +77,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   isOpen,
   onClose,
   initialData,
+  prefill,
+  planningSelections,
   onSuccess,
 }) => {
   // Récupération des données
@@ -225,6 +229,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   const [quickClientErrors, setQuickClientErrors] = useState<Record<string, string>>({});
   const [isSubmittingClient, setIsSubmittingClient] = useState(false);
   const [quickClientSignature, setQuickClientSignature] = useState<string | null>(null);
+  const planningSelection = planningSelections?.[0] || null;
 
   // Charger les données au montage et quand le modal s'ouvre
   useEffect(() => {
@@ -266,9 +271,9 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     } else if (isOpen && !initialData) {
       setFormData({
         client_id: undefined,
-        room_id: undefined,
-        date_arrivee: '',
-        date_depart: '',
+        room_id: planningSelection?.room_id ?? prefill?.room_id,
+        date_arrivee: (planningSelection?.date_arrivee ?? prefill?.date_arrivee)?.split('T')[0] || '',
+        date_depart: (planningSelection?.date_depart ?? prefill?.date_depart)?.split('T')[0] || '',
         pdj_inclus: false,
         montant_total: 0,
         statut: 'CONFIRMEE',
@@ -280,7 +285,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
       });
       setDiscountPercent(0);
       setDiscountMode('none');
-      setSelectedRoom(null);
+      setSelectedRoom(rooms.find((room) => room.id === (planningSelection?.room_id ?? prefill?.room_id)) || null);
       setSelectedClient(null);
       setExchangeRate('');
       setExtraServices([]);
@@ -291,7 +296,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     setShowAvailabilityModal(false);
     setClientSearchTerm('');
     setShowAllClients(false);
-  }, [initialData, isOpen, rooms, clients]);
+  }, [initialData, isOpen, rooms, clients, prefill, planningSelection]);
 
   const handleRoomChange = async (roomId: number) => {
     const room = rooms.find(r => r.id === roomId);
@@ -519,12 +524,14 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     setApiError(null);
 
     try {
-      // Check room availability before creating new reservation
-      if (!initialData && formData.room_id && formData.date_arrivee && formData.date_depart) {
+      // Vérifie toutes les cellules retenues avant de créer le groupe.
+      const reservationsToCreate = !initialData && planningSelections?.length
+        ? planningSelections
+        : [{ room_id: formData.room_id!, date_arrivee: formData.date_arrivee!, date_depart: formData.date_depart! }];
+      if (!initialData && reservationsToCreate.length) {
         try {
-          const response = await api.get(`/api/hebergement/rooms/availability?room_id=${formData.room_id}&date_arrivee=${formData.date_arrivee}&date_depart=${formData.date_depart}`);
-          console.log('Availability check in submit:', response.data);
-          if (!response.data.data.available) {
+          const availability = await Promise.all(reservationsToCreate.map((reservation) => api.get(`/api/hebergement/rooms/availability?room_id=${reservation.room_id}&date_arrivee=${reservation.date_arrivee}&date_depart=${reservation.date_depart}`)));
+          if (availability.some((response) => !response.data.data.available)) {
             setShowAvailabilityModal(true);
             setIsSubmitting(false);
             return;
@@ -561,13 +568,16 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         await updateReservation(initialData.id, submitData);
         toast.success('Réservation mise à jour avec succès');
       } else {
-        await createReservation(submitData);
-        toast.success('Réservation créée avec succès');
+        await Promise.all(reservationsToCreate.map((reservation) => createReservation({
+          ...submitData,
+          room_id: reservation.room_id,
+          date_arrivee: reservation.date_arrivee,
+          date_depart: reservation.date_depart,
+        })));
+        toast.success(`${reservationsToCreate.length} réservation(s) créée(s) pour ce client.`);
       }
 
-      if (onSuccess) {
-        onSuccess();
-      }
+      if (onSuccess) onSuccess();
       onClose();
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || 'Erreur lors de la sauvegarde';
@@ -641,6 +651,21 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               <AlertCircle size={16} />
               <span>{apiError}</span>
             </div>
+          )}
+
+          {!initialData && planningSelections && planningSelections.length > 0 && (
+            <section className="mb-4 rounded-xl border border-primary bg-surface-2 p-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <h4 className="text-sm font-bold text-primary">Chambres et dates sélectionnées</h4>
+                <span className="text-[11px] text-muted">{planningSelections.length} réservation(s) pour le même client</span>
+              </div>
+              <div className="max-h-32 space-y-1 overflow-y-auto text-xs">
+                {planningSelections.map((selection, index) => {
+                  const room = rooms.find((item) => item.id === selection.room_id);
+                  return <div key={`${selection.room_id}-${selection.date_arrivee}-${index}`} className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left ${index === 0 ? 'border border-primary bg-surface font-semibold text-primary' : 'text-muted'}`}><span>Chambre {room?.numero || selection.room_id}{room?.room_type?.nom ? ` · ${room.room_type.nom}` : ''}</span><span className="whitespace-nowrap">{selection.date_arrivee.slice(0, 10)} → {selection.date_depart.slice(0, 10)}</span></div>;
+                })}
+              </div>
+            </section>
           )}
 
           {/* Aperçu du client sélectionné */}

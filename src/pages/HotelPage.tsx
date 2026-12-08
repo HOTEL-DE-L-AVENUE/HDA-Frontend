@@ -35,6 +35,7 @@ import { useHDA } from '../context/HDAContext';
 import { formatCurrency, formatDate } from '../utils/data';
 import { RoomList } from '../components/Hotel/HotelRoomList';
 import { ReservationList } from '../components/Hotel/HotellReservationList';
+import { ReservationPlanning } from '../components/Hotel/ReservationPlanning';
 import { EquipmentManager } from '../components/Hotel/HotelEquipmentManager';
 import { MaintenanceManager } from '../components/Hotel/HotelMaintenanceManager';
 import { HousekeepingManager } from '../components/Hotel/HotelHousekeepingManager';
@@ -182,6 +183,9 @@ const HotelPage: React.FC = () => {
   const [isReservationModalOpen, setIsReservationModalOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
+  const [reservationPrefill, setReservationPrefill] = useState<Partial<Pick<Reservation, 'room_id' | 'date_arrivee' | 'date_depart'>> | null>(null);
+  const [planningSelections, setPlanningSelections] = useState<Array<Pick<Reservation, 'room_id' | 'date_arrivee' | 'date_depart'>> | null>(null);
+  const [planningClearKey, setPlanningClearKey] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -377,7 +381,7 @@ const HotelPage: React.FC = () => {
         {/* Actions - Mobile Friendly */}
         {!userIsCashier && <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setIsReservationModalOpen(true)}
+            onClick={() => { setSelectedReservation(null); setReservationPrefill(null); setPlanningSelections(null); setIsReservationModalOpen(true); }}
             className="flex-1 sm:flex-none px-3 py-2 md:px-4 md:py-2.5 rounded-xl text-xs md:text-sm font-medium text-black bg-accent hover:bg-accent/90 transition-colors flex items-center justify-center gap-1.5"
           >
             <Plus size={14} className="md:w-4 md:h-4" />
@@ -466,18 +470,29 @@ const HotelPage: React.FC = () => {
           </div>
         )}
         {activeTab === 'reservations' && (
-          <div className="overflow-x-auto">
-            <ReservationList
-              view="active"
-              onEdit={(res) => {
-                setSelectedReservation(res);
-                setIsReservationModalOpen(true);
-              }}
-              onEncaisser={handleEncaisser}
-              onCheckIn={handleCheckIn}
+          <div className="space-y-4">
+            <ReservationPlanning
+              onCreate={(prefill, selections) => { setSelectedReservation(null); setReservationPrefill(prefill); setPlanningSelections(selections || null); setIsReservationModalOpen(true); }}
+              onDetails={(reservation) => { setReservationPrefill(null); setPlanningSelections(null); setSelectedReservation(reservation); setIsReservationModalOpen(true); }}
+              onDataChange={() => setDataRefreshKey((prev) => prev + 1)}
               refreshTrigger={dataRefreshKey}
-              paymentCancelledTrigger={paymentCancelledTrigger}
+              clearSelectionTrigger={planningClearKey}
             />
+            <div className="overflow-x-auto">
+              <ReservationList
+                view="active"
+                onEdit={(res) => {
+                  setReservationPrefill(null);
+                  setPlanningSelections(null);
+                  setSelectedReservation(res);
+                  setIsReservationModalOpen(true);
+                }}
+                onEncaisser={handleEncaisser}
+                onCheckIn={handleCheckIn}
+                refreshTrigger={dataRefreshKey}
+                paymentCancelledTrigger={paymentCancelledTrigger}
+              />
+            </div>
           </div>
         )}
         {activeTab === 'historiqueReservations' && (
@@ -485,6 +500,8 @@ const HotelPage: React.FC = () => {
             <ReservationList
               view="history"
               onEdit={(res) => {
+                setReservationPrefill(null);
+                setPlanningSelections(null);
                 setSelectedReservation(res);
                 setIsReservationModalOpen(true);
               }}
@@ -582,12 +599,15 @@ const HotelPage: React.FC = () => {
         onClose={() => {
           setIsReservationModalOpen(false);
           setSelectedReservation(null);
+          setReservationPrefill(null);
+          setPlanningSelections(null);
         }}
         initialData={selectedReservation}
+        prefill={reservationPrefill}
+        planningSelections={planningSelections}
         onSuccess={() => {
           setDataRefreshKey((prev) => prev + 1);
-          setIsReservationModalOpen(false);
-          setSelectedReservation(null);
+          if (planningSelections?.length) setPlanningClearKey((prev) => prev + 1);
         }}
       />
 
