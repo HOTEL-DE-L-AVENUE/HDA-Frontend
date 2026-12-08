@@ -368,3 +368,15 @@ export interface ProductHistoryItem {
 
 export const getProductHistory = (params: { dateFrom?: string; dateTo?: string; productName?: string }) =>
   api.get<ApiResponse<ProductHistoryItem[]>>('/api/restaurant/product-history', { params }).then(res => res.data);
+
+export interface MonthlyProductSalesItem {
+  source_module: string;
+  product_id: number;
+  produit: string;
+  categorie: string;
+  mois: number;
+  quantite_totale: number;
+}
+
+export const getMonthlySalesReport = (year: number) =>
+  api.get<ApiResponse<MonthlyProductSalesItem[]>>(`/api/restaurant/sales-report/${year}`).then(res => res.data);

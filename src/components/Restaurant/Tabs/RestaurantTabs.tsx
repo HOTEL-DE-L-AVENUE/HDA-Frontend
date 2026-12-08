@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingCart, UtensilsCrossed, Package, DollarSign, History, FileText, ClipboardList } from 'lucide-react';
+import { ShoppingCart, UtensilsCrossed, Package, DollarSign, History, FileText, ClipboardList, BarChart3 } from 'lucide-react';
 import AuthService from '../../../services/authService';
 import { filterTabsByRole } from '../../../utils/permissions';
 
@@ -10,6 +10,7 @@ const TABS = [
   { id: 'caisse', label: 'Caisse', icon: <DollarSign size={16} /> },
   { id: 'historique', label: 'Historique', icon: <History size={16} /> },
   { id: 'rapports', label: 'Rapports', icon: <FileText size={16} /> },
+  { id: 'rapport-vente', label: 'Rapport de vente', icon: <BarChart3 size={16} /> },
   { id: 'inventaire', label: 'Inventaire', icon: <ClipboardList size={16} /> },
 ];
 
@@ -25,7 +26,7 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
   const extraRestaurantTabs = role === 'manager'
     ? ['historique']
     : ['caisse', 'caissier'].includes(role || '')
-      ? ['historique', 'rapports']
+      ? ['historique', 'rapports', 'rapport-vente']
       : [];
   const visibleTabs = TABS.filter((tab) => (
     roleFilteredTabs.some((visibleTab) => visibleTab.id === tab.id)
