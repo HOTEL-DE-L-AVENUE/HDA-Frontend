@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, FileJson, FileSpreadsheet, FileText, RefreshCw, Search } from 'lucide-react';
-import * as restaurantService from '../../../services/restaurantService';
-import type { MonthlyProductSalesItem } from '../../../services/restaurantService';
-import { onRealtimeChange } from '../../../services/realtime.service';
-import logoUrl from '../../../assets/logo_s.png';
+import type { MonthlyProductSalesItem } from '../../types/monthlySales';
+import { onRealtimeChange } from '../../services/realtime.service';
+import logoUrl from '../../assets/logo_s.png';
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => (
   new Date(2020, index, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '').toLocaleUpperCase('fr-FR')
@@ -53,7 +52,19 @@ const loadLogoDataUrl = async () => {
   return canvas.toDataURL('image/png');
 };
 
-export const SalesReportTab: React.FC = () => {
+interface MonthlySalesReportProps {
+  moduleName: string;
+  salesBasis: string;
+  realtimeModule: 'restaurant' | 'bar';
+  loadMonthlySales: (year: number) => Promise<MonthlyProductSalesItem[]>;
+}
+
+export const MonthlySalesReport: React.FC<MonthlySalesReportProps> = ({
+  moduleName,
+  salesBasis,
+  realtimeModule,
+  loadMonthlySales,
+}) => {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [sales, setSales] = useState<MonthlyProductSalesItem[]>([]);
@@ -66,7 +77,7 @@ export const SalesReportTab: React.FC = () => {
   useEffect(() => {
     let refreshTimer: number | undefined;
     const unsubscribe = onRealtimeChange(({ module }) => {
-      if (module !== 'restaurant' && module !== 'global') return;
+      if (module !== realtimeModule && module !== 'global') return;
       if (refreshTimer) window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => setReloadVersion((version) => version + 1), 250);
     });
@@ -74,23 +85,21 @@ export const SalesReportTab: React.FC = () => {
       if (refreshTimer) window.clearTimeout(refreshTimer);
       unsubscribe();
     };
-  }, []);
+  }, [realtimeModule]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
-    void restaurantService.getMonthlySalesReport(year)
+    void loadMonthlySales(year)
       .then((response) => {
         if (!active) return;
-        if (!response.success || !Array.isArray(response.data)) {
-          throw new Error(response.message || 'Réponse invalide du rapport de vente.');
-        }
-        setSales(response.data);
+        if (!Array.isArray(response)) throw new Error('Réponse invalide du rapport de vente.');
+        setSales(response);
       })
       .catch((loadError) => {
         if (!active) return;
-        console.error('Erreur chargement du rapport de vente Restaurant:', loadError);
+        console.error(`Erreur chargement du rapport de vente ${moduleName}:`, loadError);
         setSales([]);
         setError('Impossible de charger le rapport de vente. Réessayez ou contactez un administrateur.');
       })
@@ -98,7 +107,7 @@ export const SalesReportTab: React.FC = () => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [year, reloadVersion]);
+  }, [year, reloadVersion, loadMonthlySales, moduleName]);
 
   const products = useMemo(() => {
     const rows = new Map<string, MonthlyProductRow>();
@@ -137,11 +146,12 @@ export const SalesReportTab: React.FC = () => {
 
   const exportReport = async (format: 'json' | 'csv' | 'pdf') => {
     setExportError(null);
-    const filename = `rapport-ventes-restaurant-${year}`;
+    const moduleSlug = moduleName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const filename = `rapport-ventes-${moduleSlug}-${year}`;
     try {
       if (format === 'json') {
         const report = {
-          module: 'Restaurant',
+          module: moduleName,
           annee: year,
           genere_le: new Date().toISOString(),
           mois: MONTHS,
@@ -195,7 +205,7 @@ export const SalesReportTab: React.FC = () => {
         pdf.setTextColor(255, 255, 255);
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(15);
-        pdf.text('RAPPORT DE VENTE - RESTAURANT', 48, 12);
+        pdf.text(`RAPPORT DE VENTE - ${moduleName.toLocaleUpperCase('fr-FR')}`, 48, 12);
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(9);
         pdf.text(`Année ${year}  ·  Généré le ${new Date().toLocaleDateString('fr-FR')}`, 48, 20);
@@ -276,10 +286,10 @@ export const SalesReportTab: React.FC = () => {
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(120, 130, 142);
-        pdf.text(`HDA  ·  Rapport de vente Restaurant ${year}`, margin, pageHeight - 5);
+        pdf.text(`HDA  ·  Rapport de vente ${moduleName} ${year}`, margin, pageHeight - 5);
         pdf.text(`${page} / ${pageCount}`, pageWidth - margin, pageHeight - 5, { align: 'right' });
       }
-      pdf.setProperties({ title: `Rapport de vente Restaurant ${year}`, creator: 'HDA Platform' });
+      pdf.setProperties({ title: `Rapport de vente ${moduleName} ${year}`, creator: 'HDA Platform' });
       pdf.save(`${filename}.pdf`);
     } catch (exportFailure) {
       console.error(`Erreur export rapport de vente (${format}):`, exportFailure);
@@ -295,7 +305,7 @@ export const SalesReportTab: React.FC = () => {
             <BarChart3 size={19} className="text-accent" />
             <h2 className="text-lg font-semibold text-primary">Rapport de vente</h2>
           </div>
-          <p className="mt-1 text-sm text-secondary">Quantités d’articles vendues par mois — commandes payées uniquement.</p>
+          <p className="mt-1 text-sm text-secondary">Quantités d’articles vendues par mois — {salesBasis}.</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-medium text-secondary">

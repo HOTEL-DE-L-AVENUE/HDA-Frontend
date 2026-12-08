@@ -14,10 +14,11 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
   const role = currentUser?.role?.toLowerCase();
   const cashier = role === 'caisse' || role === 'caissier';
   const roleTabs = filterTabsByRole([...BAR_TABS], currentUser?.role);
-  const reportTab = BAR_TABS.find((tab) => tab.id === 'rapports');
-  const visibleTabs = (cashier && reportTab && !roleTabs.some((tab) => tab.id === 'rapports')
-    ? [...roleTabs, reportTab]
-    : roleTabs)
+  const cashierReportTabIds = new Set<string>(['rapports', 'rapport-vente']);
+  const cashierTabs = cashier
+    ? BAR_TABS.filter((tab) => cashierReportTabIds.has(tab.id) && !roleTabs.some((visibleTab) => visibleTab.id === tab.id))
+    : [];
+  const visibleTabs = [...roleTabs, ...cashierTabs]
     .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
 
   return (

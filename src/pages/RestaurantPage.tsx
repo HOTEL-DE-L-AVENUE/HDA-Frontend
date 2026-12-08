@@ -15,7 +15,7 @@ import { CaisseTab } from '../components/Restaurant/Tabs/CaisseTab';
 import { HistoryTab } from '../components/Restaurant/Tabs/HistoryTab';
 import { InventaireTab } from '../components/Restaurant/Tabs/InventaireTab';
 import { RestaurantReports } from '../components/Restaurant/RestaurantReports';
-import { SalesReportTab } from '../components/Restaurant/Tabs/SalesReportTab';
+import { MonthlySalesReport } from '../components/Reports/MonthlySalesReport';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import type { RestaurantPaymentAllocation } from '../components/Restaurant/Modals/RestaurantPaymentModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
@@ -873,7 +873,14 @@ export const RestaurantPage: React.FC = () => {
         {activeTab === 'historique' && <HistoryTab orders={orders} />}
         {userIsAdmin && activeTab === 'inventaire' && <InventaireTab />}
         {activeTab === 'rapports' && <RestaurantReports orders={orders} stock={restaurantStock} />}
-        {activeTab === 'rapport-vente' && <SalesReportTab />}
+        {activeTab === 'rapport-vente' && (
+          <MonthlySalesReport
+            moduleName="Restaurant"
+            salesBasis="commandes payées uniquement"
+            realtimeModule="restaurant"
+            loadMonthlySales={restaurantService.getMonthlySalesReport}
+          />
+        )}
       </div>
 
       {/* Modales */}
