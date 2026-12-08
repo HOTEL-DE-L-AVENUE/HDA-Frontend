@@ -10,6 +10,7 @@ import type {
   ActiveRestaurantOrder,
   ApiResponse,
 } from '../types/restaurant';
+import type { MonthlyProductSalesItem } from '../types/monthlySales';
 
 // ==================== TABLES ====================
 
@@ -368,3 +369,11 @@ export interface ProductHistoryItem {
 
 export const getProductHistory = (params: { dateFrom?: string; dateTo?: string; productName?: string }) =>
   api.get<ApiResponse<ProductHistoryItem[]>>('/api/restaurant/product-history', { params }).then(res => res.data);
+
+export const getMonthlySalesReport = async (year: number): Promise<MonthlyProductSalesItem[]> => {
+  const { data } = await api.get<ApiResponse<MonthlyProductSalesItem[]>>(`/api/restaurant/sales-report/${year}`);
+  if (!data.success || !Array.isArray(data.data)) {
+    throw new Error(data.message || 'Impossible de charger le rapport de vente Restaurant.');
+  }
+  return data.data;
+};

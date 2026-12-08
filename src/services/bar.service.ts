@@ -11,6 +11,7 @@ import type {
   ProductHistoryItem,
   BarEquipment,
 } from '../types/bar.type';
+import type { MonthlyProductSalesItem } from '../types/monthlySales';
 
 const BASE = '/api/bar';
 
@@ -231,6 +232,13 @@ export const getProductHistory = async (params: { dateFrom?: string; dateTo?: st
   return [];
 };
 
+export const getMonthlySalesReport = async (year: number): Promise<MonthlyProductSalesItem[]> => {
+  const response = await get<MonthlyProductSalesItem[] | { success?: boolean; message?: string; data?: MonthlyProductSalesItem[] }>(`/sales-report/${year}`);
+  if (Array.isArray(response)) return response;
+  if (response && response.success !== false && Array.isArray(response.data)) return response.data;
+  throw new Error(response && 'message' in response ? response.message || 'Impossible de charger le rapport de vente Bar.' : 'Réponse invalide du rapport de vente Bar.');
+};
+
 const barService = {
   getBarTables, getBarTableById, createBarTable, updateBarTable, deleteBarTable, getBarTablesStats,
   getBarCashiers, getBarCashierById, createBarCashier, updateBarCashier, deleteBarCashier,
@@ -241,7 +249,7 @@ const barService = {
   getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarDailyReport, saveBarDailyReport,
   createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
-  getProductHistory,
+  getProductHistory, getMonthlySalesReport,
 };
 
 export default barService;

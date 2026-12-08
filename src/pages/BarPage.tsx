@@ -17,6 +17,7 @@ import { CocktailMenu } from '../components/Bar/CocktailMenu';
 import { BestSellers } from '../components/Bar/BestSellers';
 import { BarCommandeView } from '../components/Bar/BarCommande';
 import { BarReports } from '../components/Bar/BarReports';
+import { MonthlySalesReport } from '../components/Reports/MonthlySalesReport';
 import { PafSection } from '../components/Bar/PafSection';
 import { BarHistory } from '../components/Bar/BarHistory';
 import { ProductHistory } from '../components/Bar/ProductHistory';
@@ -498,6 +499,15 @@ export const BarPage: React.FC = () => {
       )}
 
       {activeTab === 'rapports' && <BarReports commandes={commandes} stock={Object.entries(stockMap).map(([product_id, value]) => ({ id: Number(product_id), product_id: Number(product_id), location_id: 0, quantite: value.quantite, unite: value.unite, product_nom: cocktails.find((cocktail) => cocktail.id === Number(product_id))?.nom || '', product_categorie: cocktails.find((cocktail) => cocktail.id === Number(product_id))?.categorie || '', location_nom: 'Bar' }))} />}
+
+      {activeTab === 'rapport-vente' && (
+        <MonthlySalesReport
+          moduleName="Bar & Lounge"
+          salesBasis="ventes encaissées uniquement"
+          realtimeModule="bar"
+          loadMonthlySales={barService.getMonthlySalesReport}
+        />
+      )}
 
       {userIsAdmin && activeTab === 'historique' && <BarHistory />}
 
