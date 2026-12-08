@@ -149,9 +149,27 @@ export type BarActiveTableOrder = {
   creator_prenom: string | null;
   can_add: boolean;
   details_available: boolean;
+  client?: string | null;
+  nombre_personnes?: number;
+  moyen_paiement?: BarPaymentMethod;
+  observation?: string;
   created_at?: string;
   montant_total?: number;
-  items?: Array<{ product_nom: string; quantite: number }>;
+  montant_paye?: number;
+  solde_restant?: number;
+  payments?: BarOrderPayment[];
+  hotel_reservation_id?: number | null;
+  room_id?: number | null;
+  room_guest_name?: string | null;
+  room_account_paid?: boolean;
+  items?: Array<{
+    product_id?: number;
+    source_module?: 'BAR' | 'RESTAURANT';
+    nom?: string;
+    product_nom: string;
+    quantite: number;
+    prix?: number;
+  }>;
 };
 export const getBarActiveOrderByTable = async (tableId: number): Promise<BarActiveTableOrder | null> => {
   const response = await get<BarActiveTableOrder | null | { data?: BarActiveTableOrder | null }>(`/orders/active-by-table/${tableId}`);
