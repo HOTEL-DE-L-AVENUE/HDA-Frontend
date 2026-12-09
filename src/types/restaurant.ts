@@ -24,6 +24,7 @@ export interface Product {
   type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
   actif: boolean;
   afficher_dans_bar: boolean;
+  category_nom?: string | null;
   envoyer_en_cuisine?: boolean | number;
   couleur?: string;
 }

@@ -27,6 +27,7 @@ import * as restaurantService from '../services/restaurantService';
 import barService from '../services/bar.service';
 import alcoholService from '../services/alcohol.service';
 import type { BarProduct } from '../types/bar.type';
+import type { MonthlySalesProduct } from '../types/monthlySales';
 import type {
   TableRestaurant,
   Order,
@@ -192,6 +193,29 @@ export const RestaurantPage: React.FC = () => {
     setBarDrinks(Array.isArray(barData) ? barData : []);
     setAlcoholDrinks(Array.isArray(alcoholProducts) ? alcoholProducts : []);
   }, [userIsCashier, userIsServer]);
+
+  const loadSalesReportProducts = useCallback(async (): Promise<MonthlySalesProduct[]> => [
+    ...products
+      .filter((product) => ['PRODUIT_FINI', 'BOISSON', 'SERVICE'].includes(product.type_produit))
+      .map((product) => ({
+        source_module: 'RESTAURANT',
+        product_id: product.id,
+        produit: product.nom,
+        categorie: product.category_nom || 'Autre',
+      })),
+    ...barDrinks.map((product) => ({
+      source_module: 'BAR',
+      product_id: product.id,
+      produit: product.nom,
+      categorie: product.categorie || 'Autre',
+    })),
+    ...alcoholDrinks.map((product) => ({
+      source_module: 'ALCOOL',
+      product_id: product.id,
+      produit: product.nom,
+      categorie: product.categorie || 'Autre',
+    })),
+  ], [products, barDrinks, alcoholDrinks]);
 
   useEffect(() => {
     void fetchTables();
@@ -879,6 +903,7 @@ export const RestaurantPage: React.FC = () => {
             salesBasis="commandes payées uniquement"
             realtimeModule="restaurant"
             loadMonthlySales={restaurantService.getMonthlySalesReport}
+            loadProducts={loadSalesReportProducts}
           />
         )}
       </div>

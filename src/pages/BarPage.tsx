@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService from '../services/bar.service';
@@ -24,6 +24,7 @@ import { ProductHistory } from '../components/Bar/ProductHistory';
 import { BarEquipmentManager } from '../components/Bar/BarEquipmentManager';
 import type { BarCommande } from '../types/bar.type';
 import type { BarOrderStatus } from '../services/bar.service';
+import type { MonthlySalesProduct } from '../types/monthlySales';
 
 import AuthService from '../services/authService';
 import { getDefaultTabForRole, isAdmin, isCashier, isBarman, isHostess, parseUserModules } from '../utils/permissions';
@@ -366,6 +367,21 @@ export const BarPage: React.FC = () => {
     }
   };
 
+  const loadBarReportProducts = useCallback(async (): Promise<MonthlySalesProduct[]> => [
+    ...cocktails.map((product) => ({
+      source_module: 'BAR',
+      product_id: product.id,
+      produit: product.nom,
+      categorie: product.categorie || 'Autre',
+    })),
+    ...restaurantBarProducts.map((product) => ({
+      source_module: 'RESTAURANT',
+      product_id: product.restaurant_product_id ?? Math.abs(product.id),
+      produit: product.nom,
+      categorie: product.categorie || 'Autre',
+    })),
+  ], [cocktails, restaurantBarProducts]);
+
   useEffect(() => {
     void fetchData();
     void loadOrders();
@@ -506,6 +522,7 @@ export const BarPage: React.FC = () => {
           salesBasis="ventes encaissées uniquement"
           realtimeModule="bar"
           loadMonthlySales={barService.getMonthlySalesReport}
+          loadProducts={loadBarReportProducts}
         />
       )}
 

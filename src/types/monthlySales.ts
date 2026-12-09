@@ -6,3 +6,10 @@ export interface MonthlyProductSalesItem {
   mois: number;
   quantite_totale: number;
 }
+
+export interface MonthlySalesProduct {
+  source_module: string;
+  product_id: number;
+  produit: string;
+  categorie: string;
+}
