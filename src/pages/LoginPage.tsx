@@ -285,7 +285,10 @@ export const LoginPage: React.FC = () => {
       <div className="relative z-10 w-full max-w-md animate-fade-in">
         {/* Logo et titre */}
         <div className="text-center mb-8">
-          <div className="w-24 h-24 mx-auto mb-4 flex items-center justify-center">
+          <div
+            className="mx-auto mb-4 flex h-20 w-40 items-center justify-center rounded-2xl border p-2 shadow-lg shadow-black/20"
+            style={{ backgroundColor: 'var(--color-accent)', borderColor: 'var(--color-accent-3)' }}
+          >
             <img 
               src={logo} 
               alt="HDA Logo" 
