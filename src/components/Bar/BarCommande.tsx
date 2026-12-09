@@ -1731,7 +1731,7 @@ export const BarCommandeView: React.FC<Props> = ({
             </div>
           </section>
 
-          <div className="bar-order-menu overflow-hidden rounded-2xl border-2 border-accent/40 bg-[#0c1112] shadow-[0_0_28px_rgba(245,158,11,0.12)]">
+          <div className="bar-order-menu overflow-hidden rounded-2xl border-2 border-accent/40 shadow-[0_0_28px_rgba(245,158,11,0.12)]">
             <div className="bar-order-menu-toolbar flex items-center justify-between border-b border-accent/25 bg-accent/5 px-4 py-3">
               <p className="text-sm font-bold uppercase tracking-[0.18em] text-accent">Menu du bar</p>
               <div className="bar-order-search">

@@ -270,24 +270,19 @@ aside {
   border-right: 1px solid var(--color-border) !important;
 }
 
-[class*="sidebar"] a,
-[class*="sidebar"] button,
-[class*="Sidebar"] a,
-[class*="Sidebar"] button {
+.royal-sidebar nav a,
+.royal-sidebar nav button {
   color: var(--color-secondary) !important;
   transition: all 0.2s ease;
 }
 
-[class*="sidebar"] a:hover,
-[class*="sidebar"] button:hover,
-[class*="Sidebar"] a:hover,
-[class*="Sidebar"] button:hover {
+.royal-sidebar nav a:hover,
+.royal-sidebar nav button:hover {
   background-color: var(--color-surface-2) !important;
   color: var(--color-primary) !important;
 }
 
-[class*="sidebar"] .active,
-[class*="Sidebar"] .active {
+.royal-sidebar nav .active {
   background-color: var(--color-accent-4) !important;
   color: var(--color-accent) !important;
   border-right: 3px solid var(--color-accent) !important;

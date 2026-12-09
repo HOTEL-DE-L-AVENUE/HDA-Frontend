@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, FileJson, FileSpreadsheet, FileText, RefreshCw, Search } from 'lucide-react';
-import type { MonthlyProductSalesItem } from '../../types/monthlySales';
+import type { MonthlyProductSalesItem, MonthlySalesProduct } from '../../types/monthlySales';
 import { onRealtimeChange } from '../../services/realtime.service';
 import logoUrl from '../../assets/logo_s.png';
 
@@ -57,6 +57,7 @@ interface MonthlySalesReportProps {
   salesBasis: string;
   realtimeModule: 'restaurant' | 'bar';
   loadMonthlySales: (year: number) => Promise<MonthlyProductSalesItem[]>;
+  loadProducts?: () => Promise<MonthlySalesProduct[]>;
 }
 
 export const MonthlySalesReport: React.FC<MonthlySalesReportProps> = ({
@@ -64,10 +65,12 @@ export const MonthlySalesReport: React.FC<MonthlySalesReportProps> = ({
   salesBasis,
   realtimeModule,
   loadMonthlySales,
+  loadProducts,
 }) => {
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [sales, setSales] = useState<MonthlyProductSalesItem[]>([]);
+  const [availableProducts, setAvailableProducts] = useState<MonthlySalesProduct[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,26 +94,47 @@ export const MonthlySalesReport: React.FC<MonthlySalesReportProps> = ({
     let active = true;
     setLoading(true);
     setError(null);
-    void loadMonthlySales(year)
-      .then((response) => {
+    void Promise.all([
+      loadMonthlySales(year),
+      loadProducts ? loadProducts() : Promise.resolve([]),
+    ])
+      .then(([salesResponse, productsResponse]) => {
         if (!active) return;
-        if (!Array.isArray(response)) throw new Error('Réponse invalide du rapport de vente.');
-        setSales(response);
+        if (!Array.isArray(salesResponse) || !Array.isArray(productsResponse)) {
+          throw new Error('Réponse invalide du rapport de vente.');
+        }
+        setSales(salesResponse);
+        setAvailableProducts(productsResponse);
       })
       .catch((loadError) => {
         if (!active) return;
         console.error(`Erreur chargement du rapport de vente ${moduleName}:`, loadError);
         setSales([]);
+        setAvailableProducts([]);
         setError('Impossible de charger le rapport de vente. Réessayez ou contactez un administrateur.');
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [year, reloadVersion, loadMonthlySales, moduleName]);
+  }, [year, reloadVersion, loadMonthlySales, loadProducts, moduleName]);
 
   const products = useMemo(() => {
     const rows = new Map<string, MonthlyProductRow>();
+    for (const item of availableProducts) {
+      const sourceModule = item.source_module || 'RESTAURANT';
+      const key = `${sourceModule}:${item.product_id}`;
+      rows.set(key, {
+        key,
+        productId: Number(item.product_id),
+        sourceModule,
+        name: item.produit,
+        category: item.categorie || 'Autre',
+        months: Array.from({ length: 12 }, () => 0),
+        total: 0,
+      });
+    }
+
     for (const item of sales) {
       const monthIndex = Number(item.mois) - 1;
       if (!Number.isInteger(monthIndex) || monthIndex < 0 || monthIndex >= 12) continue;
@@ -136,7 +160,7 @@ export const MonthlySalesReport: React.FC<MonthlySalesReportProps> = ({
     return [...rows.values()]
       .filter((product) => product.name.toLocaleLowerCase('fr-FR').includes(search.trim().toLocaleLowerCase('fr-FR')))
       .sort((left, right) => left.name.localeCompare(right.name, 'fr'));
-  }, [sales, search]);
+  }, [availableProducts, sales, search]);
 
   const totals = useMemo(() => products.reduce((sum, product) => {
     product.months.forEach((quantity, index) => { sum[index] += quantity; });
