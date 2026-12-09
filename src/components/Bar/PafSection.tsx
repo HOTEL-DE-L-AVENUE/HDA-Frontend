@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal } from '../UI';
-import { AlertTriangle, Check, Copy, Edit3, LockKeyhole, Printer, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Edit3, LockKeyhole, Plus, Printer, Trash2, X } from 'lucide-react';
 import { formatCurrency } from '../../utils/data';
 import { escapeHtml, openPrintWindow, printThermal, thermalHeader } from '../../utils/thermalPrint';
 import AuthService from '../../services/authService';
@@ -279,50 +279,73 @@ export const PafSection: React.FC = () => {
     <div className="space-y-4">
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
 
-      <div className="rounded-2xl border border-base bg-surface p-4 shadow-sm">
-        <div className="flex flex-col gap-4">
-          <div>
-            <h3 className="text-primary font-semibold">Paf</h3>
-            <p className="text-sm text-slate-500">Cliquez sur le montant voulu, puis choisissez le sexe de chaque ligne. Plusieurs choix peuvent être ajoutés dans un même ticket.</p>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(340px,0.8fr)]">
+        <section className="min-h-[360px] rounded-2xl border border-base bg-surface p-4 shadow-sm sm:p-6">
+          <div className="mb-5">
+            <h3 className="text-lg font-semibold text-primary">Tarifs PAF</h3>
+            <p className="mt-1 text-sm text-secondary">Sélectionnez un tarif pour l’ajouter au ticket, puis indiquez le sexe de chaque entrée.</p>
           </div>
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {pafOptions.map((option) => (
-              <button key={option.value} type="button" onClick={() => handleAddPafLine(Number(option.value))} className="rounded-xl border border-accent/35 bg-accent/10 px-3 py-4 text-left transition hover:border-accent hover:bg-accent/15">
-                <div className="text-xs uppercase tracking-[0.18em] text-slate-400">Paf</div>
-                <div className="mt-2 text-lg font-bold text-primary">{option.label}</div>
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => handleAddPafLine(Number(option.value))}
+                className="group flex min-h-[100px] items-center justify-between gap-3 rounded-xl border border-base bg-surface-2 px-3 py-3 text-left transition hover:border-accent/50 hover:bg-surface-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-primary">Entrée PAF</span>
+                  <span className="mt-1 block text-xs text-secondary">Tarif disponible</span>
+                  <span className="mt-1 block text-base font-bold text-accent">{formatCurrency(option.value)}</span>
+                </span>
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-black transition group-hover:brightness-105" aria-hidden="true">
+                  <Plus size={19} />
+                </span>
+                <span className="sr-only">Ajouter {option.label} au ticket</span>
               </button>
             ))}
           </div>
-        </div>
-      </div>
+        </section>
 
-      <div className="rounded-xl border border-base bg-surface p-4">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="font-semibold text-primary">{editingOperationId ? 'Modifier l’opération' : 'Ticket courant'}</h3>
-          {ticketLines.length > 0 && <button type="button" onClick={handleClearTicket} className="inline-flex items-center gap-1 text-xs text-slate-400 transition hover:text-white"><X size={14} /> Vider</button>}
-        </div>
-        {ticketLines.length === 0 ? (
-          <p className="text-sm text-slate-500">Aucun choix ajouté pour le moment.</p>
-        ) : (
-          <div className="space-y-2">
-            {ticketLines.map((line) => (
-              <div key={line.id} className="flex flex-col gap-2 rounded-lg border border-base bg-surface-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2 font-semibold text-accent"><span>{formatCurrency(line.price)}</span>{line.qty > 1 && <span className="text-xs text-slate-400">x{line.qty}</span>}</div>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setTicketLines((previous) => previous.map((item) => item.id === line.id ? { ...item, gender: 'Homme' } : item))} className={`rounded-md px-2 py-1 text-xs font-medium transition ${line.gender === 'Homme' ? 'bg-red-500 text-white' : 'border border-base bg-surface text-slate-300'}`}>Homme</button>
-                  <button type="button" onClick={() => setTicketLines((previous) => previous.map((item) => item.id === line.id ? { ...item, gender: 'Femme' } : item))} className={`rounded-md px-2 py-1 text-xs font-medium transition ${line.gender === 'Femme' ? 'bg-pink-500 text-white' : 'border border-base bg-surface text-slate-300'}`}>Femme</button>
-                  <button type="button" onClick={() => setTicketLines((previous) => previous.filter((item) => item.id !== line.id))} className="inline-flex items-center justify-center rounded-md border border-red-500/40 bg-red-500/10 p-1.5 text-red-300 transition hover:border-red-400 hover:text-red-200" aria-label="Supprimer la ligne du ticket" title="Supprimer"><Trash2 size={14} /></button>
-                </div>
-              </div>
-            ))}
+        <section className="rounded-2xl border border-base bg-surface p-4 shadow-sm sm:p-5 xl:sticky xl:top-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-semibold text-primary">{editingOperationId ? 'Modifier l’opération' : 'Ticket courant'}</h3>
+              <p className="mt-1 text-xs text-muted">{ticketLines.length} entrée{ticketLines.length === 1 ? '' : 's'}</p>
+            </div>
+            {ticketLines.length > 0 && <button type="button" onClick={handleClearTicket} className="inline-flex items-center gap-1 rounded-lg border border-base px-2.5 py-1.5 text-xs text-secondary transition hover:text-primary"><X size={14} /> Vider</button>}
           </div>
-        )}
-        {ticketLines.length > 0 && <div className="mt-4 flex items-center justify-between rounded-lg border border-accent/30 bg-accent/10 px-3 py-2"><span className="text-sm text-slate-300">Total du ticket</span><span className="text-lg font-bold text-accent">{formatCurrency(ticketTotal)}</span></div>}
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="min-w-[180px] flex-1"><label className="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Mode d’encaissement</label><select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)} className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent">{paymentOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
-          <Button type="button" onClick={handlePrintPafTicket} disabled={ticketLines.length === 0} className="w-full sm:w-auto"><Printer size={16} /> Imprimer le ticket</Button>
-          <Button type="button" onClick={() => void handleEncaissementPaf()} disabled={ticketLines.length === 0 || saving} className="w-full sm:w-auto">{editingOperationId ? <Edit3 size={16} /> : null}{saving ? 'Enregistrement...' : editingOperationId ? 'Modifier' : 'Encaisser'}</Button>
-        </div>
+          {ticketLines.length === 0 ? (
+            <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-base px-4 text-center text-sm text-muted">Ajoutez des tarifs pour préparer un ticket.</div>
+          ) : (
+            <div className="max-h-[min(42vh,420px)] space-y-2 overflow-y-auto pr-1">
+              {ticketLines.map((line) => (
+                <div key={line.id} className="flex flex-col gap-2 rounded-lg border border-base bg-surface-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2 font-semibold text-accent"><span>{formatCurrency(line.price)}</span>{line.qty > 1 && <span className="text-xs text-muted">x{line.qty}</span>}</div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setTicketLines((previous) => previous.map((item) => item.id === line.id ? { ...item, gender: 'Homme' } : item))} className={`rounded-md px-2 py-1 text-xs font-medium transition ${line.gender === 'Homme' ? 'bg-red-500 text-white' : 'border border-base bg-surface text-secondary'}`}>Homme</button>
+                    <button type="button" onClick={() => setTicketLines((previous) => previous.map((item) => item.id === line.id ? { ...item, gender: 'Femme' } : item))} className={`rounded-md px-2 py-1 text-xs font-medium transition ${line.gender === 'Femme' ? 'bg-pink-500 text-white' : 'border border-base bg-surface text-secondary'}`}>Femme</button>
+                    <button type="button" onClick={() => setTicketLines((previous) => previous.filter((item) => item.id !== line.id))} className="inline-flex items-center justify-center rounded-md border border-red-500/40 bg-red-500/10 p-1.5 text-red-300 transition hover:border-red-400 hover:text-red-200" aria-label="Supprimer la ligne du ticket" title="Supprimer"><Trash2 size={14} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4 flex items-center justify-between border-t border-base pt-4">
+            <span className="text-sm font-semibold text-secondary">Total</span>
+            <span className="text-lg font-bold text-primary">{formatCurrency(ticketTotal)}</span>
+          </div>
+          <div className="mt-4 space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-secondary">Mode d’encaissement</label>
+              <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)} className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2.5 text-sm text-primary outline-none focus:border-accent">{paymentOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="secondary" onClick={handlePrintPafTicket} disabled={ticketLines.length === 0} className="w-full justify-center"><Printer size={16} /> Imprimer</Button>
+              <Button type="button" onClick={() => void handleEncaissementPaf()} disabled={ticketLines.length === 0 || saving} className="w-full justify-center">{editingOperationId ? <Edit3 size={16} /> : null}{saving ? 'Enregistrement...' : editingOperationId ? 'Modifier' : 'Encaisser'}</Button>
+            </div>
+          </div>
+        </section>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]">
@@ -378,61 +401,60 @@ export const PafSection: React.FC = () => {
       {userIsAdmin && <div className="rounded-xl border border-base bg-surface p-4"><div className="mb-3 flex items-center justify-between"><div><h3 className="font-semibold text-primary">Historique des clôtures</h3><p className="text-sm text-slate-500">Les journées clôturées restent conservées et consultables.</p></div><span className="rounded-full bg-surface-2 px-3 py-1 text-xs text-slate-400">{closures.length} clôture{closures.length > 1 ? 's' : ''}</span></div>{closures.length === 0 ? <p className="text-sm text-slate-500">Aucune clôture PAF enregistrée.</p> : <div className="space-y-2">{closures.map((closure) => <div key={closure.id} className="flex flex-col gap-3 rounded-lg bg-surface-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="font-semibold text-primary">{closure.date} <span className="ml-2 text-xs font-normal text-slate-500">{closure.reference}</span></div><div className="mt-1 text-xs text-slate-400">Clôturée le {formatDate(closure.dateCloture)} · {closure.summary.totalTickets} opération{closure.summary.totalTickets > 1 ? 's' : ''} · {formatCurrency(closure.summary.totalAmount)}</div></div><div className="flex gap-2"><button type="button" onClick={() => void handlePrintClosure(closure)} className="inline-flex items-center gap-1 rounded-lg border border-base px-2.5 py-1.5 text-xs text-slate-300 transition hover:text-white"><Printer size={14} /> Imprimer</button><button type="button" onClick={() => void getPafClosure(closure.id).then(setSelectedClosure).catch(() => setError('La clôture n’a pas pu être chargée.'))} className="rounded-lg border border-base px-2.5 py-1.5 text-xs text-slate-300 transition hover:text-white">Consulter</button></div></div>)}</div>}</div>}
 
       {selectedClosure && (
-        <div className="rounded-xl border border-accent/30 bg-surface p-4">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-primary">Clôture {selectedClosure.reference}</h3>
-              <p className="text-sm text-slate-500">Journée {selectedClosure.date} · {formatDate(selectedClosure.dateCloture)}</p>
-            </div>
-            <button type="button" onClick={() => setSelectedClosure(null)} className="text-slate-400 hover:text-white" aria-label="Fermer le détail">
-              <X size={18} />
-            </button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg bg-surface-2 p-3 text-sm">
-              <span className="text-slate-400">Opérations</span>
-              <strong className="mt-1 block text-primary">{selectedClosure.summary.totalTickets}</strong>
-            </div>
-            <div className="rounded-lg bg-surface-2 p-3 text-sm">
-              <span className="text-slate-400">Total</span>
-              <strong className="mt-1 block text-accent">{formatCurrency(selectedClosure.summary.totalAmount)}</strong>
-            </div>
-            <div className="rounded-lg bg-surface-2 p-3 text-sm">
-              <span className="text-slate-400">Homme / Femme</span>
-              <strong className="mt-1 block text-emerald-400">{selectedClosure.summary.homme} / {selectedClosure.summary.femme}</strong>
-            </div>
-          </div>
-
-          {selectedClosure.summary.byPayment && (
-            <div className="mt-3 rounded-lg bg-surface-2 p-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Répartition par mode de paiement</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {paymentOptions.map((opt) => {
-                  const amt = selectedClosure.summary.byPayment?.[opt.value] || 0;
-                  if (amt <= 0) return null;
-                  return (
-                    <div key={opt.value} className="rounded-md border border-base bg-surface px-2.5 py-1.5 text-xs">
-                      <span className="text-slate-400">{opt.label} : </span>
-                      <strong className="text-accent">{formatCurrency(amt)}</strong>
-                    </div>
-                  );
-                })}
+        <Modal
+          isOpen={Boolean(selectedClosure)}
+          onClose={() => setSelectedClosure(null)}
+          title={`Clôture ${selectedClosure.reference}`}
+          size="sm"
+        >
+          <div className="max-h-[75vh] space-y-3 overflow-y-auto">
+            <p className="text-sm text-secondary">Journée {selectedClosure.date} · {formatDate(selectedClosure.dateCloture)}</p>
+            <div className="grid gap-2">
+              <div className="rounded-lg bg-surface-2 p-3 text-sm">
+                <span className="text-secondary">Opérations</span>
+                <strong className="mt-1 block text-primary">{selectedClosure.summary.totalTickets}</strong>
+              </div>
+              <div className="rounded-lg bg-surface-2 p-3 text-sm">
+                <span className="text-secondary">Total</span>
+                <strong className="mt-1 block text-accent">{formatCurrency(selectedClosure.summary.totalAmount)}</strong>
+              </div>
+              <div className="rounded-lg bg-surface-2 p-3 text-sm">
+                <span className="text-secondary">Homme / Femme</span>
+                <strong className="mt-1 block text-emerald-400">{selectedClosure.summary.homme} / {selectedClosure.summary.femme}</strong>
               </div>
             </div>
-          )}
 
-          <div className="mt-3 space-y-2">
-            {(selectedClosure.operations || []).map((operation) => (
-              <div key={operation.id} className="rounded-lg bg-surface-2 px-3 py-2 text-sm">
-                <div className="flex justify-between gap-2">
-                  <span className="text-primary">{getEntryDetailsText(operation)}</span>
-                  <span className="text-accent">{formatCurrency(operation.price)}</span>
+            {selectedClosure.summary.byPayment && (
+              <div className="rounded-lg bg-surface-2 p-3">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">Répartition par mode de paiement</p>
+                <div className="grid grid-cols-1 gap-2">
+                  {paymentOptions.map((opt) => {
+                    const amt = selectedClosure.summary.byPayment?.[opt.value] || 0;
+                    if (amt <= 0) return null;
+                    return (
+                      <div key={opt.value} className="rounded-md border border-base bg-surface px-2.5 py-1.5 text-xs">
+                        <span className="text-secondary">{opt.label} : </span>
+                        <strong className="text-accent">{formatCurrency(amt)}</strong>
+                      </div>
+                    );
+                  })}
                 </div>
-                <div className="mt-1 text-xs text-slate-500">{formatDate(operation.date)} · {getPaymentLabel(operation.paymentMethod)}</div>
               </div>
-            ))}
+            )}
+
+            <div className="space-y-2">
+              {(selectedClosure.operations || []).map((operation) => (
+                <div key={operation.id} className="rounded-lg bg-surface-2 px-3 py-2 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-primary">{getEntryDetailsText(operation)}</span>
+                    <span className="text-accent">{formatCurrency(operation.price)}</span>
+                  </div>
+                  <div className="mt-1 text-xs text-muted">{formatDate(operation.date)} · {getPaymentLabel(operation.paymentMethod)}</div>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       <Modal isOpen={showCloseConfirmation} onClose={() => { if (!saving) setShowCloseConfirmation(false); }} title="Confirmer la clôture du PAF" size="sm">
