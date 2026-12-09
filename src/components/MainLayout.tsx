@@ -10,7 +10,7 @@ export default function MainLayout() {
     >
       <Sidebar />
 
-      <div className="flex min-h-0 w-full flex-1 flex-col md:ml-[72px] md:w-[calc(100%-72px)]">
+      <div className="flex min-h-0 w-full flex-1 flex-col md:ml-[232px] md:w-[calc(100%-232px)]">
         <div className="sticky top-0 z-40 flex-shrink-0">
           <Header />
         </div>

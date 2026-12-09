@@ -1,60 +1,34 @@
 @import "tailwindcss";
 
-/* ===== DESIGN TOKENS — Thème Noir dominant + Jaune Premium ===== */
+/* ===== DESIGN TOKENS — Identité Royal Palace ===== */
 :root {
-  /* Couleurs de fond — Noir profond */
-  --color-bg: #1b1d21;
-  /* fond général — noir profond */
-  --color-surface: #25282e;
-  /* cartes, sidebar, header — noir élégant */
-  --color-surface-2: #30343b;
-  /* fond secondaire, hover léger */
-  --color-surface-3: #3d424a;
-  /* hover actif, inputs — gris foncé */
-
-  /* Couleurs de texte — Blanc pur */
-  --color-primary: #ffffff;
-  /* titres, texte principal — blanc absolu */
-  --color-secondary: #e8e8e8;
-  /* texte secondaire — blanc cassé */
-  --color-muted: #aaaaaa;
-  /* texte désactivé, placeholders — gris clair */
-  --color-subtle: #777777;
-  /* hints, métadonnées — gris moyen */
-
-  /* Bordures — Gris fins sur fond noir */
-  --color-border: #4a5059;
-  /* bordure par défaut */
-  --color-border-2: #626974;
-  /* bordure accentuée */
-
-  /* Accent principal — JAUNE PREMIUM (touche personnalisée) */
-  --color-accent: #b8bec7;
-  /* jaune doré premium */
-  --color-accent-2: #949ba6;
-  /* jaune doré plus profond */
-  --color-accent-3: #d9dde3;
-  /* jaune doré lumineux (hover) */
-  --color-accent-4: rgba(184, 190, 199, 0.16);
-  /* jaune doré transparent (bg) */
-
-  /* Sémantiques adaptées au thème noir */
-  --color-success: #4ade80;
-  --color-success-bg: rgba(74, 222, 128, 0.1);
-  --color-warning: #fbbf24;
-  --color-warning-bg: rgba(251, 191, 36, 0.1);
-  --color-danger: #f87171;
-  --color-danger-bg: rgba(248, 113, 113, 0.1);
-  --color-info: #60a5fa;
-  --color-info-bg: rgba(96, 165, 250, 0.1);
-
-  /* Ombres — Sur fond noir */
-  --shadow-sm: 0 1px 3px rgba(2, 55, 97, 0.2), 0 1px 2px rgba(2, 55, 97, 0.12);
-  --shadow-md: 0 4px 16px rgba(2, 55, 97, 0.24), 0 2px 6px rgba(2, 55, 97, 0.16);
-  --shadow-lg: 0 12px 32px rgba(2, 55, 97, 0.3), 0 4px 12px rgba(2, 55, 97, 0.18);
-  --shadow-xl: 0 20px 48px rgba(2, 55, 97, 0.34), 0 8px 24px rgba(2, 55, 97, 0.2);
-  --shadow-accent: 0 4px 20px rgba(212, 168, 71, 0.15);
-  /* ombre dorée subtile */
+  --color-bg: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-surface-2: #f2efe7;
+  --color-surface-3: #e7e3d9;
+  --color-primary: #1d1b16;
+  --color-secondary: #4a463c;
+  --color-muted: #6b6658;
+  --color-subtle: #8a8578;
+  --color-border: #e7e3d9;
+  --color-border-2: #d9d3c6;
+  --color-accent: #8c6a1f;
+  --color-accent-2: #705317;
+  --color-accent-3: #b8902f;
+  --color-accent-4: rgba(140, 106, 31, 0.12);
+  --color-success: #26734d;
+  --color-success-bg: #e6f2ea;
+  --color-warning: #8c6a1f;
+  --color-warning-bg: #fbf6ea;
+  --color-danger: #b3261e;
+  --color-danger-bg: #fdf1ec;
+  --color-info: #1f4e99;
+  --color-info-bg: #eaf0fa;
+  --shadow-sm: 0 1px 3px rgba(29, 27, 22, 0.06), 0 1px 2px rgba(29, 27, 22, 0.04);
+  --shadow-md: 0 4px 16px rgba(29, 27, 22, 0.08), 0 2px 6px rgba(29, 27, 22, 0.05);
+  --shadow-lg: 0 12px 32px rgba(29, 27, 22, 0.12), 0 4px 12px rgba(29, 27, 22, 0.06);
+  --shadow-xl: 0 20px 48px rgba(29, 27, 22, 0.16), 0 8px 24px rgba(29, 27, 22, 0.08);
+  --shadow-accent: 0 4px 20px rgba(140, 106, 31, 0.15);
 }
 
 /* ===== CLASSES UTILITAIRES CUSTOM ===== */
@@ -191,8 +165,17 @@
 body {
   background-color: var(--color-bg) !important;
   color: var(--color-primary) !important;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2.page-title {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
 }
 
 /* ===== SURCHARGE TAILWIND ===== */
@@ -282,11 +265,7 @@ body {
 }
 
 /* ===== SIDEBAR ===== */
-aside,
-.bg-slate-900,
-.bg-slate-950,
-.bg-gray-900,
-.bg-gray-950 {
+aside {
   background-color: var(--color-surface) !important;
   border-right: 1px solid var(--color-border) !important;
 }
@@ -338,10 +317,10 @@ nav button:hover {
 input,
 textarea,
 select {
-  background-color: var(--color-surface-2) !important;
+  background-color: var(--color-surface) !important;
   color: var(--color-primary) !important;
   border: 1px solid var(--color-border) !important;
-  border-radius: 6px !important;
+  border-radius: 9px !important;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -459,7 +438,7 @@ td {
 /* ===== MODALES ===== */
 .modal-overlay,
 .overlay {
-  background-color: rgba(0, 0, 0, 0.7) !important;
+  background-color: rgba(0, 0, 0, 0.42) !important;
   backdrop-filter: blur(4px) !important;
 }
 
@@ -663,8 +642,8 @@ select option {
 .glass {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  background: rgba(20, 20, 20, 0.85) !important;
-  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+  border: 1px solid var(--color-border) !important;
 }
 
 .glass-accent {
@@ -846,4 +825,61 @@ select option {
 
 .btn-shine:hover::after {
   transform: rotate(45deg) translate(50%, -50%);
+}
+
+main {
+  background: radial-gradient(circle at 100% 0%, rgba(140, 106, 31, 0.035), transparent 28rem), var(--color-bg);
+}
+
+.royal-sidebar,
+aside.royal-sidebar {
+  background: #17150f !important;
+  border-right: 1px solid #2c291f !important;
+  box-shadow: 8px 0 24px rgba(29, 27, 22, 0.06) !important;
+}
+
+.royal-sidebar nav button:hover {
+  background: #25221a !important;
+  color: #fff !important;
+}
+
+.royal-sidebar nav button span {
+  color: #cfc9ba;
+}
+
+.royal-sidebar nav button[aria-current='page'] span {
+  color: #f2d28a;
+}
+
+.bg-accent.text-white,
+button.text-white,
+a.text-white,
+.bg-gradient-to-r .text-white {
+  color: #fff !important;
+}
+
+.text-emerald-400,
+.text-green-400 {
+  color: var(--color-success) !important;
+}
+
+.text-amber-400,
+.text-yellow-400 {
+  color: var(--color-warning) !important;
+}
+
+.text-red-400,
+.text-rose-400 {
+  color: var(--color-danger) !important;
+}
+
+.text-blue-400,
+.text-sky-400 {
+  color: var(--color-info) !important;
+}
+
+@media (max-width: 767px) {
+  main {
+    background: var(--color-bg);
+  }
 }

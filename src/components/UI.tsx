@@ -19,9 +19,8 @@ export const StatCard: React.FC<StatCardProps> = ({
   const displayValue = isCurrency ? formatCurrency(Number(value)) : value;
   
   return (
-    <div className="relative overflow-hidden bg-slate-900 border border-slate-800/50 rounded-2xl p-6 hover:border-slate-700/50 transition-all duration-300 group">
-      {/* Background glow */}
-      <div className={`absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-10 bg-gradient-to-br ${gradient} group-hover:opacity-20 transition-opacity`} />
+    <div className="relative overflow-hidden bg-white border border-base rounded-2xl p-6 shadow-soft-sm hover:shadow-soft-md transition-all duration-300 group">
+      <div className="absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-[0.08] bg-gradient-to-br from-amber-500 to-yellow-200 group-hover:opacity-15 transition-opacity" />
       
       <div className="flex items-start justify-between">
         <div className="flex-1">
@@ -36,7 +35,7 @@ export const StatCard: React.FC<StatCardProps> = ({
             </div>
           )}
         </div>
-        <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${gradient} flex items-center justify-center shadow-lg flex-shrink-0`}>
+        <div className="w-12 h-12 rounded-xl bg-accent-4 text-accent flex items-center justify-center flex-shrink-0">
           {icon}
         </div>
       </div>
@@ -53,16 +52,16 @@ interface TableProps<T> {
 
 export function DataTable<T extends { id: string | number }>({ data, columns, title, className }: TableProps<T>) {
   return (
-    <div className={`bg-slate-900 border border-slate-800/50 rounded-2xl overflow-hidden ${className}`}>
+    <div className={`bg-white border border-base rounded-2xl overflow-hidden shadow-soft-sm ${className}`}>
       {title && (
-        <div className="px-6 py-4 border-b border-slate-800/50">
-          <h3 className="text-white font-semibold">{title}</h3>
+        <div className="px-6 py-4 border-b border-base">
+          <h3 className="text-primary font-semibold">{title}</h3>
         </div>
       )}
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-slate-800/50">
+            <tr className="border-b border-base">
               {columns.map(col => (
                 <th key={col.key} className="px-4 py-3 text-left text-slate-500 text-xs font-semibold uppercase tracking-wider">
                   {col.label}
@@ -70,7 +69,7 @@ export function DataTable<T extends { id: string | number }>({ data, columns, ti
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/30">
+          <tbody className="divide-y divide-slate-100">
             {data.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-4 py-8 text-center text-slate-600 text-sm">
@@ -79,7 +78,7 @@ export function DataTable<T extends { id: string | number }>({ data, columns, ti
               </tr>
             ) : (
               data.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-800/30 transition-colors">
+                <tr key={item.id} className="hover:bg-surface-2 transition-colors">
                   {columns.map(col => (
                     <td key={col.key} className="px-4 py-3 text-sm">
                       {col.render 
@@ -135,20 +134,20 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, onBackdropClick =
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onBackdropClick} />
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onBackdropClick} />
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden ${sizeClasses[size]} bg-slate-900 border border-slate-700/50 rounded-2xl shadow-2xl ${panelClassName}`}
+        className={`relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden ${sizeClasses[size]} bg-white border border-base rounded-2xl shadow-xl ${panelClassName}`}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className={`flex items-center justify-between px-6 py-4 border-b border-slate-800/50 ${headerClassName}`}>
-          <h3 className="flex-1 text-white font-semibold text-lg">{title}</h3>
+        <div className={`flex items-center justify-between px-6 py-4 border-b border-base ${headerClassName}`}>
+          <h3 className="flex-1 text-primary font-semibold text-lg">{title}</h3>
           {headerExtra}
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
+            className="w-8 h-8 rounded-lg bg-surface-2 hover:bg-surface-3 flex items-center justify-center text-secondary transition-all"
           >
             ×
           </button>
@@ -167,10 +166,10 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input: React.FC<InputProps> = ({ label, error, className = '', ...props }) => (
   <div className="space-y-1">
-    {label && <label className="text-slate-400 text-sm font-medium">{label}</label>}
+    {label && <label className="text-secondary text-sm font-medium">{label}</label>}
     <input
       {...props}
-      className={`w-full h-11 px-4 bg-slate-800 border border-slate-700/50 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/50 transition-all ${error ? 'border-red-500/50' : ''} ${className}`}
+      className={`w-full h-11 px-4 bg-white border border-strong rounded-xl text-primary placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/70 transition-all ${error ? 'border-red-500/50' : ''} ${className}`}
     />
     {error && <p className="text-red-400 text-xs">{error}</p>}
   </div>
@@ -183,10 +182,10 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 
 export const Select: React.FC<SelectProps> = ({ label, options, className = '', ...props }) => (
   <div className="space-y-1">
-    {label && <label className="text-slate-400 text-sm font-medium">{label}</label>}
+    {label && <label className="text-secondary text-sm font-medium">{label}</label>}
     <select
       {...props}
-      className={`w-full h-11 px-4 bg-slate-800 border border-slate-700/50 rounded-xl text-white text-sm focus:outline-none focus:border-amber-500/50 transition-all appearance-none ${className}`}
+      className={`w-full h-11 px-4 bg-white border border-strong rounded-xl text-primary text-sm focus:outline-none focus:border-amber-500/70 transition-all appearance-none ${className}`}
     >
       {options.map(opt => (
         <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -205,10 +204,10 @@ export const Button: React.FC<ButtonProps> = ({
   children, variant = 'primary', size = 'md', icon, className = '', ...props 
 }) => {
   const variants = {
-    primary: 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-semibold shadow-lg shadow-amber-500/20',
-    secondary: 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700/50',
+    primary: 'bg-accent hover:bg-amber-800 text-white font-semibold shadow-soft-sm',
+    secondary: 'bg-white hover:bg-surface-2 text-primary border border-strong',
     danger: 'bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white',
-    ghost: 'bg-transparent hover:bg-slate-800 text-slate-400 hover:text-white'
+    ghost: 'bg-transparent hover:bg-surface-2 text-secondary hover:text-primary'
   };
 
   const sizes = {
@@ -276,9 +275,9 @@ interface CaisseCardProps {
 }
 
 export const CaisseCard: React.FC<CaisseCardProps> = ({ 
-  solde, entrees, sorties, title = 'Caisse', gradient = 'from-amber-500 to-orange-500'
+  solde, entrees, sorties, title = 'Caisse', gradient = 'from-amber-700 to-yellow-800'
 }) => (
-  <div className="bg-slate-900 border border-slate-800/50 rounded-2xl overflow-hidden">
+  <div className="bg-white border border-base rounded-2xl overflow-hidden shadow-soft-sm">
     <div className={`bg-gradient-to-r ${gradient} px-6 py-5`}>
       <p className="text-white/75 text-xs font-medium uppercase tracking-wide">{title}</p>
       <p className="text-white text-3xl font-black mt-1">{formatCurrency(Number(solde) || 0)}</p>

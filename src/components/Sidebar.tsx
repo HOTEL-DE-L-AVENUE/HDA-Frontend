@@ -40,65 +40,6 @@ const navItems: NavItem[] = [
   { id: 'utilisateurs', label: 'Utilisateurs', icon: <UserCog size={20} />, iconColor: '#bf5bff', gradient: 'from-accent to-accent-2', path: "/utilisateurs", roles: ['admin'] },
 ];
 
-/* ─── ONDULATION COMME BORDURE ─── */
-const WavyEdge: React.FC = () => (
-  <div
-    style={{
-      position: 'absolute',
-      right: '-12px',
-      top: 0,
-      height: '100%',
-      width: '24px',
-      pointerEvents: 'none',
-      zIndex: 30,
-      overflow: 'visible',
-    }}
-  >
-    <svg
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'block',
-      }}
-      preserveAspectRatio="none"
-      viewBox="0 0 24 800"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="
-          M12,0
-          C18,40 6,90 12,150
-          C18,210 6,270 12,330
-          C18,390 6,450 12,510
-          C18,570 6,630 12,690
-          C18,740 6,780 12,800
-        "
-        fill="none"
-        stroke="var(--color-border)"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="
-          M12,0
-          C18,40 6,90 12,150
-          C18,210 6,270 12,330
-          C18,390 6,450 12,510
-          C18,570 6,630 12,690
-          C18,740 6,780 12,800
-        "
-        fill="none"
-        stroke="var(--color-border)"
-        strokeWidth="6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        style={{ transform: 'translateX(2px)', opacity: 0.3 }}
-      />
-    </svg>
-  </div>
-);
-
 /* ─── TOOLTIP CORRIGÉ AVEC POSITION DYNAMIQUE ─── */
 interface TooltipProps {
   label: string;
@@ -194,45 +135,46 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
   return (
     <Tooltip label={item.label} isActive={isActive}>
       <button
+        aria-current={isActive ? 'page' : undefined}
         onClick={onClick}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         style={{
           position: 'relative',
-          width: '44px',
+          width: '100%',
           height: '44px',
-          borderRadius: '12px',
+          borderRadius: '8px',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'flex-start',
           border: 'none',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
           outline: 'none',
-          background: isActive ? `${item.iconColor}1a` : hovered ? `${item.iconColor}12` : 'transparent',
-          boxShadow: isActive ? `0 0 16px ${item.iconColor}55` : 'none',
-          transform: hovered && !isActive ? 'scale(1.05)' : 'scale(1)',
+          background: isActive ? '#2D2819' : hovered ? '#25221A' : 'transparent',
+          boxShadow: 'none',
+          transform: 'none',
         }}
       >
         {isActive && (
           <span
             style={{
               position: 'absolute',
-              left: '-10px',
+              left: '0',
               top: '50%',
               transform: 'translateY(-50%)',
               width: '3px',
               height: '22px',
               borderRadius: '0 3px 3px 0',
-              background: item.iconColor,
-              boxShadow: `0 0 10px ${item.iconColor}88`,
+              background: '#D0AA4D',
+              boxShadow: 'none',
             }}
           />
         )}
 
         <span
           style={{
-            color: item.iconColor,
+            color: isActive ? '#F2D28A' : '#CFC9BA',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -240,6 +182,10 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
           }}
         >
           {item.icon}
+        </span>
+
+        <span style={{ marginLeft: '12px', fontSize: '14px', fontWeight: isActive ? 600 : 500, color: isActive ? '#F2D28A' : '#CFC9BA' }}>
+          {item.label}
         </span>
 
         {item.badge && !isActive && (
@@ -304,16 +250,16 @@ export const Sidebar: React.FC = () => {
   return (
     <>
       <aside
-        className="hidden md:flex"
+        className="royal-sidebar hidden md:flex"
         style={{
           position: 'fixed',
           left: 0,
           top: 0,
           height: '100%',
-          width: '72px',
+          width: '232px',
           zIndex: 50,
           flexDirection: 'column',
-          alignItems: 'center',
+          alignItems: 'stretch',
           backgroundColor: 'var(--color-surface)',
           overflow: 'visible',
           boxShadow: 'var(--shadow-sm)',
@@ -321,29 +267,26 @@ export const Sidebar: React.FC = () => {
           borderRight: '1px solid var(--color-border)',
         }}
       >
-        <WavyEdge />
-
         {/* LOGO */}
         <Tooltip label="HDA Platform">
           <button
             onClick={() => navigate('/dashboard')}
             style={{
-              marginTop: '2px',
-              marginBottom: '2px',
-              width: '60px',
-              height: '60px',
-              borderRadius: '12px',
+              margin: '18px 12px 14px',
+              width: '208px',
+              height: '56px',
+              borderRadius: '10px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              border: 'none',
               cursor: 'pointer',
               boxShadow: 'var(--shadow-accent)',
               transition: 'opacity 0.15s, transform 0.15s',
               flexShrink: 0,
               overflow: 'hidden',
-              padding: '2px',
-              background: 'transparent',
+              padding: '8px 10px',
+              background: '#25221A',
+              border: '1px solid #36311F',
             }}
             onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.05)')}
             onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
@@ -352,18 +295,20 @@ export const Sidebar: React.FC = () => {
               src={logo}
               alt="HDA Platform"
               style={{
-                width: '100%',
-                height: '100%',
+                width: '34px',
+                height: '34px',
                 objectFit: 'contain',
                 display: 'block',
+                flexShrink: 0,
               }}
             />
+            <span style={{ color: '#FFFFFF', fontSize: '14px', fontWeight: 700, marginLeft: '10px', whiteSpace: 'nowrap' }}>HDA Platform</span>
           </button>
         </Tooltip>
 
         <div
           style={{
-            width: '28px',
+            width: '204px',
             height: '1px',
             backgroundColor: 'var(--color-border)',
             marginBottom: '12px',
@@ -375,9 +320,9 @@ export const Sidebar: React.FC = () => {
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
+            alignItems: 'stretch',
             gap: '4px',
-            padding: '0 8px',
+            padding: '0 12px',
             overflowY: 'auto',
             scrollbarWidth: 'none',
             width: '100%',
@@ -558,8 +503,8 @@ const MobileBottomNav: React.FC = () => {
                         borderRadius: '10px',
                         border: 'none',
                         cursor: 'pointer',
-                        backgroundColor: isActive ? `${item.iconColor}1a` : 'transparent',
-                        color: isActive ? item.iconColor : 'var(--color-muted)',
+                        backgroundColor: isActive ? 'var(--color-accent-4)' : 'transparent',
+                        color: isActive ? 'var(--color-accent)' : 'var(--color-muted)',
                         transition: 'all 0.15s',
                       }}
                     >
@@ -571,13 +516,13 @@ const MobileBottomNav: React.FC = () => {
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          backgroundColor: isActive ? `${item.iconColor}24` : 'var(--color-surface-2)',
-                          color: item.iconColor,
+                          backgroundColor: isActive ? 'var(--color-accent-4)' : 'var(--color-surface-2)',
+                          color: 'var(--color-accent)',
                         }}
                       >
                         {item.icon}
                       </span>
-                      <span style={{ fontSize: '14px', fontWeight: 500, color: isActive ? item.iconColor : 'var(--color-secondary)' }}>
+                      <span style={{ fontSize: '14px', fontWeight: 500, color: isActive ? 'var(--color-accent)' : 'var(--color-secondary)' }}>
                         {item.label}
                       </span>
                     </button>
@@ -628,10 +573,10 @@ const MobileBottomNav: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    backgroundColor: isActive ? `${item.iconColor}24` : 'var(--color-surface-2)',
-                    color: item.iconColor,
-                    boxShadow: isActive ? `0 0 14px ${item.iconColor}55` : 'none',
-                    transform: isActive ? 'scale(1.06)' : 'scale(1)',
+                    backgroundColor: isActive ? 'var(--color-accent-4)' : 'var(--color-surface-2)',
+                    color: 'var(--color-accent)',
+                    boxShadow: 'none',
+                    transform: 'none',
                     transition: 'all 0.15s',
                   }}
                 >
@@ -641,7 +586,7 @@ const MobileBottomNav: React.FC = () => {
                   style={{
                     fontSize: '10px',
                     fontWeight: 500,
-                    color: isActive ? item.iconColor : 'var(--color-subtle)',
+                    color: isActive ? 'var(--color-accent)' : 'var(--color-subtle)',
                   }}
                 >
                   {item.label.split(' ')[0]}
@@ -674,9 +619,9 @@ const MobileBottomNav: React.FC = () => {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: isMoreActive || showMore ? '#4d7dff24' : 'var(--color-surface-2)',
-                  color: '#4d7dff',
-                  boxShadow: isMoreActive || showMore ? '0 0 14px #4d7dff55' : 'none',
+                  backgroundColor: isMoreActive || showMore ? 'var(--color-accent-4)' : 'var(--color-surface-2)',
+                  color: 'var(--color-accent)',
+                  boxShadow: 'none',
                   transition: 'all 0.15s',
                 }}
               >
@@ -686,7 +631,7 @@ const MobileBottomNav: React.FC = () => {
                 style={{
                   fontSize: '10px',
                   fontWeight: 500,
-                  color: isMoreActive || showMore ? '#4d7dff' : 'var(--color-subtle)',
+                  color: isMoreActive || showMore ? 'var(--color-accent)' : 'var(--color-subtle)',
                 }}
               >
                 Plus

@@ -1374,7 +1374,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
 
       {/* Room availability warning modal */}
       {showAvailabilityModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
           <div className="bg-gray-900 rounded-2xl w-full max-w-md shadow-2xl border border-gray-700 animate-scaleIn">
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -1404,7 +1404,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
 
       {/* Modal de création rapide de client */}
       {showClientModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[60]">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[60]">
           <div className="bg-gray-900 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-700 animate-scaleIn">
             <div className="sticky top-0 bg-gray-900 p-6 border-b border-gray-800 flex items-center justify-between z-10">
               <div className="flex items-center gap-3">

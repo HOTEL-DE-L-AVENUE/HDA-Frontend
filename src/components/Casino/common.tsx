@@ -136,12 +136,12 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement> & { 
 type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'accent' | 'info';
 
 const BADGE_TONES: Record<BadgeTone, { bg: string; text: string }> = {
-  neutral: { bg: 'rgba(148,163,184,0.15)', text: '#94a3b8' },
-  success: { bg: 'rgba(34,197,94,0.15)', text: '#22c55e' },
-  warning: { bg: 'rgba(245,158,11,0.15)', text: '#f59e0b' },
-  danger: { bg: 'rgba(239,68,68,0.15)', text: '#ef4444' },
-  accent: { bg: 'var(--color-accent)', text: '#000' },
-  info: { bg: 'rgba(59,130,246,0.15)', text: '#3b82f6' },
+  neutral: { bg: '#f2efe7', text: '#4a463c' },
+  success: { bg: '#e6f2ea', text: '#26734d' },
+  warning: { bg: '#fbf6ea', text: '#8c6a1f' },
+  danger: { bg: '#fdf1ec', text: '#b3261e' },
+  accent: { bg: '#fbf6ea', text: '#705317' },
+  info: { bg: '#eaf0fa', text: '#1f4e99' },
 };
 
 export const Badge: React.FC<{ tone?: BadgeTone; children: React.ReactNode; className?: string }> = ({
@@ -208,7 +208,7 @@ export const EmptyState: React.FC<{ label: string; icon?: React.ReactNode }> = (
 export const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
   <div
     className="rounded-xl px-3 py-2.5 text-xs font-medium"
-    style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.25)' }}
+    style={{ backgroundColor: '#fdf1ec', color: '#b3261e', border: '1px solid rgba(179,38,30,0.25)' }}
   >
     {message}
   </div>
