@@ -51,10 +51,10 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm animate-fade-in">
       <div
         ref={modalRef}
-        className={`bg-background rounded-2xl shadow-soft-lg ${sizeClasses[size]} w-full max-h-[90vh] overflow-y-auto animate-scale-in`}
+        className={`bg-surface border border-base rounded-2xl shadow-soft-lg ${sizeClasses[size]} w-full max-h-[90vh] overflow-y-auto animate-scale-in`}
       >
         {children}
       </div>
