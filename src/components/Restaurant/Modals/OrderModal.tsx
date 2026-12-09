@@ -6,12 +6,52 @@ import type { TableRestaurant, Product, Client, Category } from '../types';
 import type { BarProduct } from '../../../types/bar.type';
 import AuthService from '../../../services/authService';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
+import { apiMessage } from '../../../lib/api';
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
 type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; cuisson?: string };
 type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
+type IngredientStockDetail = {
+  ingredient_id: number;
+  nom: string;
+  unite: string;
+  disponible: number;
+  requis: number;
+  suffisant: boolean;
+  articles: { product_id: number; nom: string; quantite: number; unite: string }[];
+};
 interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
+
+function getIngredientStockDetails(error: unknown): IngredientStockDetail[] | null {
+  const responseData = (error as {
+    response?: { data?: { error?: { details?: unknown } } };
+  } | null | undefined)?.response?.data;
+  const details = responseData?.error?.details;
+  if (!Array.isArray(details)) return null;
+
+  const isDetail = (value: unknown): value is IngredientStockDetail => {
+    if (!value || typeof value !== 'object') return false;
+    const detail = value as Record<string, unknown>;
+    return typeof detail.ingredient_id === 'number'
+      && typeof detail.nom === 'string'
+      && typeof detail.unite === 'string'
+      && typeof detail.disponible === 'number'
+      && typeof detail.requis === 'number'
+      && typeof detail.suffisant === 'boolean'
+      && Array.isArray(detail.articles)
+      && detail.articles.every((article) => {
+        if (!article || typeof article !== 'object') return false;
+        const entry = article as Record<string, unknown>;
+        return typeof entry.product_id === 'number'
+          && typeof entry.nom === 'string'
+          && typeof entry.quantite === 'number'
+          && typeof entry.unite === 'string';
+      });
+  };
+
+  return details.length > 0 && details.every(isDetail) ? details : null;
+}
 
 function getRestaurantOrderDraftKey(userId: number | string | undefined, table: string, location?: string) {
   if (userId == null) return null;
@@ -77,6 +117,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [searchTerm, setSearchTerm] = useState('');
   const [menuCategory, setMenuCategory] = useState('Toutes');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [stockShortageDetails, setStockShortageDetails] = useState<IngredientStockDetail[] | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<string | undefined>(initialLocation);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [showCookingModal, setShowCookingModal] = useState(false);
@@ -233,6 +274,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
 
   const closeModal = () => {
     setShowCookingModal(false);
+    setStockShortageDetails(null);
     onClose();
   };
   const handleClose = () => {
@@ -303,6 +345,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setFeedback(null);
+    setStockShortageDetails(null);
     if (!table || selectedItems.length === 0) {
       setFeedback('Sélectionnez une table et au moins un article.');
       return;
@@ -349,7 +393,12 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       closeModal();
     } catch (error) {
       console.error('Erreur modification commande restaurant:', error);
-      setFeedback('La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.');
+      const ingredientDetails = getIngredientStockDetails(error);
+      if (ingredientDetails) {
+        setStockShortageDetails(ingredientDetails);
+      } else {
+        setFeedback(apiMessage(error) || 'La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.');
+      }
     }
   };
 
@@ -445,6 +494,44 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     </form>
 
     {showCookingModal && selectedProductForCooking && <Modal isOpen={showCookingModal} onClose={() => setShowCookingModal(false)} size="md" title="Niveau de cuisson"><div className="space-y-3"><p className="text-sm text-secondary">Sélectionnez le niveau de cuisson pour <strong>{selectedProductForCooking.nom}</strong>:</p><div className="grid grid-cols-2 gap-2">{COOKING_LEVELS.map((level) => <button key={level} type="button" onClick={() => { addProductToOrder(selectedProductForCooking, level); setShowCookingModal(false); setSelectedProductForCooking(null); }} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-primary hover:bg-accent hover:text-black">{level}</button>)}</div><Button type="button" variant="secondary" onClick={() => setShowCookingModal(false)} className="mt-2 w-full">Annuler</Button></div></Modal>}
+  </Modal>
+  <Modal
+    isOpen={isOpen && Boolean(stockShortageDetails)}
+    onClose={() => setStockShortageDetails(null)}
+    size="md"
+    title={stockShortageDetails && stockShortageDetails.length > 1 ? 'Ingrédients manquants' : 'Ingrédient manquant'}
+  >
+    <div className="space-y-4">
+      <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        {orderToEdit ? 'La commande n’a pas été modifiée.' : 'La commande n’a pas été créée.'} Vérifiez le stock cuisine des ingrédients ci-dessous, puis réessayez.
+      </p>
+      <ul className="max-h-72 space-y-2 overflow-y-auto">
+        {stockShortageDetails?.map((ingredient) => (
+          <li key={ingredient.ingredient_id} className="rounded-lg border border-base bg-surface-2 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <strong className="text-primary">{ingredient.nom}</strong>
+              <span className={`shrink-0 text-xs font-semibold ${ingredient.suffisant ? 'text-emerald-700' : 'text-red-700'}`}>
+                {ingredient.suffisant ? 'Stock suffisant' : 'Stock insuffisant'}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-secondary">
+              Stock cuisine : {ingredient.disponible} {ingredient.unite} · Besoin : {ingredient.requis} {ingredient.unite}
+            </p>
+            <ul className="mt-2 space-y-1 text-xs text-secondary">
+              {ingredient.articles.map((article) => (
+                <li key={`${ingredient.ingredient_id}-${article.product_id}`}>
+                  {article.nom} : {article.quantite} {article.unite}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-secondary">Réapprovisionnez les ingrédients manquants. Votre ticket reste ouvert pour vous permettre de réessayer.</p>
+      <div className="flex justify-end">
+        <Button type="button" onClick={() => setStockShortageDetails(null)}>Fermer et corriger</Button>
+      </div>
+    </div>
   </Modal>
   <Modal isOpen={isOpen && showLocationPicker} onClose={() => setShowLocationPicker(false)} size="sm" title="Choisir l'emplacement de la commande">
     <div className="space-y-4">

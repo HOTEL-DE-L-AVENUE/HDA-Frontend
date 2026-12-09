@@ -463,8 +463,11 @@ export const RestaurantPage: React.FC = () => {
       throw new Error(res.message || 'Création de la commande impossible.');
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status;
+      const errorDetails = (error as {
+        response?: { data?: { error?: { details?: unknown } } };
+      })?.response?.data?.error?.details;
       const tableId = Number(formData.table_id);
-      if (status === 409 && tableId > 0) {
+      if (status === 409 && tableId > 0 && !Array.isArray(errorDetails)) {
         const activeResponse = await restaurantService.getActiveOrderByTable(tableId);
         const activeOrder = activeResponse.data;
         if (!activeResponse.success || !activeOrder) {
