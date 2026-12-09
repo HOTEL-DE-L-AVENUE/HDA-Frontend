@@ -7,7 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed,
   Wine, Dices, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, Martini, UsersRound, CalendarDays, Package
+  UserCog, UserRoundPlus, Martini, UsersRound, CalendarDays, Package, ChevronDown
 } from 'lucide-react';
 import logo from '../assets/logo_s.png';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -38,6 +38,12 @@ const navItems: NavItem[] = [
   { id: 'planning', label: 'Planning', icon: <CalendarDays size={20} />, iconColor: '#4d7dff', gradient: 'from-accent to-accent-2', path: "/planning", roles: ['admin', 'manager'] },
   { id: 'clients', label: 'Clients', icon: <UserRoundPlus size={20} />, iconColor: '#b6ff00', gradient: 'from-accent to-accent-2', path: "/clients", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier'] },
   { id: 'utilisateurs', label: 'Utilisateurs', icon: <UserCog size={20} />, iconColor: '#bf5bff', gradient: 'from-accent to-accent-2', path: "/utilisateurs", roles: ['admin'] },
+];
+
+const desktopNavGroups: { label: string; ids: ModuleType[] }[] = [
+  { label: 'HÔTEL', ids: ['dashboard', 'planning', 'hotel', 'clients'] },
+  { label: 'VENTES', ids: ['restaurant', 'bar', 'casino'] },
+  { label: 'GESTION', ids: ['finances', 'stock', 'rh', 'utilisateurs'] },
 ];
 
 /* ─── TOOLTIP CORRIGÉ AVEC POSITION DYNAMIQUE ─── */
@@ -142,11 +148,12 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
         style={{
           position: 'relative',
           width: '100%',
-          height: '44px',
+          height: '38px',
           borderRadius: '8px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-start',
+          padding: '0 12px',
           border: 'none',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
@@ -156,35 +163,7 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
           transform: 'none',
         }}
       >
-        {isActive && (
-          <span
-            style={{
-              position: 'absolute',
-              left: '0',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              width: '3px',
-              height: '22px',
-              borderRadius: '0 3px 3px 0',
-              background: '#D0AA4D',
-              boxShadow: 'none',
-            }}
-          />
-        )}
-
-        <span
-          style={{
-            color: isActive ? '#F2D28A' : '#CFC9BA',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            transition: 'color 0.15s ease',
-          }}
-        >
-          {item.icon}
-        </span>
-
-        <span style={{ marginLeft: '12px', fontSize: '14px', fontWeight: isActive ? 600 : 500, color: isActive ? '#F2D28A' : '#CFC9BA' }}>
+        <span style={{ fontSize: '14px', fontWeight: isActive ? 600 : 500, color: isActive ? '#F2D28A' : '#CFC9BA' }}>
           {item.label}
         </span>
 
@@ -244,8 +223,9 @@ export const Sidebar: React.FC = () => {
     ? `${currentUser.prenom?.[0] || ''}${currentUser.nom?.[0] || 'U'}`
     : 'U';
   const userFullName = currentUser
-    ? `${currentUser.prenom || ''} ${currentUser.nom || ''}`.trim()
+    ? `${currentUser.prenom || ''} ${currentUser.nom || ''}`.trim() || 'Utilisateur'
     : 'Utilisateur';
+  const userRoleLabel = String(currentUser?.role || 'Utilisateur').replace(/_/g, ' ');
 
   return (
     <>
@@ -267,53 +247,50 @@ export const Sidebar: React.FC = () => {
           borderRight: '1px solid var(--color-border)',
         }}
       >
-        {/* LOGO */}
+        {/* BRAND */}
         <Tooltip label="HDA Platform">
           <button
             onClick={() => navigate('/dashboard')}
+            aria-label="HDA Platform — Accueil"
             style={{
-              margin: '18px 12px 14px',
+              margin: '18px 12px 12px',
               width: '208px',
-              height: '56px',
+              height: '62px',
               borderRadius: '10px',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
               cursor: 'pointer',
-              boxShadow: 'var(--shadow-accent)',
-              transition: 'opacity 0.15s, transform 0.15s',
+              transition: 'background 0.15s, border-color 0.15s',
               flexShrink: 0,
               overflow: 'hidden',
-              padding: '8px 10px',
-              background: '#25221A',
+              padding: '8px',
+              background: '#211e16',
               border: '1px solid #36311F',
             }}
-            onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.05)')}
-            onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
+            onMouseEnter={e => (e.currentTarget.style.borderColor = '#5b4b28')}
+            onMouseLeave={e => (e.currentTarget.style.borderColor = '#36311F')}
           >
-            <img
-              src={logo}
-              alt="HDA Platform"
-              style={{
-                width: '34px',
-                height: '34px',
-                objectFit: 'contain',
-                display: 'block',
-                flexShrink: 0,
-              }}
-            />
-            <span style={{ color: '#FFFFFF', fontSize: '14px', fontWeight: 700, marginLeft: '10px', whiteSpace: 'nowrap' }}>HDA Platform</span>
+            <span style={{ width: '48px', height: '44px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: '8px', background: '#2d2819', border: '1px solid #4a3c20' }}>
+              <img
+                src={logo}
+                alt="Logo HDA"
+                style={{
+                  width: '46px',
+                  height: '38px',
+                  objectFit: 'contain',
+                  display: 'block',
+                }}
+              />
+            </span>
+            <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+              <span style={{ display: 'block', overflow: 'hidden', color: '#FFFFFF', fontSize: '13px', fontWeight: 700, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>HDA Platform</span>
+              <span style={{ display: 'block', marginTop: '2px', overflow: 'hidden', color: '#aaa28f', fontSize: '11px', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Gestion hôtelière</span>
+            </span>
+            <ChevronDown size={14} color="#aaa28f" style={{ flexShrink: 0 }} />
           </button>
         </Tooltip>
-
-        <div
-          style={{
-            width: '204px',
-            height: '1px',
-            backgroundColor: 'var(--color-border)',
-            marginBottom: '12px',
-          }}
-        />
 
         <nav
           style={{
@@ -321,67 +298,55 @@ export const Sidebar: React.FC = () => {
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'stretch',
-            gap: '4px',
+            gap: '14px',
             padding: '0 12px',
             overflowY: 'auto',
             scrollbarWidth: 'none',
             width: '100%',
           }}
         >
-          {filteredNavItems.map((item) => (
-            <NavButton
-              key={item.id}
-              item={item}
-              isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
-              onClick={() => navigate(item.path)}
-            />
-          ))}
+          {desktopNavGroups.map((group) => {
+            const groupItems = group.ids
+              .map((id) => filteredNavItems.find((item) => item.id === id))
+              .filter((item): item is NavItem => Boolean(item));
+            if (groupItems.length === 0) return null;
+            return (
+              <section key={group.label}>
+                <h2 style={{ margin: '0 12px 5px', color: '#8f8878', fontSize: '10px', fontWeight: 600, letterSpacing: '0.14em' }}>
+                  {group.label}
+                </h2>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                  {groupItems.map((item) => (
+                    <NavButton
+                      key={item.id}
+                      item={item}
+                      isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
+                      onClick={() => navigate(item.path)}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </nav>
 
-        {/* Avatar et nom utilisateur */}
+        {/* Profil utilisateur */}
         <Tooltip label={userFullName}>
-          <div style={{ position: 'relative', marginBottom: '14px', cursor: 'pointer' }}>
-            <div
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '11px',
-                background: 'var(--color-accent)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: 'var(--shadow-accent)',
-                transition: 'transform 0.15s',
-              }}
-              onMouseEnter={e => ((e.currentTarget as HTMLDivElement).style.transform = 'scale(1.05)')}
-              onMouseLeave={e => ((e.currentTarget as HTMLDivElement).style.transform = 'scale(1)')}
-            >
-              <span style={{ color: '#000000', fontWeight: 700, fontSize: '12px' }}>
-                {userInitials}
-              </span>
+          <div style={{ width: '208px', minHeight: '60px', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: '10px', margin: '0 12px 12px', padding: '8px', borderRadius: '10px', background: '#211e16', border: '1px solid #36311F' }}>
+            <div style={{ position: 'relative', width: '38px', height: '38px', flexShrink: 0 }}>
+              <div style={{ width: '38px', height: '38px', borderRadius: '11px', background: '#D0AA4D', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(208, 170, 77, 0.2)' }}>
+                <span style={{ color: '#17150f', fontWeight: 700, fontSize: '12px' }}>{userInitials}</span>
+              </div>
+              {unreadCount > 0 && (
+                <span style={{ position: 'absolute', top: '-4px', right: '-4px', minWidth: '16px', height: '16px', padding: '0 3px', borderRadius: '999px', backgroundColor: '#f0c75e', color: '#17150f', fontSize: '9px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #211e16' }}>
+                  {unreadCount}
+                </span>
+              )}
             </div>
-            {unreadCount > 0 && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '-4px',
-                  right: '-4px',
-                  width: '16px',
-                  height: '16px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-accent)',
-                  color: '#000000',
-                  fontSize: '9px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: '2px solid var(--color-surface)',
-                }}
-              >
-                {unreadCount}
-              </span>
-            )}
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <span style={{ display: 'block', overflow: 'hidden', color: '#FFFFFF', fontSize: '12px', fontWeight: 600, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{userFullName}</span>
+              <span style={{ display: 'block', marginTop: '3px', overflow: 'hidden', color: '#aaa28f', fontSize: '10px', textTransform: 'capitalize', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{userRoleLabel}</span>
+            </div>
           </div>
         </Tooltip>
       </aside>
