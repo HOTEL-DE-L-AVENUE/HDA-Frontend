@@ -14,6 +14,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 interface NavItem {
   id: ModuleType;
+  accessModuleId?: ModuleType;
   label: string;
   icon: React.ReactNode;
   iconColor: string;
@@ -30,7 +31,7 @@ const navItems: NavItem[] = [
   { id: 'hotel', label: 'Hôtel', icon: <Hotel size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/hotel", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'stock_manager'] },
   { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
   { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur'] },
-  // { id: 'alcool', label: 'Alcool', icon: <Martini size={20} />, gradient: 'from-amber-500 to-orange-500', path: "/alcool", roles: ['admin', 'manager', 'water', 'caissier', 'caisse', 'stock_manager'] },
+  { id: 'alcool', accessModuleId: 'bar', label: 'Boissons', icon: <Martini size={20} />, iconColor: '#d0aa4d', gradient: 'from-accent to-accent-2', path: '/alcool', roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur'] },
   { id: 'casino', label: 'Casino', icon: <Dices size={20} />, iconColor: '#00e5ff', gradient: 'from-accent to-accent-2', path: "/casino", roles: ['admin', 'manager', 'caisse', 'caissier', 'croupier'] },
   { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'manager', 'stock_manager'] },
   { id: 'finances', label: 'Finances', icon: <DollarSign size={20} />, iconColor: '#faff00', gradient: 'from-accent to-accent-2', path: "/finances", roles: ['admin', 'manager', 'caisse', 'caissier'] },
@@ -42,7 +43,7 @@ const navItems: NavItem[] = [
 
 const desktopNavGroups: { label: string; ids: ModuleType[] }[] = [
   { label: 'HÔTEL', ids: ['dashboard', 'planning', 'hotel', 'clients'] },
-  { label: 'VENTES', ids: ['restaurant', 'bar', 'casino'] },
+  { label: 'VENTES', ids: ['restaurant', 'bar', 'alcool', 'casino'] },
   { label: 'GESTION', ids: ['finances', 'stock', 'rh', 'utilisateurs'] },
 ];
 
@@ -212,7 +213,7 @@ export const Sidebar: React.FC = () => {
 
   // FILTRAGE DES MODULES AVEC canAccessModule CENTRALISÉ
   const filteredNavItems = navItems.filter(item =>
-    canAccessModule(currentUser, item.id, item.roles)
+    canAccessModule(currentUser, item.accessModuleId || item.id, item.roles)
   ).map(item => currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'restaurant'
     ? { ...item, label: 'Cuisine' }
     : item);
@@ -372,7 +373,7 @@ const MobileBottomNav: React.FC = () => {
 
   // FILTRAGE DES MODULES AVEC canAccessModule CENTRALISÉ
   const filteredNavItems = navItems.filter(item =>
-    canAccessModule(currentUser, item.id, item.roles)
+    canAccessModule(currentUser, item.accessModuleId || item.id, item.roles)
   ).map(item => currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'restaurant'
     ? { ...item, label: 'Cuisine' }
     : item);

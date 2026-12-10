@@ -26,7 +26,7 @@ import { RealtimeBridge } from './components/RealtimeBridge';
 
 const routeTitles: Record<string, string> = {
   '/dashboard': 'Tableau de bord', '/hotel': 'Hôtel', '/hebergement': 'Hébergement',
-  '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/alcool': 'Alcool',
+  '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/alcool': 'Boissons',
   '/casino': 'Casino', '/stock': 'Stock', '/finances': 'Finances',
   '/planning': 'Planning', '/rh': 'Ressources humaines', '/clients': 'Clients',
   '/utilisateurs': 'Utilisateurs', '/profile': 'Profil', '/settings': 'Paramètres',
@@ -141,8 +141,8 @@ function App() {
               <Route
                 element={
                   <ProtectedRoute
-                    moduleId="alcool"
-                    allowedRoles={['admin', 'manager', 'caissier', 'caisse', 'stock_manager']}
+                    moduleId="bar"
+                    allowedRoles={['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur']}
                   />
                 }
               >

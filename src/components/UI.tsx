@@ -11,12 +11,14 @@ interface StatCardProps {
   trend?: number;
   subtitle?: string;
   isCurrency?: boolean;
+  loading?: boolean;
+  unavailable?: boolean;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({ 
-  title, value, icon, gradient, trend, subtitle, isCurrency 
+  title, value, icon, gradient, trend, subtitle, isCurrency, loading, unavailable
 }) => {
-  const displayValue = isCurrency ? formatCurrency(Number(value)) : value;
+  const displayValue = unavailable ? 'Indisponible' : isCurrency ? formatCurrency(Number(value)) : value;
   
   return (
     <div className="relative overflow-hidden bg-white border border-base rounded-2xl p-6 shadow-soft-sm hover:shadow-soft-md transition-all duration-300 group">
@@ -25,8 +27,15 @@ export const StatCard: React.FC<StatCardProps> = ({
       <div className="flex items-start justify-between">
         <div className="flex-1">
           <p className="text-slate-500 text-sm font-medium mb-1">{title}</p>
-          <p className="text-white font-bold text-2xl mb-1">{displayValue}</p>
-          {subtitle && <p className="text-slate-600 text-xs">{subtitle}</p>}
+          <p className="text-white font-bold text-2xl mb-1" aria-live="polite">
+            {loading ? (
+              <span role="status" className="inline-flex items-center gap-2 text-sm text-slate-500">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
+                Chargement…
+              </span>
+            ) : displayValue}
+          </p>
+          {!loading && !unavailable && subtitle && <p className="text-slate-600 text-xs">{subtitle}</p>}
           {trend !== undefined && (
             <div className={`flex items-center gap-1 mt-2 ${trend >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
               {trend >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
