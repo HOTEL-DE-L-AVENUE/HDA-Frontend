@@ -25,7 +25,7 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { id: 'dashboard', label: 'Tableau de Bord', icon: <LayoutDashboard size={20} />, iconColor: '#ff6b00', gradient: 'from-accent to-accent-2', path: "/dashboard", roles: ['admin', 'manager'] },
+  { id: 'dashboard', label: 'Tableau de bord', icon: <LayoutDashboard size={20} />, iconColor: '#ff6b00', gradient: 'from-accent to-accent-2', path: "/dashboard", roles: ['admin', 'manager'] },
   // Hébergement module temporarily disabled - commented out from navigation
   // { id: 'hebergement', label: 'Hébergement', icon: <BedDouble size={20} />, gradient: 'from-accent to-accent-2', path: "/hebergement", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caissier', 'caisse', 'stock_manager'] },
   { id: 'hotel', label: 'Hôtel', icon: <Hotel size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/hotel", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'stock_manager'] },
@@ -42,7 +42,9 @@ const navItems: NavItem[] = [
 ];
 
 const desktopNavGroups: { label: string; ids: ModuleType[] }[] = [
-  { label: 'HÔTEL', ids: ['dashboard', 'planning', 'hotel', 'clients'] },
+  { label: 'PILOTAGE', ids: ['dashboard', 'planning'] },
+  { label: 'HÔTEL', ids: ['hotel'] },
+  { label: 'RELATION CLIENT', ids: ['clients'] },
   { label: 'VENTES', ids: ['restaurant', 'bar', 'alcool', 'casino'] },
   { label: 'GESTION', ids: ['finances', 'stock', 'rh', 'utilisateurs'] },
 ];

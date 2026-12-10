@@ -730,7 +730,7 @@ export const FinancesPage: React.FC = () => {
               onChange={(event) => setMonthlyYear(Number(event.target.value))}
               className="bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
             >
-              {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map((year) => (
+              {Array.from({ length: 3 }, (_, i) => new Date().getFullYear() - 2 + i).map((year) => (
                 <option key={year} value={year}>{year}</option>
               ))}
             </select>
