@@ -612,9 +612,33 @@ export const CasinoPage: React.FC = () => {
 
   return <div className="flex flex-col gap-5 w-full">
     <header className="rounded-3xl p-5 md:p-7 print:hidden" style={{ background: 'linear-gradient(120deg, var(--color-surface) 0%, var(--color-accent-4) 100%)', ...casinoBorder }}>
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5"><div><p className="text-accent text-xs font-bold uppercase tracking-[.18em]">Poker Night</p><h1 className="text-primary text-3xl font-bold mt-2" style={{ fontFamily: 'Playfair Display, serif' }}>Gestion casino</h1><p className="text-muted text-sm mt-2">Suivi des tables, des joueurs et des fiches de jeu.</p></div><div className="flex gap-2"><button type="button" onClick={() => window.print()} className="action secondary"><Printer size={15} /> Imprimer</button><button type="button" disabled={!hasSelectedTable} onClick={() => setView('report')} className="action disabled:opacity-50 disabled:cursor-not-allowed"><Download size={15} /> Rapport</button></div></div>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5"><div><p className="text-accent text-xs font-bold uppercase tracking-[.18em]">Poker Night</p><h1 className="text-primary text-3xl font-bold mt-2" style={{ fontFamily: 'Playfair Display, serif' }}>Gestion casino</h1><p className="text-muted text-sm mt-2">Suivi des tables, des joueurs et des fiches de jeu.</p></div><div className="flex gap-2"><button type="button" onClick={() => window.print()} className="action secondary"><Printer size={15} /> Imprimer</button><button type="button" disabled={!hasSelectedTable} onClick={() => setView('report')} className={`action ${hasSelectedTable ? '' : 'secondary cursor-not-allowed'}`}><Download size={15} /> Rapport</button></div></div>
     </header>
-    <nav className="grid gap-2 md:grid-cols-4 print:hidden">{navigation.map((item) => <button type="button" key={item.id} aria-current={view === item.id ? 'page' : undefined} disabled={!viewsWithoutTable.includes(item.id) && !hasSelectedTable} onClick={() => setView(item.id)} className="casino-nav-button flex gap-3 items-center rounded-2xl p-4 text-left disabled:opacity-50 disabled:cursor-not-allowed" style={{ backgroundColor: view === item.id ? 'var(--color-accent-4)' : 'var(--color-surface)', color: view === item.id ? 'var(--color-accent-2)' : undefined, ...casinoBorder }}>{item.icon}<span><b className="block text-sm">{item.label}</b><small className="opacity-70">{item.help}</small></span></button>)}</nav>
+    <nav className="grid gap-2 md:grid-cols-4 print:hidden">{navigation.map((item) => {
+      const isDisabled = !viewsWithoutTable.includes(item.id) && !hasSelectedTable;
+      const isActive = view === item.id;
+      return (
+        <button
+          type="button"
+          key={item.id}
+          aria-current={isActive ? 'page' : undefined}
+          disabled={isDisabled}
+          onClick={() => setView(item.id)}
+          className="casino-nav-button flex gap-3 items-center rounded-2xl p-4 text-left disabled:cursor-not-allowed"
+          style={{
+            backgroundColor: isActive ? 'var(--color-accent-4)' : isDisabled ? 'var(--color-bg)' : 'var(--color-surface)',
+            color: isActive ? 'var(--color-accent-2)' : isDisabled ? 'var(--color-muted)' : undefined,
+            ...casinoBorder,
+          }}
+        >
+          {item.icon}
+          <span>
+            <b className="block text-sm">{item.label}</b>
+            <small className={isDisabled ? '' : 'opacity-70'}>{item.help}</small>
+          </span>
+        </button>
+      );
+    })}</nav>
     <section aria-label="Fiche de jeu du casino" className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'var(--color-surface)', ...casinoBorder }}>
       <div className="p-4 md:p-5 flex flex-col sm:flex-row gap-3 justify-between print:hidden" style={{ borderBottom: '1px solid var(--color-border)' }}><div className="flex flex-col sm:flex-row gap-3"><label className="field">Table sélectionnée<input value={table || 'Aucune table sélectionnée'} readOnly /></label><label className="field">Date<input type="date" value={date} onChange={(event) => changeGameDate(event.target.value)} /></label></div><div className="flex items-center gap-3"><label className="flex items-center gap-2 text-xs font-semibold cursor-pointer"><input type="checkbox" checked={showIdentityVerifications} onChange={(event) => setShowIdentityVerifications(event.target.checked)} /> Vérifications identité</label>{saveState === 'saving' && <p role="status" className="text-muted text-xs self-end">Enregistrement en cours...</p>}{saveState === 'saved' && <p role="status" className="text-green-400 text-xs self-end">Fiche enregistrée dans la base de données.</p>}{saveState === 'error' && <p role="alert" className="text-red-400 text-xs self-end">Échec de l'enregistrement de la fiche.</p>}</div></div>
       <div className="p-4 md:p-5"><div className="hidden print:block text-center mb-5"><h1>{table}</h1><p>Date : {date}</p></div>
