@@ -120,14 +120,16 @@ class AuthService {
         throw new Error(resData.error || resData.message || dataContainer.error || dataContainer.message || "Échec de la connexion");
       }
 
-      if (!user || !token || !refreshToken) {
+      if (!user || !token) {
         throw new Error("Données de connexion incomplètes reçues du serveur.");
       }
 
       const tokenStorage = rememberMe ? localStorage : sessionStorage;
       this.clearAuthData();
       tokenStorage.setItem("auth-token", token);
-      tokenStorage.setItem("refresh-token", refreshToken);
+      if (refreshToken) {
+        tokenStorage.setItem("refresh-token", refreshToken);
+      }
 
       const mappedUser = this.mapUser(user);
       this.currentUser = mappedUser;
