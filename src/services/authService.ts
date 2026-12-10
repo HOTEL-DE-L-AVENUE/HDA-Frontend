@@ -67,6 +67,8 @@ interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   user?: T;
+  token?: string;
+  refreshToken?: string;
   redirectTo?: string;
   error?: string;
 }
@@ -111,14 +113,21 @@ class AuthService {
       const dataContainer = resData.data || resData;
 
       const user = resData.user || dataContainer.user || dataContainer.data;
+      const token = resData.token || dataContainer.token;
+      const refreshToken = resData.refreshToken || dataContainer.refreshToken || dataContainer.refresh_token;
 
       if (resData.success === false || dataContainer.success === false) {
         throw new Error(resData.error || resData.message || dataContainer.error || dataContainer.message || "Échec de la connexion");
       }
 
-      if (!user) {
+      if (!user || !token || !refreshToken) {
         throw new Error("Données de connexion incomplètes reçues du serveur.");
       }
+
+      const tokenStorage = rememberMe ? localStorage : sessionStorage;
+      this.clearAuthData();
+      tokenStorage.setItem("auth-token", token);
+      tokenStorage.setItem("refresh-token", refreshToken);
 
       const mappedUser = this.mapUser(user);
       this.currentUser = mappedUser;
@@ -133,7 +142,13 @@ class AuthService {
   static restoreSession(): Promise<void> {
     if (this.restorePromise) return this.restorePromise;
     this.restorePromise = (async () => {
-      this.clearLegacyAuthData();
+      if (!this.getToken()) {
+        this.currentUser = null;
+        this.sessionInitialized = true;
+        window.dispatchEvent(new Event("auth-change"));
+        return;
+      }
+
       try {
         const response = await api.get("/api/auth/me");
         const data = response.data as ApiResponse<User>;
@@ -179,11 +194,14 @@ class AuthService {
 
   static async logout(): Promise<void> {
     try {
-      await api.post("/api/auth/logout");
+      const refreshToken = this.getRefreshToken();
+      if (refreshToken) {
+        await api.post("/api/auth/logout", { refreshToken });
+      }
     } finally {
       this.currentUser = null;
       this.sessionInitialized = true;
-      this.clearLegacyAuthData();
+      this.clearAuthData();
       window.dispatchEvent(new Event("auth-change"));
       if (window.location.pathname !== "/") {
         window.location.href = "/";
@@ -192,7 +210,15 @@ class AuthService {
   }
 
   static async refreshToken(): Promise<void> {
-    await api.post("/api/auth/refresh-token");
+    const refreshToken = this.getRefreshToken();
+    if (!refreshToken) throw new Error("Aucun refresh token disponible");
+    const response = await api.post("/api/auth/refresh-token", { refreshToken });
+    const data = response.data as ApiResponse;
+    const newToken = data.token || data.data?.token;
+    if (!newToken) throw new Error("Nouveau jeton manquant");
+
+    const tokenStorage = localStorage.getItem("refresh-token") ? localStorage : sessionStorage;
+    tokenStorage.setItem("auth-token", newToken);
   }
 
   static async getProfile(): Promise<User> {
@@ -255,6 +281,14 @@ class AuthService {
     return this.currentUser;
   }
 
+  static getToken(): string | null {
+    return localStorage.getItem("auth-token") || sessionStorage.getItem("auth-token");
+  }
+
+  private static getRefreshToken(): string | null {
+    return localStorage.getItem("refresh-token") || sessionStorage.getItem("refresh-token");
+  }
+
   static isAuthenticated(): boolean {
     return this.sessionInitialized && !!this.currentUser;
   }
@@ -267,7 +301,7 @@ class AuthService {
     return roles.includes(user.role);
   }
 
-  private static clearLegacyAuthData(): void {
+  private static clearAuthData(): void {
     for (const key of ['auth-token', 'refresh-token', 'token', 'user-data', 'user', 'rememberMe']) {
       localStorage.removeItem(key);
       sessionStorage.removeItem(key);
