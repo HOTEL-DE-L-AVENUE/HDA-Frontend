@@ -375,7 +375,6 @@ export const FinancesPage: React.FC = () => {
         type: isFinancialInflow(tx.type_flux) ? 'entree' : 'sortie',
         montant: Number(tx.montant),
         description: tx.description || 'Transaction',
-        categorie: moduleConfig[module]?.label || tx.module || defaultModuleConfig.label,
         userId: '0',
         userName: 'Système',
         module,
@@ -730,7 +729,7 @@ export const FinancesPage: React.FC = () => {
               onChange={(event) => setMonthlyYear(Number(event.target.value))}
               className="bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
             >
-              {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map((year) => (
+              {Array.from({ length: 3 }, (_, i) => new Date().getFullYear() - 2 + i).map((year) => (
                 <option key={year} value={year}>{year}</option>
               ))}
             </select>
@@ -960,7 +959,7 @@ export const FinancesPage: React.FC = () => {
                     <span className="capitalize" style={{ color: moduleConfig[normalizeModuleKey(tx.module)]?.color || moduleConfig.general.color }}>
                       {moduleConfig[normalizeModuleKey(tx.module)]?.label || tx.module || defaultModuleConfig.label}
                     </span>
-                    {' • '}{tx.categorie} • {tx.userName} • {formatDate(tx.date)}
+                    {' • '}{tx.userName} • {formatDate(tx.date)}
                   </p>
                 </div>
                 <div className={`font-bold whitespace-nowrap ${tx.type === 'entree' ? 'text-success' : 'text-danger'}`}>

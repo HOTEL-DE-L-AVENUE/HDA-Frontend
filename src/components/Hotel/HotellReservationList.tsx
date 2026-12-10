@@ -27,6 +27,7 @@ import { toast } from 'react-hot-toast';
 import AuthService from '../../services/authService';
 import { reservationService } from '../../services/reservation.service';
 import api from '../../lib/api';
+import { madagascarDate } from '../../lib/timezone';
 
 interface ReservationListProps {
   reservations?: Reservation[];
@@ -56,6 +57,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [users, setUsers] = useState<any[]>([]);
 
   const [selectedDateType, setSelectedDateType] = useState<'TOUS' | 'ARRIVAL' | 'DEPARTURE'>('TOUS');
+  const [stayDateFilter, setStayDateFilter] = useState<'ALL' | 'TODAY'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterFromDate, setFilterFromDate] = useState('');
   const [filterToDate, setFilterToDate] = useState('');
@@ -178,6 +180,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   }, [reservations, clients, rooms]);
 
   // Filtrer
+  const today = madagascarDate();
+  const hasDateRange = Boolean(filterFromDate || filterToDate);
+  const dateRangeIsInvalid = Boolean(filterFromDate && filterToDate && filterFromDate > filterToDate);
   const filteredReservations = enrichedReservations.filter(res => {
     const searchLower = searchTerm.toLowerCase();
     const matchesSearch =
@@ -190,17 +195,26 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       ? !['TERMINEE', 'ANNULEE', 'NO_SHOW'].includes(res.statut)
       : ['TERMINEE', 'ANNULEE', 'NO_SHOW'].includes(res.statut);
 
-    const reservationDate = selectedDateType === 'ARRIVAL'
-      ? res.date_arrivee
-      : selectedDateType === 'DEPARTURE'
-        ? res.date_depart
-        : null;
-    const matchesSelectedDate = selectedDateType === 'TOUS'
-      || (!filterFromDate && !filterToDate)
-      || (filterFromDate && filterToDate
-        ? String(reservationDate || '').slice(0, 10) >= filterFromDate
-          && String(reservationDate || '').slice(0, 10) <= filterToDate
-        : String(reservationDate || '').slice(0, 10) === (filterFromDate || filterToDate));
+    const arrivalDate = String(res.date_arrivee || '').slice(0, 10);
+    const departureDate = String(res.date_depart || '').slice(0, 10);
+    const isWithinDateRange = (date: string) =>
+      Boolean(date)
+      && (!filterFromDate || date >= filterFromDate)
+      && (!filterToDate || date <= filterToDate);
+    const matchesSelectedDate = !hasDateRange || (
+      !dateRangeIsInvalid && (
+        selectedDateType === 'ARRIVAL'
+          ? isWithinDateRange(arrivalDate)
+          : selectedDateType === 'DEPARTURE'
+            ? isWithinDateRange(departureDate)
+            : Boolean(arrivalDate && departureDate)
+              && (!filterToDate || arrivalDate <= filterToDate)
+              && (!filterFromDate || departureDate >= filterFromDate)
+      )
+    );
+    const matchesStayDate = view !== 'active'
+      || stayDateFilter === 'ALL'
+      || (arrivalDate <= today && departureDate >= today);
 
     // Filter by date range in history tab (for user search)
     let matchesHistoryDateRange = true;
@@ -222,7 +236,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       matchesUser = creatorName.includes(userSearchLower) || modifierName.includes(userSearchLower);
     }
 
-    return matchesSearch && matchesTab && matchesSelectedDate && matchesHistoryDateRange && matchesUser;
+    return matchesSearch && matchesTab && matchesSelectedDate && matchesStayDate && matchesHistoryDateRange && matchesUser;
   });
   const filteredReservationsTotal = filteredReservations.reduce(
     (total, reservation) => total + (Number(reservation.montant_total) || 0),
@@ -371,41 +385,65 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       )}
 
       {/* Filtres */}
-      <div className="flex flex-wrap gap-2">
-        <input
-          type="text"
-          placeholder="Rechercher..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="flex-1 min-w-[200px] px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
-        />
-        <input
-          type="date"
-          value={filterFromDate}
-          onChange={(e) => setFilterFromDate(e.target.value)}
-          disabled={selectedDateType === 'TOUS'}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-          aria-label={filterToDate ? 'Date de début' : 'Date unique ou début de période'}
-          title={filterToDate ? 'Date de début' : 'Date unique ou début de période'}
-        />
-        <input
-          type="date"
-          value={filterToDate}
-          onChange={(e) => setFilterToDate(e.target.value)}
-          disabled={selectedDateType === 'TOUS'}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-          aria-label={filterFromDate ? 'Date de fin facultative' : 'Date unique ou fin de période'}
-          title={filterFromDate ? 'Date de fin facultative' : 'Date unique ou fin de période'}
-        />
-        <select
-          value={selectedDateType}
-          onChange={(e) => setSelectedDateType(e.target.value as 'TOUS' | 'ARRIVAL' | 'DEPARTURE')}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-        >
-          <option value="ARRIVAL">Arrivée</option>
-          <option value="DEPARTURE">Départ</option>
-          <option value="TOUS">Tous</option>
-        </select>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-[10px] leading-none text-gray-400">
+          <span>Recherche</span>
+          <input
+            type="text"
+            placeholder="Rechercher..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+          <span>Du</span>
+          <input
+            type="date"
+            value={filterFromDate}
+            onChange={(e) => setFilterFromDate(e.target.value)}
+            max={filterToDate || undefined}
+            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+          <span>Au</span>
+          <input
+            type="date"
+            value={filterToDate}
+            onChange={(e) => setFilterToDate(e.target.value)}
+            min={filterFromDate || undefined}
+            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+          <span>Date utilisée</span>
+          <select
+            aria-label="Date utilisée pour le filtre"
+            value={selectedDateType}
+            onChange={(e) => setSelectedDateType(e.target.value as 'TOUS' | 'ARRIVAL' | 'DEPARTURE')}
+            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+          >
+            <option value="ARRIVAL">Arrivée</option>
+            <option value="DEPARTURE">Départ</option>
+            <option value="TOUS">Séjour</option>
+          </select>
+        </label>
+        {view === 'active' && (
+          <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+            <span>Période de séjour</span>
+            <select
+              aria-label="Période de séjour à afficher"
+              title="Filtrer par période de séjour"
+              value={stayDateFilter}
+              onChange={(e) => setStayDateFilter(e.target.value as 'ALL' | 'TODAY')}
+              className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            >
+              <option value="ALL">Toutes les dates</option>
+              <option value="TODAY">Aujourd’hui</option>
+            </select>
+          </label>
+        )}
         <button
           type="button"
           onClick={() => Promise.all([loadReservations(), loadClients(), loadRooms()])}
@@ -414,6 +452,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           🔄
         </button>
       </div>
+      {dateRangeIsInvalid && (
+        <p role="alert" className="text-sm text-red-400">La date de début doit être antérieure ou égale à la date de fin.</p>
+      )}
 
       {/* History date filters */}
       {view === 'history' && (

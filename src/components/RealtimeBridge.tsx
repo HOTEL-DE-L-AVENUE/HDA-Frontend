@@ -1,28 +1,23 @@
 import { useEffect, useState } from 'react';
 import api from '../lib/api';
 import { publishRealtimeChange } from '../services/realtime.service';
+import AuthService from '../services/authService';
 
 const reconnectDelay = (attempt: number) => Math.min(1_000 * 2 ** Math.min(attempt, 5), 30_000);
 
-function storedToken(): string | null {
-  return localStorage.getItem('auth-token') || sessionStorage.getItem('auth-token');
-}
-
 export function RealtimeBridge() {
-  const [token, setToken] = useState(storedToken);
+  const [authenticated, setAuthenticated] = useState(AuthService.isAuthenticated());
 
   useEffect(() => {
-    const syncToken = () => setToken(storedToken());
-    window.addEventListener('auth-change', syncToken);
-    window.addEventListener('storage', syncToken);
+    const syncSession = () => setAuthenticated(AuthService.isAuthenticated());
+    window.addEventListener('auth-change', syncSession);
     return () => {
-      window.removeEventListener('auth-change', syncToken);
-      window.removeEventListener('storage', syncToken);
+      window.removeEventListener('auth-change', syncSession);
     };
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!authenticated) return;
 
     let stopped = false;
     let activeController: AbortController | null = null;
@@ -45,7 +40,8 @@ export function RealtimeBridge() {
         try {
           const baseUrl = String(api.defaults.baseURL || window.location.origin).replace(/\/+$/, '');
           const response = await fetch(`${baseUrl}/api/realtime/events`, {
-            headers: { Authorization: `Bearer ${storedToken() || token}`, Accept: 'text/event-stream' },
+            credentials: 'include',
+            headers: { Accept: 'text/event-stream' },
             signal: activeController.signal,
           });
           if (response.status === 401) {
@@ -103,7 +99,7 @@ export function RealtimeBridge() {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [token]);
+  }, [authenticated]);
 
   return null;
 }

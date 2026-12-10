@@ -10,23 +10,12 @@ declare module "axios" {
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000",
   timeout: 30000,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
     Accept: "application/json",
   },
 });
-
-// Intercepteur requête
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("auth-token") || sessionStorage.getItem("auth-token");
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 // Intercepteur réponse (gestion du refresh token)
 api.interceptors.response.use(
@@ -37,27 +26,21 @@ api.interceptors.response.use(
       error.response?.status === 401 &&
       originalRequest &&
       !originalRequest._retry &&
-      !originalRequest.url?.includes("/api/auth/")
+      !["/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/refresh-token"]
+        .some((path) => originalRequest.url?.includes(path))
     ) {
       originalRequest._retry = true;
       try {
-        const refreshToken = localStorage.getItem("refresh-token") || sessionStorage.getItem("refresh-token");
-        if (!refreshToken) throw new Error("Aucun refresh token");
-        const res = await api.post("/api/auth/refresh-token", { refreshToken });
-        const newToken = res.data?.data?.token || res.data?.token;
-        if (!newToken) throw new Error("Nouveau jeton manquant");
-
-        const tokenStorage = sessionStorage.getItem("auth-token") && !localStorage.getItem("auth-token")
-          ? sessionStorage
-          : localStorage;
-        tokenStorage.setItem("auth-token", newToken);
-        originalRequest.headers = originalRequest.headers || {};
-        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        await api.post("/api/auth/refresh-token");
         return api(originalRequest);
       } catch (refreshError) {
-        localStorage.clear();
-        sessionStorage.clear();
-        window.location.href = "/login";
+        for (const key of ["auth-token", "refresh-token", "token", "user-data", "user", "rememberMe"]) {
+          localStorage.removeItem(key);
+          sessionStorage.removeItem(key);
+        }
+        if (window.location.pathname !== "/") {
+          window.location.href = "/";
+        }
         return Promise.reject(refreshError);
       }
     }

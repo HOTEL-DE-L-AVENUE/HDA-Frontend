@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useHDA } from '../context/HDAContext';
 import { StatCard } from '../components/UI';
 import { formatCurrency } from '../utils/data';
-import { StockItem } from '../types';
 import financeService, { FinancialStats, FinancialTransaction, isFinancialInflow } from '../services/finance.service';
 import api from '../lib/api';
 import {
   DollarSign, TrendingUp, TrendingDown, Package,
-  AlertTriangle, Activity, Hotel,
+  AlertTriangle, Hotel,
   UtensilsCrossed, Wine, Dices, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from 'recharts';
@@ -24,6 +22,15 @@ interface ModuleStockItem {
   stock?: number;
   prix?: number;
 }
+
+type DashboardStocks = {
+  bar: ModuleStockItem[];
+  restaurant: ModuleStockItem[];
+  hotel: ModuleStockItem[];
+  casino: ModuleStockItem[];
+};
+
+type LoadStatus = 'loading' | 'ready' | 'error';
 
 const EMPTY_FINANCIAL_STATS: FinancialStats = {
   totalEntrees: 0, totalSorties: 0, beneficeNet: 0,
@@ -55,97 +62,111 @@ const revenueData = [
 
 const COLORS = ['#d4a847', '#c4953a', '#e8c86a', '#f5e4a0'];
 
+const formatStockQuantity = (quantity: number, unit = 'unités') => {
+  const label = quantity === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit;
+  return `${quantity} ${label}`;
+};
+
+const mapStockItem = (
+  item: any,
+  module: 'bar' | 'restaurant' | 'hotel' | 'casino',
+  fallbackName: string
+): ModuleStockItem => {
+  const quantite = Number(item.quantite ?? 0);
+  const prix = Number(item.prix ?? item.prix_vente ?? item.prix_achat ?? 0);
+  const categories: Record<typeof module, string> = {
+    bar: 'Bar',
+    restaurant: 'Restaurant',
+    hotel: 'Hôtel',
+    casino: 'Casino',
+  };
+
+  return {
+    id: item.id,
+    nom: item.product_nom || item.nom || fallbackName,
+    categorie: item.product_categorie || item.categorie || categories[module],
+    quantite,
+    stock: quantite,
+    prix,
+    prixUnitaire: prix,
+    unite: item.unite || item.product_unite || 'unités',
+    module,
+    status: quantite === 0 ? 'epuise' : quantite <= Number(item.seuil_minimum ?? 5) ? 'faible' : 'disponible',
+  };
+};
+
+const DashboardStatus: React.FC<{ message: string; error?: boolean }> = ({ message, error }) => (
+  <div
+    role={error ? 'alert' : 'status'}
+    className={`flex h-full min-h-24 items-center justify-center gap-2 text-sm ${error ? 'text-danger' : 'text-muted'}`}
+  >
+    {!error && <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />}
+    {message}
+  </div>
+);
+
+const formatAxisCurrency = (value: number) =>
+  `${new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)} MGA`;
+
 export const Dashboard: React.FC = () => {
-  const { state } = useHDA();
   const [financialStats, setFinancialStats] = useState<FinancialStats>(EMPTY_FINANCIAL_STATS);
   const [recentTransactions, setRecentTransactions] = useState<FinancialTransaction[]>([]);
-  const [liveStocks, setLiveStocks] = useState<{
-    bar: ModuleStockItem[];
-    restaurant: ModuleStockItem[];
-    hotel: ModuleStockItem[];
-    casino: ModuleStockItem[];
-  }>({
-    bar: [],
-    restaurant: [],
-    hotel: [],
-    casino: [],
-  });
+  const [financialStatus, setFinancialStatus] = useState<LoadStatus>('loading');
+  const [liveStocks, setLiveStocks] = useState<DashboardStocks | null>(null);
+  const [stockStatus, setStockStatus] = useState<LoadStatus>('loading');
 
   useEffect(() => {
-    const loadDashboardData = async () => {
+    let cancelled = false;
+
+    const loadFinancialData = async () => {
       try {
         const [summary, transactions] = await Promise.all([
           financeService.getFinancialStats(),
           financeService.getTransactions(),
         ]);
+        if (cancelled) return;
         setFinancialStats(summary);
         setRecentTransactions(transactions.slice(0, 6));
+        setFinancialStatus('ready');
       } catch (err) {
         console.error('Erreur chargement finances dashboard:', err);
+        if (!cancelled) setFinancialStatus('error');
       }
+    };
 
-      // Récupérer dynamiquement les stocks depuis les APIs backend si disponibles
+    const loadStockData = async () => {
       try {
-        const [barRes, restRes, hotelRes] = await Promise.allSettled([
+        const [barRes, restRes, hotelRes, casinoRes] = await Promise.all([
           api.get('/api/bar/stock'),
           api.get('/api/restaurant/stock'),
           api.get('/api/stock/stocks/with-products?location_id=5'),
+          api.get('/api/stock/stocks/with-products?location_id=4'),
         ]);
 
-        const barData = barRes.status === 'fulfilled' ? (barRes.value.data?.data || barRes.value.data || []) : [];
-        const restData = restRes.status === 'fulfilled' ? (restRes.value.data?.data || restRes.value.data || []) : [];
-        const hotelData = hotelRes.status === 'fulfilled' ? (hotelRes.value.data?.data || hotelRes.value.data || []) : [];
-
+        if (cancelled) return;
+        const rows = (response: typeof barRes) => {
+          const data = response.data?.data ?? response.data ?? [];
+          return Array.isArray(data) ? data : [];
+        };
         setLiveStocks({
-          bar: Array.isArray(barData) && barData.length > 0
-            ? barData.map((b: any) => ({
-                id: b.id,
-                nom: b.product_nom || b.nom || 'Article Bar',
-                categorie: b.product_categorie || b.categorie || 'Bar',
-                quantite: Number(b.quantite ?? 0),
-                stock: Number(b.quantite ?? 0),
-                prix: Number(b.prix ?? b.prix_vente ?? b.prix_achat ?? 0),
-                prixUnitaire: Number(b.prix ?? b.prix_vente ?? b.prix_achat ?? 0),
-                unite: b.unite || b.product_unite || 'unités',
-                module: 'bar',
-                status: (b.quantite ?? 0) === 0 ? 'epuise' : (b.quantite ?? 0) <= (b.seuil_minimum ?? 5) ? 'faible' : 'disponible',
-              }))
-            : [],
-          restaurant: Array.isArray(restData) && restData.length > 0
-            ? restData.map((r: any) => ({
-                id: r.id,
-                nom: r.product_nom || r.nom || 'Article Restaurant',
-                categorie: r.categorie || 'Restaurant',
-                quantite: Number(r.quantite ?? 0),
-                stock: Number(r.quantite ?? 0),
-                prix: Number(r.prix_vente ?? r.prix_achat ?? r.prix ?? 0),
-                prixUnitaire: Number(r.prix_vente ?? r.prix_achat ?? r.prix ?? 0),
-                unite: r.unite || 'unités',
-                module: 'restaurant',
-                status: (r.quantite ?? 0) === 0 ? 'epuise' : (r.quantite ?? 0) <= (r.seuil_minimum ?? 5) ? 'faible' : 'disponible',
-              }))
-            : [],
-          hotel: Array.isArray(hotelData) && hotelData.length > 0
-            ? hotelData.map((h: any) => ({
-                id: h.id,
-                nom: h.product_nom || h.nom || 'Article Hôtel',
-                categorie: h.categorie || 'Hôtel',
-                quantite: Number(h.quantite ?? 0),
-                stock: Number(h.quantite ?? 0),
-                prix: Number(h.prix_vente ?? h.prix_achat ?? h.prix ?? 0),
-                prixUnitaire: Number(h.prix_vente ?? h.prix_achat ?? h.prix ?? 0),
-                unite: h.unite || h.product_unite || 'unités',
-                module: 'hotel',
-                status: (h.quantite ?? 0) === 0 ? 'epuise' : (h.quantite ?? 0) <= (h.seuil_minimum ?? 5) ? 'faible' : 'disponible',
-              }))
-            : [],
-          casino: [],
+          bar: rows(barRes).map((item: any) => mapStockItem(item, 'bar', 'Article Bar')),
+          restaurant: rows(restRes).map((item: any) => mapStockItem(item, 'restaurant', 'Article Restaurant')),
+          hotel: rows(hotelRes).map((item: any) => mapStockItem(item, 'hotel', 'Article Hôtel')),
+          casino: rows(casinoRes).map((item: any) => mapStockItem(item, 'casino', 'Article Casino')),
         });
+        setStockStatus('ready');
       } catch (err) {
         console.error('Erreur chargement stocks live:', err);
+        if (!cancelled) {
+          setLiveStocks(null);
+          setStockStatus('error');
+        }
       }
     };
-    loadDashboardData();
+
+    void loadFinancialData();
+    void loadStockData();
+    return () => { cancelled = true; };
   }, []);
 
   const moduleSummary = (module: string) => financialStats.modules
@@ -166,15 +187,10 @@ export const Dashboard: React.FC = () => {
   const casino = moduleSummary('casino');
 
   // ==================== SOURCES DE DONNÉES PAR MODULE ====================
-  const contextBarItems = state.stockItems.filter(s => s.module === 'bar');
-  const contextRestaurantItems = state.stockItems.filter(s => s.module === 'restaurant');
-  const contextHotelItems = state.stockItems.filter(s => s.module === 'hotel' || s.module === 'hebergement');
-  const contextCasinoItems = state.stockItems.filter(s => s.module === 'casino');
-
-  const barItems: (ModuleStockItem | StockItem)[] = liveStocks.bar.length > 0 ? liveStocks.bar : contextBarItems;
-  const restaurantItems: (ModuleStockItem | StockItem)[] = liveStocks.restaurant.length > 0 ? liveStocks.restaurant : contextRestaurantItems;
-  const hotelItems: (ModuleStockItem | StockItem)[] = liveStocks.hotel.length > 0 ? liveStocks.hotel : contextHotelItems;
-  const casinoItems: (ModuleStockItem | StockItem)[] = liveStocks.casino.length > 0 ? liveStocks.casino : contextCasinoItems;
+  const barItems = liveStocks?.bar ?? [];
+  const restaurantItems = liveStocks?.restaurant ?? [];
+  const hotelItems = liveStocks?.hotel ?? [];
+  const casinoItems = liveStocks?.casino ?? [];
 
   // ==================== FORMULE DE CALCUL DE LA VALEUR DU STOCK ====================
   // Pour chaque article : quantité restante (stock) * prix unitaire
@@ -197,7 +213,7 @@ export const Dashboard: React.FC = () => {
   const totalStockValue = barStockValue + restaurantStockValue + hotelStockValue + casinoStockValue;
 
   // Liste consolidée pour les alertes de stock
-  const allStockItems: (ModuleStockItem | StockItem)[] = [...barItems, ...restaurantItems, ...hotelItems, ...casinoItems];
+  const allStockItems: ModuleStockItem[] = [...barItems, ...restaurantItems, ...hotelItems, ...casinoItems];
   const stockAlerts = allStockItems.filter(s => s.status && s.status !== 'disponible').length;
   const displayAlertItems = allStockItems.filter(s => s.status && s.status !== 'disponible').slice(0, 6);
 
@@ -256,34 +272,42 @@ export const Dashboard: React.FC = () => {
           <StatCard
             title="Solde Global"
             value={financialStats.beneficeNet}
-            icon={<DollarSign size={20} className="text-black" />}
+            icon={<DollarSign size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle="Entrées moins sorties"
             isCurrency
+            loading={financialStatus === 'loading'}
+            unavailable={financialStatus === 'error'}
           />
           <StatCard
             title="Revenus Totaux"
             value={financialStats.totalEntrees}
-            icon={<TrendingUp size={20} className="text-black" />}
+            icon={<TrendingUp size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle={`${recentTransactions.filter(t => isFinancialInflow(t.type_flux)).length} transactions récentes`}
             isCurrency
+            loading={financialStatus === 'loading'}
+            unavailable={financialStatus === 'error'}
           />
           <StatCard
             title="Dépenses Totales"
             value={financialStats.totalSorties}
-            icon={<TrendingDown size={20} className="text-black" />}
+            icon={<TrendingDown size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle={`${recentTransactions.filter(t => !isFinancialInflow(t.type_flux)).length} transactions récentes`}
             isCurrency
+            loading={financialStatus === 'loading'}
+            unavailable={financialStatus === 'error'}
           />
           <StatCard
             title="Valeur du Stock"
             value={totalStockValue}
-            icon={<Package size={20} className="text-black" />}
+            icon={<Package size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
-            subtitle={`${stockAlerts} alertes stock`}
+            subtitle={stockStatus === 'ready' ? `${stockAlerts} alertes stock` : undefined}
             isCurrency
+            loading={stockStatus === 'loading'}
+            unavailable={stockStatus === 'error'}
           />
         </div>
       </div>
@@ -305,20 +329,31 @@ export const Dashboard: React.FC = () => {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-accent)', fontSize: '14px', fontWeight: 600 }}>
               <TrendingUp size={16} />
-              <span>Solde : {formatCurrency(financialStats.beneficeNet)}</span>
+              <span>
+                Solde : {financialStatus === 'ready'
+                  ? formatCurrency(financialStats.beneficeNet)
+                  : financialStatus === 'loading' ? 'Chargement…' : 'Indisponible'}
+              </span>
             </div>
           </div>
           <div className="w-full h-[280px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={moduleCards}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="label" tick={{ fill: 'var(--color-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--color-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v/1000).toFixed(0)}k MGA`} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="entrees" name="Entrées" fill="#4ade80" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="sorties" name="Sorties" fill="#f87171" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {financialStatus === 'ready' ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={moduleCards}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                  <XAxis dataKey="label" tick={{ fill: 'var(--color-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: 'var(--color-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={formatAxisCurrency} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Bar dataKey="entrees" name="Entrées" fill="#4ade80" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sorties" name="Sorties" fill="#f87171" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <DashboardStatus
+                message={financialStatus === 'loading' ? 'Chargement des données financières…' : 'Données financières indisponibles'}
+                error={financialStatus === 'error'}
+              />
+            )}
           </div>
         </div>
 
@@ -335,35 +370,45 @@ export const Dashboard: React.FC = () => {
             <p className="text-muted text-sm">Par module</p>
           </div>
           <div className="w-full h-[180px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
-                  {pieData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value: number) => [formatCurrency(value), '']} />
-              </PieChart>
-            </ResponsiveContainer>
+            {financialStatus === 'ready' ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
+                    {pieData.map((_, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value: number) => [formatCurrency(value), '']} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <DashboardStatus
+                message={financialStatus === 'loading' ? 'Chargement des données financières…' : 'Données financières indisponibles'}
+                error={financialStatus === 'error'}
+              />
+            )}
           </div>
-          <div className="space-y-2 mt-4">
-            {pieData.map((entry, i) => (
-              <div key={entry.name} className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLORS[i] }} />
-                  <span className="text-muted">{entry.name}</span>
+          {financialStatus === 'ready' && (
+            <div className="space-y-2 mt-4">
+              {pieData.map((entry, i) => (
+                <div key={entry.name} className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLORS[i] }} />
+                    <span className="text-muted">{entry.name}</span>
+                  </div>
+                  <span className="text-primary font-medium">{formatCurrency(entry.value)}</span>
                 </div>
-                <span className="text-primary font-medium">{formatCurrency(entry.value)}</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Module Cards */}
       <div className="w-full">
         <h3 className="text-primary font-semibold mb-4">Performance par Module</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 w-full">
+        {financialStatus === 'ready' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 w-full">
           {moduleCards.map((mod) => (
             <div 
               key={mod.label} 
@@ -405,7 +450,13 @@ export const Dashboard: React.FC = () => {
               </div>
             </div>
           ))}
-        </div>
+          </div>
+        ) : (
+          <DashboardStatus
+            message={financialStatus === 'loading' ? 'Chargement des données financières…' : 'Données financières indisponibles'}
+            error={financialStatus === 'error'}
+          />
+        )}
       </div>
 
       {/* Bottom Row */}
@@ -423,7 +474,13 @@ export const Dashboard: React.FC = () => {
             <button className="text-accent text-sm hover:text-accent-2 transition-colors">Tout voir</button>
           </div>
           <div className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
-            {recentTransactions.map(tx => {
+            {financialStatus === 'loading' ? (
+              <DashboardStatus message="Chargement des transactions…" />
+            ) : financialStatus === 'error' ? (
+              <DashboardStatus message="Transactions indisponibles" error />
+            ) : recentTransactions.length === 0 ? (
+              <p className="px-6 py-6 text-center text-muted text-sm">Aucune transaction récente</p>
+            ) : recentTransactions.map(tx => {
               const isInflow = isFinancialInflow(tx.type_flux);
               return (
               <div key={tx.id} className="flex items-center gap-4 px-6 py-3 transition-colors" style={{ borderBottom: '1px solid var(--color-border)' }}>
@@ -474,11 +531,17 @@ export const Dashboard: React.FC = () => {
                 border: '1px solid var(--color-accent)',
               }}
             >
-              {stockAlerts} alertes
+              {stockStatus === 'ready' ? `${stockAlerts} alertes` : stockStatus === 'loading' ? 'Chargement…' : 'Indisponible'}
             </span>
           </div>
           <div className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
-            {displayAlertItems.map((item, index) => (
+            {stockStatus === 'loading' ? (
+              <DashboardStatus message="Chargement des stocks…" />
+            ) : stockStatus === 'error' ? (
+              <DashboardStatus message="Données de stock indisponibles" error />
+            ) : displayAlertItems.length === 0 ? (
+              <p className="px-6 py-6 text-center text-muted text-sm">Aucune alerte de stock</p>
+            ) : displayAlertItems.map((item, index) => (
               <div key={item.id ?? `alert-${index}`} className="flex items-center gap-4 px-6 py-3 transition-colors" style={{ borderBottom: '1px solid var(--color-border)' }}>
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
                   item.status === 'epuise' ? 'bg-danger-bg' : 'bg-accent-4'
@@ -497,7 +560,7 @@ export const Dashboard: React.FC = () => {
                   }`} style={{
                     backgroundColor: item.status === 'epuise' ? 'var(--color-danger-bg)' : 'var(--color-accent-4)',
                   }}>
-                    {item.status === 'epuise' ? 'Épuisé' : `Faible: ${item.quantite} ${item.unite || 'unités'}`}
+                    {item.status === 'epuise' ? 'Épuisé' : `Faible: ${formatStockQuantity(item.quantite, item.unite || 'unités')}`}
                   </span>
                 </div>
               </div>
