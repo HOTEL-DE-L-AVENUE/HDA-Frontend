@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { useNavigate } from 'react-router-dom';
 import logo from '../assets/logo_s.png';
 import AuthService from '../services/authService';
 import { APP_VERSION } from '../config/appInfo';
@@ -14,6 +15,7 @@ interface LoginFormData {
 
 export const LoginPage: React.FC = () => {
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -247,9 +249,7 @@ export const LoginPage: React.FC = () => {
       showToast(welcomeMessage, 'success', 5000);
 
       const redirectPath = AuthService.getRedirectPath();
-      
-      // Redirection avec rechargement complet pour initialiser la session globale
-      window.location.href = redirectPath;
+      navigate(redirectPath, { replace: true });
     } catch (err: any) {
       const errorMessage = err.message || 'Erreur de connexion';
       setError(errorMessage);
