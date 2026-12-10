@@ -109,19 +109,45 @@ class AuthService {
         rememberMe,
       });
 
-      const resData = response.data;
-      const dataContainer = resData.data || resData;
-
-      const user = resData.user || dataContainer.user || dataContainer.data;
-      const token = resData.token || dataContainer.token;
-      const refreshToken = resData.refreshToken || dataContainer.refreshToken || dataContainer.refresh_token;
-
-      if (resData.success === false || dataContainer.success === false) {
-        throw new Error(resData.error || resData.message || dataContainer.error || dataContainer.message || "Échec de la connexion");
+      const containers: any[] = [];
+      let payload: any = response.data;
+      while (payload && typeof payload === "object" && !Array.isArray(payload) && !containers.includes(payload)) {
+        containers.push(payload);
+        payload = payload.data;
       }
 
-      if (!user || !token) {
-        throw new Error("Données de connexion incomplètes reçues du serveur.");
+      const findValue = (keys: string[]) => {
+        for (const container of containers) {
+          for (const key of keys) {
+            if (container[key] !== undefined && container[key] !== null && container[key] !== "") {
+              return container[key];
+            }
+          }
+        }
+        return undefined;
+      };
+
+      const user = findValue(["user", "agent", "utilisateur", "admin"])
+        || containers.find((container) => container.email && (container.id_admin || container.id));
+      const token = findValue(["token", "accessToken", "access_token", "jwt"]);
+      const refreshToken = findValue(["refreshToken", "refresh_token"]);
+
+      const failedResponse = containers.find((container) => container.success === false);
+      if (failedResponse) {
+        throw new Error(
+          failedResponse.error?.message
+          || failedResponse.error
+          || failedResponse.message
+          || "Échec de la connexion"
+        );
+      }
+
+      if (!user || typeof user !== "object" || !token) {
+        const missing = [
+          !user || typeof user !== "object" ? "utilisateur" : null,
+          !token ? "jeton d’accès" : null,
+        ].filter(Boolean);
+        throw new Error(`La réponse du serveur ne contient pas : ${missing.join(" et ")}.`);
       }
 
       const tokenStorage = rememberMe ? localStorage : sessionStorage;
