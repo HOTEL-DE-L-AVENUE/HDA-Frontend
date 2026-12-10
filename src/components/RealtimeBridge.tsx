@@ -41,6 +41,7 @@ export function RealtimeBridge() {
           const baseUrl = String(api.defaults.baseURL || window.location.origin).replace(/\/+$/, '');
           const token = AuthService.getToken();
           const response = await fetch(`${baseUrl}/api/realtime/events`, {
+            credentials: 'include',
             headers: {
               Accept: 'text/event-stream',
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
