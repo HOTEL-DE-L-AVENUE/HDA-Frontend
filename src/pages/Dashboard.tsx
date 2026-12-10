@@ -272,7 +272,7 @@ export const Dashboard: React.FC = () => {
           <StatCard
             title="Solde Global"
             value={financialStats.beneficeNet}
-            icon={<DollarSign size={20} className="text-black" />}
+            icon={<DollarSign size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle="Entrées moins sorties"
             isCurrency
@@ -282,7 +282,7 @@ export const Dashboard: React.FC = () => {
           <StatCard
             title="Revenus Totaux"
             value={financialStats.totalEntrees}
-            icon={<TrendingUp size={20} className="text-black" />}
+            icon={<TrendingUp size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle={`${recentTransactions.filter(t => isFinancialInflow(t.type_flux)).length} transactions récentes`}
             isCurrency
@@ -292,7 +292,7 @@ export const Dashboard: React.FC = () => {
           <StatCard
             title="Dépenses Totales"
             value={financialStats.totalSorties}
-            icon={<TrendingDown size={20} className="text-black" />}
+            icon={<TrendingDown size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle={`${recentTransactions.filter(t => !isFinancialInflow(t.type_flux)).length} transactions récentes`}
             isCurrency
@@ -302,7 +302,7 @@ export const Dashboard: React.FC = () => {
           <StatCard
             title="Valeur du Stock"
             value={totalStockValue}
-            icon={<Package size={20} className="text-black" />}
+            icon={<Package size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle={stockStatus === 'ready' ? `${stockAlerts} alertes stock` : undefined}
             isCurrency

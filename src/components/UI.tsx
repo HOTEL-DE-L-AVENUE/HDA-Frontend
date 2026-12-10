@@ -24,29 +24,27 @@ export const StatCard: React.FC<StatCardProps> = ({
     <div className="relative overflow-hidden bg-white border border-base rounded-2xl p-6 shadow-soft-sm hover:shadow-soft-md transition-all duration-300 group">
       <div className="absolute top-0 right-0 w-32 h-32 rounded-full blur-3xl opacity-[0.08] bg-gradient-to-br from-amber-500 to-yellow-200 group-hover:opacity-15 transition-opacity" />
       
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <p className="text-slate-500 text-sm font-medium mb-1">{title}</p>
-          <p className="text-white font-bold text-2xl mb-1" aria-live="polite">
-            {loading ? (
-              <span role="status" className="inline-flex items-center gap-2 text-sm text-slate-500">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
-                Chargement…
-              </span>
-            ) : displayValue}
-          </p>
-          {!loading && !unavailable && subtitle && <p className="text-slate-600 text-xs">{subtitle}</p>}
-          {trend !== undefined && (
-            <div className={`flex items-center gap-1 mt-2 ${trend >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {trend >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-              <span className="text-xs font-semibold">{trend >= 0 ? '+' : ''}{trend.toFixed(1)}%</span>
-              <span className="text-slate-600 text-xs">vs hier</span>
-            </div>
-          )}
-        </div>
-        <div className="w-12 h-12 rounded-xl bg-accent-4 text-accent flex items-center justify-center flex-shrink-0">
-          {icon}
-        </div>
+      <div className="min-w-0">
+        <p className="pr-12 text-slate-500 text-sm font-medium mb-1">{title}</p>
+        <p className="text-white font-bold text-xl mb-1" aria-live="polite">
+          {loading ? (
+            <span role="status" className="inline-flex items-center gap-2 text-sm text-slate-500">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
+              Chargement…
+            </span>
+          ) : displayValue}
+        </p>
+        {!loading && !unavailable && subtitle && <p className="text-slate-600 text-xs">{subtitle}</p>}
+        {trend !== undefined && (
+          <div className={`flex items-center gap-1 mt-2 ${trend >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+            {trend >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
+            <span className="text-xs font-semibold">{trend >= 0 ? '+' : ''}{trend.toFixed(1)}%</span>
+            <span className="text-slate-600 text-xs">vs hier</span>
+          </div>
+        )}
+      </div>
+      <div className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-lg bg-accent-4 text-accent">
+        {icon}
       </div>
     </div>
   );
