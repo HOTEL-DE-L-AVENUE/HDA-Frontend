@@ -1,6 +1,8 @@
 // src/vite-env.d.ts
 /// <reference types="vite/client" />
 
+declare const __APP_BUILD_DATE__: string;
+
 interface ImportMetaEnv {
   readonly VITE_API_URL: string;
   readonly VITE_ENV: string;

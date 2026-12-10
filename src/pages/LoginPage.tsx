@@ -4,6 +4,7 @@ import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import logo from '../assets/logo_s.png';
 import AuthService from '../services/authService';
+import { APP_VERSION } from '../config/appInfo';
 
 interface LoginFormData {
   email: string;
@@ -416,7 +417,7 @@ export const LoginPage: React.FC = () => {
             {/* Version */}
             <div className="text-center">
               <p className="text-subtle text-xs">
-                Version 2.0.0
+                Version {APP_VERSION}
               </p>
             </div>
           </form>

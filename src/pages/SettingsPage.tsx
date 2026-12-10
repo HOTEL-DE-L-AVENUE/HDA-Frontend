@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Settings as SettingsIcon, Lock, Bell, X, Check, AlertCircle, LogIn, LogOut, Clock, Shield, Info, User } from 'lucide-react';
 import AuthService from '../services/authService';
+import { APP_BUILD_DATE_LABEL, APP_VERSION } from '../config/appInfo';
 
 interface SettingsItem {
   label: string;
@@ -232,15 +233,15 @@ const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <p className="text-muted text-xs mb-1">Version</p>
-            <p className="text-primary text-sm font-medium">1.0.0</p>
+            <p className="text-primary text-sm font-medium">{APP_VERSION}</p>
           </div>
           <div>
             <p className="text-muted text-xs mb-1">Environnement</p>
             <p className="text-primary text-sm font-medium">Production</p>
           </div>
           <div>
-            <p className="text-muted text-xs mb-1">Dernière mise à jour</p>
-            <p className="text-primary text-sm font-medium">12 Août 2026</p>
+            <p className="text-muted text-xs mb-1">Version construite le</p>
+            <p className="text-primary text-sm font-medium">{APP_BUILD_DATE_LABEL}</p>
           </div>
         </div>
       </div>
