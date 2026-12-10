@@ -10,7 +10,6 @@ declare module "axios" {
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000",
   timeout: 30000,
-  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
     Accept: "application/json",
@@ -43,18 +42,16 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         const refreshToken = localStorage.getItem("refresh-token") || sessionStorage.getItem("refresh-token");
-        const response = await api.post(
-          "/api/auth/refresh-token",
-          refreshToken ? { refreshToken } : undefined
-        );
-        const newToken = response.data?.data?.token || response.data?.token;
+        if (!refreshToken) throw new Error("Aucun refresh token disponible");
 
-        if (newToken) {
-          const tokenStorage = localStorage.getItem("refresh-token") ? localStorage : sessionStorage;
-          tokenStorage.setItem("auth-token", newToken);
-          originalRequest.headers = originalRequest.headers || {};
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-        }
+        const response = await api.post("/api/auth/refresh-token", { refreshToken });
+        const newToken = response.data?.data?.token || response.data?.token;
+        if (!newToken) throw new Error("Nouveau jeton manquant");
+
+        const tokenStorage = localStorage.getItem("refresh-token") ? localStorage : sessionStorage;
+        tokenStorage.setItem("auth-token", newToken);
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return api(originalRequest);
       } catch (refreshError) {
         for (const key of ["auth-token", "refresh-token", "auth-session", "token", "user-data", "user", "rememberMe"]) {
