@@ -229,11 +229,7 @@ export const LoginPage: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const { user } = await AuthService.login(formData.email, formData.password);
-
-      if (formData.rememberMe) {
-        localStorage.setItem('rememberMe', 'true');
-      }
+      const { user } = await AuthService.login(formData.email, formData.password, formData.rememberMe);
 
       const roleNames: Record<string, string> = {
         admin: 'Administrateur',
@@ -384,12 +380,6 @@ export const LoginPage: React.FC = () => {
                 />
                 <span>Se souvenir de moi</span>
               </label>
-              <a 
-                href="#" 
-                className="text-accent hover:text-accent-3 transition-colors"
-              >
-                Mot de passe oublié ?
-              </a>
             </div>
 
             {/* Bouton de connexion */}

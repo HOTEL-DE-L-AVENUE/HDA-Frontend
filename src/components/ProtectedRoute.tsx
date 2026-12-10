@@ -131,6 +131,17 @@ interface ProtectedRouteProps {
 // ─────────────────────────────────────────────
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, moduleId }) => {
   const location = useLocation();
+  const [sessionInitialized, setSessionInitialized] = React.useState(AuthService.isSessionInitialized());
+  React.useEffect(() => {
+    const syncSession = () => setSessionInitialized(AuthService.isSessionInitialized());
+    window.addEventListener('auth-change', syncSession);
+    return () => window.removeEventListener('auth-change', syncSession);
+  }, []);
+
+  if (!sessionInitialized) {
+    return <div role="status" aria-label="Chargement de la session" className="min-h-screen bg-bg" />;
+  }
+
   const currentUser = AuthService.getCurrentUser();
   const isAuthenticated = AuthService.isAuthenticated();
 

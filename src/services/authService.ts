@@ -67,44 +67,18 @@ interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   user?: T;
-  token?: string;
-  refreshToken?: string;
-  refresh_token?: string;
   redirectTo?: string;
   error?: string;
-}
-
-// ----------------------------------------------------------------------
-// Stockage sécurisé
-// ----------------------------------------------------------------------
-class SecureStorage {
-  static setItem(key: string, value: string): void {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      sessionStorage.setItem(key, value);
-    }
-  }
-
-  static getItem(key: string): string | null {
-    return localStorage.getItem(key) || sessionStorage.getItem(key);
-  }
-
-  static removeItem(key: string): void {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  }
-
-  static clear(): void {
-    localStorage.clear();
-    sessionStorage.clear();
-  }
 }
 
 // ----------------------------------------------------------------------
 // AuthService
 // ----------------------------------------------------------------------
 class AuthService {
+  private static currentUser: User | null = null;
+  private static sessionInitialized = false;
+  private static restorePromise: Promise<void> | null = null;
+
   // Fonction utilitaire robuste pour parser les modules peu importe leur format (JSON, tableau, string)
   static parseModules(mod: any): string[] {
     if (!mod) return [];
@@ -124,46 +98,63 @@ class AuthService {
     return [];
   }
 
-  static async login(email: string, mot_de_passe: string): Promise<{ user: User; token: string }> {
+  static async login(email: string, mot_de_passe: string, rememberMe = false): Promise<{ user: User }> {
     try {
       const response = await api.post("/api/auth/login", {
         email,
         mot_de_passe,
-        password: mot_de_passe
+        password: mot_de_passe,
+        rememberMe,
       });
 
       const resData = response.data;
       const dataContainer = resData.data || resData;
 
-      const token = resData.token || dataContainer.token;
       const user = resData.user || dataContainer.user || dataContainer.data;
-      const refreshToken = resData.refreshToken || dataContainer.refreshToken || dataContainer.refresh_token;
 
       if (resData.success === false || dataContainer.success === false) {
         throw new Error(resData.error || resData.message || dataContainer.error || dataContainer.message || "Échec de la connexion");
       }
 
-      if (!user || !token) {
+      if (!user) {
         throw new Error("Données de connexion incomplètes reçues du serveur.");
       }
 
-      const mappedUser: User = {
-        id: user.id_admin || user.id,
-        nom: user.nom,
-        prenom: user.prenom,
-        email: user.email,
-        role: user.role,
-        actif: user.statut === 'actif' || user.actif === true,
-        module: this.parseModules(user.module),
-        created_at: user.date_creation || user.created_at,
-        updated_at: user.updated_at,
-      };
-
-      this.setAuthData(mappedUser, token, refreshToken);
-      return { user: mappedUser, token };
+      const mappedUser = this.mapUser(user);
+      this.currentUser = mappedUser;
+      this.sessionInitialized = true;
+      window.dispatchEvent(new Event("auth-change"));
+      return { user: mappedUser };
     } catch (error: any) {
       throw this.handleError(error, "Erreur lors de la connexion");
     }
+  }
+
+  static restoreSession(): Promise<void> {
+    if (this.restorePromise) return this.restorePromise;
+    this.restorePromise = (async () => {
+      this.clearLegacyAuthData();
+      try {
+        const response = await api.get("/api/auth/me");
+        const data = response.data as ApiResponse<User>;
+        const profileUser = data.user || data.data;
+        if (!profileUser) throw new Error("Profil non trouvé");
+        this.currentUser = this.mapUser(profileUser);
+      } catch (error: any) {
+        this.currentUser = null;
+        if (error.response?.status !== 401) {
+          console.error("Impossible de restaurer la session utilisateur :", error);
+        }
+      } finally {
+        this.sessionInitialized = true;
+        window.dispatchEvent(new Event("auth-change"));
+      }
+    })();
+    return this.restorePromise;
+  }
+
+  static isSessionInitialized(): boolean {
+    return this.sessionInitialized;
   }
 
   static async register(userData: {
@@ -188,38 +179,20 @@ class AuthService {
 
   static async logout(): Promise<void> {
     try {
-      const refreshToken = SecureStorage.getItem("refresh-token");
-      if (refreshToken) {
-        await api.post("/api/auth/logout", { refreshToken }).catch(() => { });
-      }
+      await api.post("/api/auth/logout");
     } finally {
-      SecureStorage.clear();
+      this.currentUser = null;
+      this.sessionInitialized = true;
+      this.clearLegacyAuthData();
       window.dispatchEvent(new Event("auth-change"));
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+      if (window.location.pathname !== "/") {
+        window.location.href = "/";
       }
     }
   }
 
-  static async refreshToken(): Promise<string> {
-    const refreshToken = SecureStorage.getItem("refresh-token");
-    if (!refreshToken) {
-      throw new Error("Aucun refresh token disponible");
-    }
-    try {
-      console.log("🔄 Rafraîchissement du token...");
-      const response = await api.post("/api/auth/refresh-token", { refreshToken });
-      const data = response.data as ApiResponse;
-      const newToken = data.token || data.data?.token;
-      if (!newToken) {
-        throw new Error(data.error || "Échec du rafraîchissement");
-      }
-      SecureStorage.setItem("auth-token", newToken);
-      return newToken;
-    } catch (error: any) {
-      this.logout();
-      throw error;
-    }
+  static async refreshToken(): Promise<void> {
+    await api.post("/api/auth/refresh-token");
   }
 
   static async getProfile(): Promise<User> {
@@ -230,7 +203,7 @@ class AuthService {
       if (!data.success || !profileUser) {
         throw new Error(data.message || "Profil non trouvé");
       }
-      return profileUser;
+      return this.mapUser(profileUser);
     } catch (error: any) {
       throw this.handleError(error, "Erreur lors du chargement du profil");
     }
@@ -264,44 +237,26 @@ class AuthService {
     }
   }
 
-  private static setAuthData(user: User, token: string, refreshToken?: string): void {
-    SecureStorage.setItem("auth-token", token);
-    if (refreshToken) {
-      SecureStorage.setItem("refresh-token", refreshToken);
-    }
-    SecureStorage.setItem("user-data", JSON.stringify(user));
-    window.dispatchEvent(new Event("auth-change"));
+  private static mapUser(user: any): User {
+    return {
+      id: user.id_admin || user.id,
+      nom: user.nom,
+      prenom: user.prenom,
+      email: user.email,
+      role: user.role,
+      actif: user.statut === 'actif' || user.actif === true,
+      module: this.parseModules(user.module),
+      created_at: user.date_creation || user.created_at,
+      updated_at: user.updated_at,
+    };
   }
 
   static getCurrentUser(): User | null {
-    try {
-      const data = SecureStorage.getItem("user-data");
-      if (!data) return null;
-      const user = JSON.parse(data) as User;
-      return {
-        id: user.id_admin || user.id,
-        nom: user.nom,
-        prenom: user.prenom,
-        email: user.email,
-        role: user.role,
-        actif: user.statut === 'actif' || user.actif,
-        module: this.parseModules(user.module),
-        created_at: user.date_creation || user.created_at,
-        updated_at: user.updated_at,
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  static getToken(): string | null {
-    return SecureStorage.getItem("auth-token");
+    return this.currentUser;
   }
 
   static isAuthenticated(): boolean {
-    const token = this.getToken();
-    const user = this.getCurrentUser();
-    return !!(token && user);
+    return this.sessionInitialized && !!this.currentUser;
   }
 
   static hasRole(requiredRole: UserRoleType | UserRoleType[]): boolean {
@@ -310,6 +265,13 @@ class AuthService {
     if (user.role === UserRole.ADMIN) return true;
     const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
     return roles.includes(user.role);
+  }
+
+  private static clearLegacyAuthData(): void {
+    for (const key of ['auth-token', 'refresh-token', 'token', 'user-data', 'user', 'rememberMe']) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
   }
 
   static getRedirectPath(): string {

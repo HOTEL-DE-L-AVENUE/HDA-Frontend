@@ -64,6 +64,10 @@ function DocumentTitle() {
 }
 
 function App() {
+  useEffect(() => {
+    void AuthService.restoreSession();
+  }, []);
+
   return (
     <ToastProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
