@@ -160,7 +160,7 @@ function App() {
                 <Route path="/casino" element={<CasinoPage />} />
               </Route>
 
-              <Route element={<ProtectedRoute moduleId="stock" allowedRoles={['admin', 'manager', 'stock_manager']} />}>
+              <Route element={<ProtectedRoute moduleId="stock" allowedRoles={['admin', 'manager', 'stock_manager', 'receptioniste', 'caisse', 'caissier', 'water', 'barman', 'serveur', 'hotesse', 'cuisine', 'croupier', 'housekeeping']} />}>
                 <Route path="/stock" element={<StockPage />} />
               </Route>
 

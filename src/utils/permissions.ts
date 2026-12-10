@@ -92,6 +92,10 @@ export function canAccessModule(
   // 2. Modules réservés strictement à l'admin
   if (ADMIN_ONLY_MODULES.includes(moduleId as ModuleType)) return false;
 
+  // The Stock page exposes transfer requests to authenticated operational roles;
+  // privileged stock editing remains protected by the API and page role checks.
+  if (moduleId === 'stock' && allowedRoles?.includes(role)) return true;
+
   // Les serveurs et hôtesses accèdent uniquement aux modules affectés à leur compte.
   if (role === 'serveur' || role === 'hotesse') return parseUserModules(user.module).includes(moduleId);
 
