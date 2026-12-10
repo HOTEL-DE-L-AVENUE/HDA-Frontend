@@ -112,11 +112,46 @@ export interface StockInventory {
   ecart: number;
   motif: string | null;
   commentaire: string | null;
-  user_id: number | null;
+  user_id?: number | null;
   regularise: boolean;
   movement_id: number | null;
   article_nom: string;
   user_nom: string | null;
+}
+
+export interface StockTransfer {
+  id: number;
+  product_id?: number;
+  item_type?: 'PRODUCT' | 'BAR_PRODUCT' | 'INGREDIENT';
+  item_id?: number;
+  article_nom: string;
+  unite: string | null;
+  source_location_id: number;
+  source_nom: string;
+  destination_location_id: number;
+  destination_nom: string;
+  quantite: number;
+  motif: string | null;
+  commentaire: string | null;
+  user_id: number | null;
+  statut?: 'EN_ATTENTE' | 'APPROUVE' | 'REFUSE';
+  demandeur_nom?: string | null;
+  responsable_nom?: string | null;
+  review_comment?: string | null;
+  user_nom?: string | null;
+  created_at?: string;
+  sortie_movement_id?: number | null;
+  entree_movement_id?: number | null;
+}
+
+export interface CentralDepotItem {
+  item_type: 'PRODUCT' | 'BAR_PRODUCT' | 'INGREDIENT';
+  item_id: number;
+  nom: string;
+  unite: string | null;
+  depot_location_id: number;
+  depot_nom: string;
+  quantite: number;
 }
 
 export interface StockArticleInput {
@@ -198,6 +233,59 @@ export const stockService = {
   async getInventories(filters?: { month?: string; cle?: string; limit?: number; offset?: number }): Promise<StockInventory[]> {
     const response = await api.get('/api/stock/inventories', { params: filters });
     return unwrap<StockInventory[]>(response) || [];
+  },
+
+  async getTransfers(filters?: { limit?: number; offset?: number }): Promise<StockTransfer[]> {
+    const response = await api.get('/api/stock/transfers', { params: filters });
+    return unwrap<StockTransfer[]>(response) || [];
+  },
+
+  async getCentralDepotItems(): Promise<CentralDepotItem[]> {
+    const response = await api.get('/api/stock/central-depots/items');
+    return unwrap<CentralDepotItem[]>(response) || [];
+  },
+
+  async updateCentralDepotItem(item: CentralDepotItem, quantite: number) {
+    const response = await api.put(
+      `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
+      { depot_location_id: item.depot_location_id, quantite }
+    );
+    return unwrap(response);
+  },
+
+  async deleteCentralDepotItem(item: CentralDepotItem) {
+    const response = await api.delete(
+      `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
+      { params: { depot_location_id: item.depot_location_id } }
+    );
+    return unwrap(response);
+  },
+
+  async getSuppliers(): Promise<Array<{ id: number; nom: string }>> {
+    const response = await api.get('/api/stock/suppliers');
+    return unwrap<Array<{ id: number; nom: string }>>(response) || [];
+  },
+
+  async receiveCentralStock(data: { item_type: CentralDepotItem['item_type']; item_id: number; depot_location_id: number; quantite: number; supplier_id?: number; reference_externe?: string; commentaire?: string }) {
+    const response = await api.post('/api/stock/central-depots/receipts', data);
+    return unwrap(response);
+  },
+
+  async createTransfer(data: {
+    item_type: CentralDepotItem['item_type'];
+    item_id: number;
+    depot_location_id: number;
+    quantite: number;
+    motif?: string;
+    commentaire?: string;
+  }): Promise<StockTransfer> {
+    const response = await api.post('/api/stock/transfers', data);
+    return unwrap<StockTransfer>(response);
+  },
+
+  async reviewTransfer(id: number, decision: 'APPROUVE' | 'REFUSE', commentaire?: string) {
+    const response = await api.put(`/api/stock/transfers/${id}/review`, { decision, commentaire });
+    return unwrap<StockTransfer>(response);
   },
 
   async getHistory(filters?: {
