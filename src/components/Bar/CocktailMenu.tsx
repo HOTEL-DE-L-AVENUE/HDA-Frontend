@@ -397,13 +397,13 @@ export const CocktailMenu: React.FC<Props> = ({
           Aucune boisson trouvée.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-2 rounded-xl border border-base bg-[#101415] p-2 shadow-md lg:grid-cols-[160px_minmax(0,1fr)]">
-          <aside className="sticky top-0 z-20 self-start border-b border-base bg-[#171b1c] pb-2 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:border-b-0 lg:border-r lg:pb-0">
+        <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-md lg:grid-cols-[160px_minmax(0,1fr)]">
+          <aside className="sticky top-0 z-20 self-start border-b border-slate-200 bg-white pb-2 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:border-b-0 lg:border-r lg:pb-0">
             <div className="flex gap-2 overflow-x-auto p-1 lg:flex-col lg:gap-1">
               {categoryNames.map((category) => {
                 const active = selectedCategory === category;
                 return (
-                  <button key={category} type="button" aria-pressed={active} onClick={() => selectCategory(category)} className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 py-3 text-left text-xs font-semibold transition lg:w-full ${active ? 'bg-red-500 text-white shadow-lg shadow-red-950/30' : 'bg-transparent text-secondary hover:bg-surface-3'}`}>
+                  <button key={category} type="button" aria-pressed={active} onClick={() => selectCategory(category)} className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 py-3 text-left text-xs font-semibold transition lg:w-full ${active ? 'bg-red-500 text-white shadow-lg shadow-red-950/30' : 'bg-transparent text-slate-700 hover:bg-slate-100'}`}>
                     <span>{category}</span>
                   </button>
                 );
@@ -413,9 +413,9 @@ export const CocktailMenu: React.FC<Props> = ({
 
           <section className="flex min-w-0 flex-col">
             {subcategoryNames.length > 1 && (
-              <div className="mb-3 flex shrink-0 gap-2 overflow-x-auto border-b border-base pb-3">
+              <div className="mb-3 flex shrink-0 gap-2 overflow-x-auto border-b border-slate-200 pb-3">
                 {subcategoryNames.map((subcategory) => (
-                  <button key={subcategory} type="button" aria-pressed={selectedSubcategory === subcategory} onClick={() => setSelectedSubcategory(subcategory)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold transition ${selectedSubcategory === subcategory ? 'bg-sky-500 text-white' : 'bg-[#30343a] text-muted hover:text-primary'}`}>
+                  <button key={subcategory} type="button" aria-pressed={selectedSubcategory === subcategory} onClick={() => setSelectedSubcategory(subcategory)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold transition ${selectedSubcategory === subcategory ? 'bg-sky-500 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'}`}>
                     {subcategory}
                   </button>
                 ))}
