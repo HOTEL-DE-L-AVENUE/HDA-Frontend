@@ -7,7 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed,
   Wine, Dices, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, Martini, UsersRound, CalendarDays, Package, ChevronDown
+  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown
 } from 'lucide-react';
 import logo from '../assets/logo_s.png';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -31,7 +31,6 @@ const navItems: NavItem[] = [
   { id: 'hotel', label: 'Hôtel', icon: <Hotel size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/hotel", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'stock_manager'] },
   { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
   { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur'] },
-  { id: 'alcool', accessModuleId: 'bar', label: 'Boissons', icon: <Martini size={20} />, iconColor: '#d0aa4d', gradient: 'from-accent to-accent-2', path: '/alcool', roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur'] },
   { id: 'casino', label: 'Casino', icon: <Dices size={20} />, iconColor: '#00e5ff', gradient: 'from-accent to-accent-2', path: "/casino", roles: ['admin', 'manager', 'caisse', 'caissier', 'croupier'] },
   { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'manager', 'stock_manager', 'receptioniste', 'caisse', 'caissier', 'water', 'barman', 'serveur', 'hotesse', 'cuisine', 'croupier', 'housekeeping'] },
   { id: 'finances', label: 'Finances', icon: <DollarSign size={20} />, iconColor: '#faff00', gradient: 'from-accent to-accent-2', path: "/finances", roles: ['admin', 'manager', 'caisse', 'caissier'] },
@@ -45,7 +44,7 @@ const desktopNavGroups: { label: string; ids: ModuleType[] }[] = [
   { label: 'PILOTAGE', ids: ['dashboard', 'planning'] },
   { label: 'HÔTEL', ids: ['hotel'] },
   { label: 'RELATION CLIENT', ids: ['clients'] },
-  { label: 'VENTES', ids: ['restaurant', 'bar', 'alcool', 'casino'] },
+  { label: 'VENTES', ids: ['restaurant', 'bar', 'casino'] },
   { label: 'GESTION', ids: ['finances', 'stock', 'rh', 'utilisateurs'] },
 ];
 
