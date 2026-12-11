@@ -125,8 +125,17 @@ export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
 export const getHiddenRestaurantOrderIds = () =>
   api.get<ApiResponse<number[]>>('/api/restaurant/history/exclusions').then(res => res.data.data ?? []);
 
-export const hideRestaurantOrder = (orderId: number) =>
-  api.delete<ApiResponse<{ order_id: number; hidden: boolean }>>(`/api/restaurant/history/orders/${orderId}`);
+export const RESTAURANT_HIDDEN_SALES_CHANGED_EVENT = 'restaurant-hidden-sales-changed';
+
+const notifyRestaurantHiddenSalesChanged = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(RESTAURANT_HIDDEN_SALES_CHANGED_EVENT));
+};
+
+export const hideRestaurantOrder = async (orderId: number) => {
+  const response = await api.delete<ApiResponse<{ order_id: number; hidden: boolean }>>(`/api/restaurant/history/orders/${orderId}`);
+  notifyRestaurantHiddenSalesChanged();
+  return response.data;
+};
 
 // Fetch printable invoice HTML as text (uses api client so auth headers are included)
 export const getInvoiceHtml = (id: number) =>
@@ -376,8 +385,11 @@ export interface ProductHistoryItem {
 export const getProductHistory = (params: { dateFrom?: string; dateTo?: string; productName?: string }) =>
   api.get<ApiResponse<ProductHistoryItem[]>>('/api/restaurant/product-history', { params }).then(res => res.data);
 
-export const hideProductHistoryEntry = (data: { product_id: number; date_vente: string }) =>
-  api.delete<ApiResponse<{ product_id: number; date_vente: string; hidden: boolean }>>('/api/restaurant/product-history', { data });
+export const hideProductHistoryEntry = async (data: { product_id: number; date_vente: string }) => {
+  const response = await api.delete<ApiResponse<{ product_id: number; date_vente: string; hidden: boolean }>>('/api/restaurant/product-history', { data });
+  notifyRestaurantHiddenSalesChanged();
+  return response.data;
+};
 
 export const getMonthlySalesReport = async (year: number): Promise<MonthlyProductSalesItem[]> => {
   const { data } = await api.get<ApiResponse<MonthlyProductSalesItem[]>>(`/api/restaurant/sales-report/${year}`);

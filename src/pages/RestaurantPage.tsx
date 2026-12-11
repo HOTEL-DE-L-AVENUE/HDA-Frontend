@@ -113,11 +113,29 @@ export const RestaurantPage: React.FC = () => {
   const [alcoholDrinks, setAlcoholDrinks] = useState<BarProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [hiddenRestaurantOrderIds, setHiddenRestaurantOrderIds] = useState<Set<number>>(new Set());
   const [clients, setClients] = useState<Client[]>([]);
   const [restaurantStock, setRestaurantStock] = useState<Array<{ quantite: number; unite?: string }>>([]);
   const ordersRequestVersion = useRef(0);
   const tablesRequestVersion = useRef(0);
   const catalogRequestVersion = useRef(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    const refreshHiddenOrders = () => {
+      void restaurantService.getHiddenRestaurantOrderIds()
+        .then((ids) => {
+          if (isMounted) setHiddenRestaurantOrderIds(new Set(ids.map(Number)));
+        })
+        .catch((error) => console.error('Erreur chargement des commandes exclues des ventes Restaurant:', error));
+    };
+    refreshHiddenOrders();
+    window.addEventListener(restaurantService.RESTAURANT_HIDDEN_SALES_CHANGED_EVENT, refreshHiddenOrders);
+    return () => {
+      isMounted = false;
+      window.removeEventListener(restaurantService.RESTAURANT_HIDDEN_SALES_CHANGED_EVENT, refreshHiddenOrders);
+    };
+  }, []);
 
   // Modales
   const [showOrderModal, setShowOrderModal] = useState(false);
@@ -796,11 +814,12 @@ export const RestaurantPage: React.FC = () => {
   };
 
   // ---------- Statistiques ----------
+  const ordersForStats = orders.filter((order) => !hiddenRestaurantOrderIds.has(Number(order.id)));
   const stats: any[] = [
-    { label: 'Total Commandes', value: orders.length, icon: <ShoppingCart size={20} className="text-black" /> },
-    { label: 'En cours de traitement', value: orders.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
-    { label: 'Payées', value: orders.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').length, icon: <CheckCircle size={20} className="text-black" /> },
-    { label: 'CA Journée', value: formatCurrency(orders.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').reduce((sum, o) => sum + o.montant_total, 0)), icon: <TrendingUp size={20} className="text-black" /> },
+    { label: 'Total Commandes', value: ordersForStats.length, icon: <ShoppingCart size={20} className="text-black" /> },
+    { label: 'En cours de traitement', value: ordersForStats.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
+    { label: 'Payées', value: ordersForStats.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').length, icon: <CheckCircle size={20} className="text-black" /> },
+    { label: 'CA Journée', value: formatCurrency(ordersForStats.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').reduce((sum, o) => sum + o.montant_total, 0)), icon: <TrendingUp size={20} className="text-black" /> },
   ];
 
   return (

@@ -635,11 +635,20 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // Hôtel : la carte reflète la caisse ouverte (transactions non clôturées) ; le résumé
   // global /finance/summary inclut aussi les opérations déjà clôturées.
   const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
+  const restaurantSalesTotal = isRestaurant && moduleStockSummary
+    ? Number(moduleStockSummary.entrees || 0)
+    : backendEntrees;
   const solde = isHotel
     ? hotelTotalEntrees - hotelSupplierOutflow
-    : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
+    : isBackendCaisse ? (isRestaurant ? restaurantSalesTotal : backendEntrees) - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
-    ? (isHotel ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
+    ? (isHotel
+      ? hotelTotalEntrees
+      : isRestaurant && moduleStockSummary
+        // Le résumé Restaurant contient les paiements non masqués de l'inventaire.
+        // Éviter de réintégrer une vente supprimée via d'anciennes lignes brutes du grand livre.
+        ? restaurantSalesTotal
+        : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
     : localCaisse.entrees;
   const sorties = isHotel ? hotelSupplierOutflow : isBackendCaisse ? sortiesStock : localCaisse.sorties;
 
