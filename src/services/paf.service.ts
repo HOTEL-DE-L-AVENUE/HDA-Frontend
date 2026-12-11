@@ -75,5 +75,7 @@ export const getPafHistory = () =>
 
 export const deletePafHistory = () => api.delete('/api/paf/history');
 
+export const deletePafClosure = (id: number) => api.delete(`/api/paf/closures/${id}`);
+
 export const getPafClosure = (id: number) =>
   api.get<ApiResponse<PafClosure>>(`/api/paf/closures/${id}`).then((response) => response.data.data);

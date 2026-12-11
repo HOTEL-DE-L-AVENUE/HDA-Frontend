@@ -37,6 +37,7 @@ import { normalizeBarTables } from '../utils/barTables';
 export const BarPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
+  const userIsManager = String(currentUser?.role || '').toLowerCase() === 'manager';
   const userIsCashier = isCashier(currentUser);
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
@@ -526,9 +527,9 @@ export const BarPage: React.FC = () => {
         />
       )}
 
-      {userIsAdmin && activeTab === 'historique' && <BarHistory />}
+      {(userIsAdmin || userIsManager) && activeTab === 'historique' && <BarHistory />}
 
-      {userIsAdmin && activeTab === 'historique-produits' && <ProductHistory />}
+      {(userIsAdmin || userIsManager) && activeTab === 'historique-produits' && <ProductHistory />}
 
       {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
         <div className="w-full">

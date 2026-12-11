@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, History, RefreshCw } from 'lucide-react';
+import { CalendarDays, History, RefreshCw, Trash2 } from 'lucide-react';
 import { Button, Input, Modal, Select } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Order } from '../types';
 import type { RestaurantHistoryPayment } from '../../../types/restaurant';
+import AuthService from '../../../services/authService';
+import { isAdmin, isManager } from '../../../utils/permissions';
 
 interface HistoryTabProps {
   orders: Order[];
@@ -32,6 +34,10 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
+  const [pendingHideOrderId, setPendingHideOrderId] = useState<number | null>(null);
+  const [isHidingOrder, setIsHidingOrder] = useState(false);
+  const currentUser = AuthService.getCurrentUser();
+  const canDeleteSales = isAdmin(currentUser) || isManager(currentUser);
 
   useEffect(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
@@ -83,6 +89,21 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       setCorrectionError(correctionFailure?.response?.data?.error?.message || correctionFailure?.response?.data?.message || correctionFailure?.message || 'La correction n’a pas pu être enregistrée.');
     } finally {
       setIsCorrecting(false);
+    }
+  };
+
+  const hideOrder = async () => {
+    if (pendingHideOrderId === null || isHidingOrder) return;
+    setIsHidingOrder(true);
+    try {
+      await restaurantService.hideRestaurantOrder(pendingHideOrderId);
+      setPendingHideOrderId(null);
+      setRefreshVersion((version) => version + 1);
+    } catch (hideError) {
+      console.error('Erreur masquage commande historique Restaurant:', hideError);
+      setError('Impossible de supprimer cette commande des historiques liés.');
+    } finally {
+      setIsHidingOrder(false);
     }
   };
 
@@ -153,6 +174,11 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                             Corriger
                           </button>
                         )}
+                        {canDeleteSales && (
+                          <button type="button" className="rounded-lg p-1.5 text-muted hover:bg-red-500/10 hover:text-red-400" title="Supprimer des historiques liés" aria-label={`Supprimer la commande ${payment.order_id} des historiques liés`} onClick={() => setPendingHideOrderId(Number(payment.order_id))}>
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </span>
                     </div>
                     {payment.correction_reason && <p className="border-b border-base px-4 py-2 text-xs text-amber-300">Correction : {payment.correction_reason}</p>}
@@ -216,6 +242,15 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
             <Button type="button" disabled={isCorrecting || !correctionReason.trim()} onClick={() => void submitCorrection()} className="flex-1">
               {isCorrecting ? 'Enregistrement...' : 'Confirmer la correction'}
             </Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal isOpen={pendingHideOrderId !== null} onClose={() => { if (!isHidingOrder) setPendingHideOrderId(null); }} title="Confirmer la suppression" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">La commande #{pendingHideOrderId} sera masquée de la caisse, de l’inventaire des ventes et de Finance. Les paiements resteront conservés.</p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={isHidingOrder} onClick={() => setPendingHideOrderId(null)}>Annuler</Button>
+            <Button type="button" disabled={isHidingOrder} onClick={() => void hideOrder()}>{isHidingOrder ? 'Suppression...' : 'Supprimer'}</Button>
           </div>
         </div>
       </Modal>

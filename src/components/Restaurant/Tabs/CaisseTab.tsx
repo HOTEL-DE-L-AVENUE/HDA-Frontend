@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CaisseManager } from '../../StockManager';
-import { useState } from 'react';
 import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
+import * as restaurantService from '../../../services/restaurantService';
+import AuthService from '../../../services/authService';
+import { isAdmin, isManager } from '../../../utils/permissions';
 
 interface CaisseTabProps {
   orders?: any[];
@@ -17,6 +19,20 @@ interface CaisseTabProps {
 
 export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onCloseAllOrders, onRefresh, onInvoice }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
+  const [hiddenOrderIds, setHiddenOrderIds] = useState<number[]>([]);
+  const currentUser = AuthService.getCurrentUser();
+  const canDeleteSales = isAdmin(currentUser) || isManager(currentUser);
+
+  useEffect(() => {
+    void restaurantService.getHiddenRestaurantOrderIds().then(setHiddenOrderIds).catch((error) => {
+      console.error('Erreur chargement des suppressions de caisse Restaurant:', error);
+    });
+  }, [orders]);
+
+  const hideOrder = async (orderId: number) => {
+    await restaurantService.hideRestaurantOrder(orderId);
+    setHiddenOrderIds((current) => current.includes(orderId) ? current : [...current, orderId]);
+  };
   const paymentOrder = orders.find((order) => Number(order.id) === paymentOrderId) || null;
   const getOrderClientName = (order: any) => {
     const clientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim();
@@ -48,7 +64,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
     return itemTotal > 0 ? itemTotal : Number(order.montant_total || order.total || 0);
   };
 
-  const allOrders = orders.filter((order) => order.statut !== 'ANNULEE').map((order) => ({
+  const allOrders = orders.filter((order) => order.statut !== 'ANNULEE' && !hiddenOrderIds.includes(Number(order.id))).map((order) => ({
     id: Number(order.id),
     client: getOrderClientName(order),
     creator: getOrderCreatorName(order),
@@ -73,6 +89,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         title="Caisse Restaurant"
         gradient="from-accent to-accent-2"
         allOrders={allOrders}
+        onHideOrder={canDeleteSales ? hideOrder : undefined}
         pendingOrders={orders.filter((order) => order.statut === 'SERVIE').map((order) => ({
           id: Number(order.id),
           client: getOrderClientName(order),

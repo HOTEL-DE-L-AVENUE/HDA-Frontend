@@ -225,8 +225,9 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
     return tabs.filter(t => ['caisse', 'commandes', 'menu'].includes(t.id) || t.id.includes('caisse'));
   }
 
-  // Historique Bar et Inventaire réservés uniquement à l'admin.
-  const visibleTabs = tabs.filter(t => t.id !== 'historique' && t.id !== 'historique-produits' && t.id !== 'inventory');
+  // Les historiques Bar sont accessibles à l'admin et au manager.
+  const canViewBarHistory = role === 'manager';
+  const visibleTabs = tabs.filter(t => canViewBarHistory || (t.id !== 'historique' && t.id !== 'historique-produits' && t.id !== 'inventory'));
 
   // 2. Barman : UNIQUEMENT l'onglet commandes
   if (role === 'water' || role === 'barman') {
