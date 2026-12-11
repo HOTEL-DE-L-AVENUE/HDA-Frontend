@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Package, Search, TrendingUp } from 'lucide-react';
+import { CalendarDays, Package, Search, TrendingUp, Trash2 } from 'lucide-react';
 import api from '../../lib/api';
+import AuthService from '../../services/authService';
+import { isAdmin } from '../../utils/permissions';
 
 const getToday = () => new Date().toISOString().slice(0, 10);
 const getFirstDayOfMonth = () => {
@@ -21,6 +23,9 @@ interface HistoryItem {
   quantite_totale: number;
   montant_total: number;
   type_mouvement: 'ENTREE' | 'SORTIE' | 'AJUSTEMENT';
+  product_id: number;
+  reference_id?: number | null;
+  movement_ids: number[];
   source?: string;
   nb_operations?: number;
 }
@@ -39,6 +44,10 @@ export const HotelProductHistory: React.FC = () => {
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingHistoryDelete, setPendingHistoryDelete] = useState<HistoryItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const currentUser = AuthService.getCurrentUser();
+  const canDeleteSales = isAdmin(currentUser);
 
   const loadHistory = async (filters = { dateFrom, dateTo, productName }) => {
     setLoading(true);
@@ -60,6 +69,9 @@ export const HotelProductHistory: React.FC = () => {
       const historyItems: HistoryItem[] = movements.map((m: any) => ({
         date_vente: m.date_consommation,
         produit: m.produit,
+        product_id: Number(m.product_id),
+        reference_id: m.reference_id == null ? null : Number(m.reference_id),
+        movement_ids: Array.isArray(m.movement_ids) ? m.movement_ids.map(Number) : [],
         categorie: m.categorie,
         quantite_totale: m.quantite_totale,
         montant_total: 0, // Stock movements don't have monetary value like bar sales
@@ -74,6 +86,27 @@ export const HotelProductHistory: React.FC = () => {
       setError("Impossible de charger l'historique des produits.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const hideHistoryEntry = async () => {
+    if (!pendingHistoryDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      if (pendingHistoryDelete.source === 'MINIBAR_CONSUMPTION' && pendingHistoryDelete.reference_id) {
+        await api.delete(`/api/hebergement/history/MINIBAR/${pendingHistoryDelete.reference_id}`);
+      } else {
+        await api.delete('/api/hebergement/history/stock-movements', {
+          data: { movementIds: pendingHistoryDelete.movement_ids },
+        });
+      }
+      setPendingHistoryDelete(null);
+      await loadHistory();
+    } catch (deleteError) {
+      console.error('Erreur masquage consommation minibar:', deleteError);
+      setError('Impossible de masquer cette consommation liée.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -240,7 +273,7 @@ export const HotelProductHistory: React.FC = () => {
               <ul className="space-y-1.5">
                 {group.items.map((item) => (
                   <li
-                    key={`${group.date}-${item.produit}`}
+                    key={`${group.date}-${item.product_id}-${item.source}-${item.reference_id ?? 'none'}`}
                     className="flex items-center justify-between gap-3 text-sm"
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -260,12 +293,33 @@ export const HotelProductHistory: React.FC = () => {
                       <strong className={`shrink-0 ${item.type_mouvement === 'ENTREE' ? 'text-emerald-400' : item.type_mouvement === 'SORTIE' ? 'text-amber-400' : 'text-blue-400'}`}>
                         {item.type_mouvement === 'ENTREE' ? 'Entrée' : item.type_mouvement === 'SORTIE' ? 'Sortie' : 'Ajustement'}
                       </strong>
+                      {canDeleteSales && (
+                        <button type="button" onClick={() => setPendingHistoryDelete(item)} disabled={isDeleting} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50" title="Supprimer cette ligne d’historique" aria-label={`Supprimer l’historique de ${item.produit}`}>
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </li>
                 ))}
               </ul>
             </article>
           ))}
+        </div>
+      )}
+      {pendingHistoryDelete && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm space-y-4 rounded-xl border border-base bg-surface p-5 shadow-xl">
+            <h3 className="font-semibold text-primary">Confirmer la suppression</h3>
+            <p className="text-sm text-secondary">
+              {pendingHistoryDelete.source === 'MINIBAR_CONSUMPTION'
+                ? `Masquer la consommation minibar de « ${pendingHistoryDelete.produit} » dans l’inventaire, l’historique, la caisse et Finance ? Les mouvements restent enregistrés.`
+                : `Supprimer cette ligne d’historique de stock pour « ${pendingHistoryDelete.produit} » ? Le stock actuel ne sera pas modifié.`}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={isDeleting} onClick={() => setPendingHistoryDelete(null)} className="rounded-lg border border-base px-3 py-2 text-sm text-secondary">Annuler</button>
+              <button type="button" disabled={isDeleting} onClick={() => void hideHistoryEntry()} className="rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">{isDeleting ? 'Suppression...' : 'Supprimer'}</button>
+            </div>
+          </div>
         </div>
       )}
     </section>

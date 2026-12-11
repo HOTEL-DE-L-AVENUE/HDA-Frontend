@@ -181,6 +181,12 @@ export const getBarHistory = async () => {
   const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/history');
   return Array.isArray(response) ? response : response.data ?? [];
 };
+export const getBarHistoryExclusions = async (): Promise<Array<{ entry_type: string; entry_key: string }>> => {
+  const response = await get<Array<{ entry_type: string; entry_key: string }> | { data?: Array<{ entry_type: string; entry_key: string }> }>('/history/exclusions');
+  return Array.isArray(response) ? response : response.data ?? [];
+};
+export const hideBarHistoryEntry = (entry_type: 'cash_order' | 'room_charge', entry_key: string) =>
+  api.delete(`${BASE}/history/exclusions`, { data: { entry_type, entry_key } });
 export type BarDailyReport = {
   id: number;
   reportDate: string;
@@ -232,6 +238,9 @@ export const getProductHistory = async (params: { dateFrom?: string; dateTo?: st
   return [];
 };
 
+export const deleteProductHistoryEntry = (data: { product_id: number; date_vente: string }) =>
+  api.delete(`${BASE}/product-history`, { data });
+
 export const getMonthlySalesReport = async (year: number): Promise<MonthlyProductSalesItem[]> => {
   const response = await get<MonthlyProductSalesItem[] | { success?: boolean; message?: string; data?: MonthlyProductSalesItem[] }>(`/sales-report/${year}`);
   if (Array.isArray(response)) return response;
@@ -249,7 +258,7 @@ const barService = {
   getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarDailyReport, saveBarDailyReport,
   createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
-  getProductHistory, getMonthlySalesReport,
+  getProductHistory, deleteProductHistoryEntry, getMonthlySalesReport,
 };
 
 export default barService;

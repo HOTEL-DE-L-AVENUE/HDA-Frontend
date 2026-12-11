@@ -1,6 +1,6 @@
 // hotel/RoomList.tsx
 import React, { useState, useEffect, useCallback } from 'react';
-import { HousekeepingTask, Room, RoomMaintenance, RoomType, Reservation } from '../../types/hotel.types';
+import { HousekeepingTask, Room, RoomEquipment, RoomMaintenance, RoomType, Reservation } from '../../types/hotel.types';
 import {
   DoorOpen,
   Edit,
@@ -17,7 +17,9 @@ import {
   XCircle,
   Settings,
   Wrench,
-  Brush
+  Brush,
+  Eye,
+  PackageCheck
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/data';
 import { RoomStatusModal } from './Modal/RoomStatusModal';
@@ -26,6 +28,10 @@ import { useReservations } from '../../hooks/useReservations';
 import { roomTypeService } from '../../services/room.service';
 import { housekeepingService } from '../../services/housekeeping.service';
 import { maintenanceService } from '../../services/maintenance.service';
+import { useEquipment } from '../../hooks/useEquipment';
+import AuthService from '../../services/authService';
+import { isAdmin, isManager } from '../../utils/permissions';
+import { toast } from 'react-hot-toast';
 
 interface RoomListProps {
   rooms?: Room[];
@@ -50,6 +56,14 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
   } = useRooms();
 
   const { reservations, loading: reservationsLoading } = useReservations();
+  const {
+    equipments: hotelEquipments,
+    roomEquipments,
+    loading: equipmentLoading,
+    deleteRoomEquipment,
+  } = useEquipment();
+  const currentUser = AuthService.getCurrentUser();
+  const canManageRoomEquipment = isAdmin(currentUser) || isManager(currentUser);
 
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [activeHousekeepingTasks, setActiveHousekeepingTasks] = useState<HousekeepingTask[]>([]);
@@ -62,6 +76,9 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [isNavigationModalOpen, setIsNavigationModalOpen] = useState(false);
   const [navigationRoom, setNavigationRoom] = useState<Room | null>(null);
+  const [detailsRoom, setDetailsRoom] = useState<Room | null>(null);
+  const [assignmentToRemove, setAssignmentToRemove] = useState<RoomEquipment | null>(null);
+  const [isRemovingAssignment, setIsRemovingAssignment] = useState(false);
 
   // États pour la recherche et le filtrage
   const [searchTerm, setSearchTerm] = useState('');
@@ -191,6 +208,10 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
 
     return matchesSearch && matchesStatus && matchesType && matchesDateRange;
   });
+  const detailsAssignments = detailsRoom
+    ? roomEquipments.filter((item) => item.room_id === detailsRoom.id)
+    : [];
+  const detailsAssignedQuantity = detailsAssignments.reduce((sum, item) => sum + Number(item.quantite || 0), 0);
 
   // Statistiques des chambres
   const stats = {
@@ -246,6 +267,20 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
       console.error('❌ Erreur lors de la suppression:', error);
     } finally {
       setProcessingId(null);
+    }
+  };
+
+  const handleRemoveRoomAssignment = async () => {
+    if (!assignmentToRemove) return;
+    setIsRemovingAssignment(true);
+    try {
+      await deleteRoomEquipment(assignmentToRemove.id);
+      toast.success(`${assignmentToRemove.quantite} unité${assignmentToRemove.quantite > 1 ? 's' : ''} retirée${assignmentToRemove.quantite > 1 ? 's' : ''} de la chambre et retournée${assignmentToRemove.quantite > 1 ? 's' : ''} au stock.`);
+      setAssignmentToRemove(null);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Impossible de retourner cet équipement au stock.');
+    } finally {
+      setIsRemovingAssignment(false);
     }
   };
 
@@ -512,6 +547,18 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
                         <span className="text-muted text-sm font-normal ml-1">/nuit</span>
                       </div>
                       <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDetailsRoom(room);
+                          }}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-info/30 bg-info/5 text-info transition hover:bg-info/15 focus:outline-none focus:ring-2 focus:ring-info/30"
+                          title={`Voir les détails de la chambre ${room.numero}`}
+                          aria-label={`Voir les détails de la chambre ${room.numero}`}
+                        >
+                          <Eye size={17} />
+                        </button>
                         {/* Bouton Modifier */}
                         <button
                           type="button"
@@ -560,6 +607,135 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
           room={selectedRoom}
           onStatusChange={handleModalStatusChange}
         />
+      )}
+
+      {detailsRoom && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setDetailsRoom(null)}>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="room-details-title"
+            className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-base bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-start justify-between border-b border-base bg-[#f8f6f1] px-4 py-5 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent sm:h-14 sm:w-14">
+                  <DoorOpen size={25} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Fiche de chambre</p>
+                  <h3 id="room-details-title" className="mt-0.5 truncate text-xl font-bold text-primary sm:text-2xl">Chambre {detailsRoom.numero}</h3>
+                  <p className="mt-0.5 truncate text-sm text-secondary">{getRoomTypeName(detailsRoom)}</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={`max-w-24 rounded-full border px-2 py-1 text-center text-[10px] font-semibold leading-tight sm:max-w-none sm:px-3 sm:text-xs ${statusColors[getPrimaryRoomStatus(detailsRoom)] || 'border-base bg-white text-secondary'}`}>
+                  {statusLabels[getPrimaryRoomStatus(detailsRoom)] || getPrimaryRoomStatus(detailsRoom)}
+                </span>
+                <button type="button" onClick={() => setDetailsRoom(null)} aria-label="Fermer" className="rounded-xl p-2 text-muted transition hover:bg-white hover:text-primary">
+                  <XCircle size={19} />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-5 p-4 sm:p-6">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                <div className="rounded-2xl border border-base bg-white p-3 sm:p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted">Capacité</p>
+                  <p className="mt-1 text-base font-bold text-primary sm:text-lg">{detailsRoom.capacite ?? '—'}<span className="ml-1 text-xs font-medium text-secondary">pers.</span></p>
+                </div>
+                <div className="rounded-2xl border border-base bg-white p-3 sm:p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted">Étage</p>
+                  <p className="mt-1 text-base font-bold text-primary sm:text-lg">{detailsRoom.etage ?? '—'}</p>
+                </div>
+                <div className="col-span-2 rounded-2xl border border-accent/20 bg-accent/5 p-3 sm:col-span-1 sm:p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-secondary">Tarif par nuit</p>
+                  <p className="mt-1 text-base font-bold text-accent sm:text-lg">{formatCurrency(detailsRoom.prix_nuit || 0)}</p>
+                </div>
+              </div>
+
+              <section className="overflow-hidden rounded-2xl border border-base bg-white">
+                <div className="flex flex-col gap-2 border-b border-base bg-surface-2/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <div>
+                    <h4 className="font-semibold text-primary">Équipements affectés</h4>
+                    <p className="mt-0.5 text-xs text-muted">Répartition par emplacement dans la chambre.</p>
+                  </div>
+                  <span className="self-start rounded-full bg-white px-3 py-1 text-xs font-semibold text-accent shadow-sm sm:self-auto">
+                    {detailsAssignedQuantity} unité{detailsAssignedQuantity > 1 ? 's' : ''} · {detailsAssignments.length} ligne{detailsAssignments.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+                {equipmentLoading ? (
+                  <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted"><Loader size={16} className="animate-spin" /> Chargement des équipements...</div>
+                ) : detailsAssignments.length === 0 ? (
+                  <div className="p-7 text-center sm:p-9">
+                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface-2 text-muted"><Wrench size={19} /></div>
+                    <p className="mt-3 text-sm font-medium text-primary">Aucun équipement affecté</p>
+                    <p className="mt-1 text-xs text-muted">Les équipements ajoutés apparaîtront ici.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4 p-3 sm:p-4">
+                    {(['CHAMBRE', 'SALLE_DE_BAIN'] as const).map((zone) => {
+                      const zoneAssignments = detailsAssignments.filter((item) => (item.zone || 'CHAMBRE') === zone);
+                      if (zoneAssignments.length === 0) return null;
+                      return (
+                        <div key={zone}>
+                          <div className="mb-2 flex items-center gap-2 px-1">
+                            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                            <h5 className="text-xs font-semibold uppercase tracking-wider text-secondary">{zone === 'CHAMBRE' ? 'Dans la chambre' : 'Salle de bain'}</h5>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {zoneAssignments.map((item) => {
+                              const equipment = hotelEquipments.find((entry) => entry.id === item.equipment_id);
+                              return (
+                                <article key={item.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-base bg-white p-3 transition hover:border-accent/40">
+                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Wrench size={17} /></div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-semibold text-primary">{equipment?.nom || item.equipment?.nom || `Équipement #${item.equipment_id}`}</p>
+                                    <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.statut === 'BON' ? 'bg-success/10 text-success' : item.statut === 'EN_PANNE' ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-secondary'}`}>
+                                      {item.statut.replace('_', ' ')}
+                                    </span>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <p className="text-base font-bold text-primary">{item.quantite}</p>
+                                    <p className="text-[10px] text-muted">unité{item.quantite > 1 ? 's' : ''}</p>
+                                  </div>
+                                  {canManageRoomEquipment && <button type="button" onClick={() => setAssignmentToRemove(item)} aria-label={`Retourner ${equipment?.nom || 'cet équipement'} au stock`} title="Retirer de la chambre et retourner au stock" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-danger/10 hover:text-danger"><Trash2 size={16} /></button>}
+                                </article>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-base pt-4 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setDetailsRoom(null)} className="min-h-11 w-full rounded-xl border border-base px-4 text-sm font-medium text-secondary hover:bg-surface-2 sm:w-auto">Fermer</button>
+                {onViewEquipment && <button type="button" onClick={() => { onViewEquipment(detailsRoom); setDetailsRoom(null); }} className="min-h-11 w-full rounded-xl bg-accent px-4 text-sm font-semibold text-white hover:bg-amber-800 sm:w-auto">Gérer les équipements</button>}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {assignmentToRemove && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-base bg-white p-5 shadow-2xl sm:p-6">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-accent/10 text-accent"><PackageCheck size={21} /></div>
+            <h3 className="text-center text-lg font-bold text-primary">Retourner au stock ?</h3>
+            <p className="mt-2 text-center text-sm text-secondary">
+              {hotelEquipments.find((entry) => entry.id === assignmentToRemove.equipment_id)?.nom || 'Équipement'} · Chambre {detailsRoom?.numero} · {assignmentToRemove.quantite} unité{assignmentToRemove.quantite > 1 ? 's' : ''}
+            </p>
+            <p className="mt-2 text-center text-xs text-muted">L’équipement sera retiré de cette chambre et sa quantité sera réintégrée au stock hôtel.</p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+              <button type="button" onClick={() => setAssignmentToRemove(null)} disabled={isRemovingAssignment} className="min-h-10 flex-1 rounded-xl border border-base px-4 text-sm font-medium text-secondary hover:bg-surface-2 disabled:opacity-50">Annuler</button>
+              <button type="button" onClick={handleRemoveRoomAssignment} disabled={isRemovingAssignment} className="min-h-10 flex-1 rounded-xl bg-accent px-4 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50">{isRemovingAssignment ? 'Retour en cours…' : 'Confirmer le retour'}</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Delete Confirmation Modal */}

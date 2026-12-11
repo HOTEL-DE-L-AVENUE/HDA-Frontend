@@ -284,7 +284,7 @@ export const Dashboard: React.FC = () => {
             value={financialStats.totalEntrees}
             icon={<TrendingUp size={16} className="text-black" />}
             gradient="from-accent to-accent-2"
-            subtitle={`${recentTransactions.filter(t => isFinancialInflow(t.type_flux)).length} transactions récentes`}
+            subtitle="Ventes encaissées, toutes périodes"
             isCurrency
             loading={financialStatus === 'loading'}
             unavailable={financialStatus === 'error'}

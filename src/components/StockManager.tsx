@@ -82,10 +82,10 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
         product_id: p.product_id,
         nom: p.product_nom || p.nom,
         categorie: p.category_name || (p.category_id ? `Catégorie ${p.category_id}` : 'Stock'),
-        quantite: p.quantite || 0,
+        quantite: Number(p.quantite) || 0,
         unite: p.product_unite || p.unite || 'unités',
         prix: p.prix_vente || 0,
-        seuil_minimum: p.seuil_minimum ?? 5,
+        seuil_minimum: Number(p.seuil_minimum ?? 5),
       }));
       setStockItems(mappedItems);
     } catch (err) {
@@ -168,7 +168,8 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
     setLoading(true);
     setError(null);
     try {
-      await api.delete(`/api/stock/stocks/${item.id}`);
+      if (isHotel) await api.delete(`/api/hebergement/stock/${item.id}`);
+      else await api.delete(`/api/stock/stocks/${item.id}`);
       await fetchData();
     } catch (err) {
       setError('Erreur lors de la suppression');
@@ -210,9 +211,10 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
 
   // Calcul du statut
   const getStatus = (item: StockItem) => {
-    const quantite = item.quantite || 0;
-    const seuil = item.seuil_minimum || 5;
-    if (quantite === 0) return 'epuise';
+    const quantite = Number(item.quantite);
+    const seuilValue = Number(item.seuil_minimum);
+    const seuil = Number.isFinite(seuilValue) ? seuilValue : 5;
+    if (!Number.isFinite(quantite) || quantite <= 0) return 'epuise';
     if (quantite <= seuil) return 'faible';
     return 'disponible';
   };
@@ -285,14 +287,14 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
       label: '',
       render: (item: StockItem) => (
         <div className="flex gap-2">
-          <button 
+          <button
             onClick={() => openEditModal(item)} 
             className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
             title="Modifier la quantité"
           >
             <Edit2 size={14} />
           </button>
-          <button 
+          <button
             onClick={() => handleDelete(item)} 
             className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all"
             title="Supprimer"
@@ -490,6 +492,8 @@ interface CaisseManagerProps {
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
   onCreateBarOrder?: () => void;
+  onHideOrder?: (orderId: number) => Promise<void> | void;
+  onHideHotelSale?: (transaction: { reference_id: number | null; ref_flux_global: string | null }) => Promise<void> | void;
 }
 
 const getHotelCashRegisterSnapshot = (transactions: FinancialTransaction[]) => {
@@ -532,9 +536,12 @@ const isServedOrder = (order: { statut?: string }) => (order.statut || '')
   .trim()
   .toUpperCase() === 'SERVIE';
 
-export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder }) => {
+export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
   const [showModal, setShowModal] = useState(false);
+  const [orderToHide, setOrderToHide] = useState<number | null>(null);
+  const [hotelSaleToHide, setHotelSaleToHide] = useState<{ reference_id: number | null; ref_flux_global: string | null } | null>(null);
+  const [isHidingOrder, setIsHidingOrder] = useState(false);
   const [form, setForm] = useState({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
   const [backendTransactions, setBackendTransactions] = useState<FinancialTransaction[]>([]);
   const [hotelLedgerTransactions, setHotelLedgerTransactions] = useState<FinancialTransaction[]>([]);
@@ -621,17 +628,20 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const hotelTotalSorties = hotelLedgerTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
+  const hotelSupplierOutflow = moduleStockSummary
+    ? Number(moduleStockSummary.sorties || 0)
+    : hotelTotalSorties;
   const localCaisse = getModuleCaisseSolde(module);
   // Hôtel : la carte reflète la caisse ouverte (transactions non clôturées) ; le résumé
   // global /finance/summary inclut aussi les opérations déjà clôturées.
   const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
   const solde = isHotel
-    ? hotelTotalEntrees - hotelTotalSorties
+    ? hotelTotalEntrees - hotelSupplierOutflow
     : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
     ? (isHotel ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
     : localCaisse.entrees;
-  const sorties = isHotel ? hotelTotalSorties : isBackendCaisse ? sortiesStock : localCaisse.sorties;
+  const sorties = isHotel ? hotelSupplierOutflow : isBackendCaisse ? sortiesStock : localCaisse.sorties;
 
   // Récupération des commandes payées avec extraction sécurisée du montant
   const restaurantOrders = (state.orders || state.commandes || []).filter(
@@ -722,8 +732,49 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
         reservation_client: [transaction.reservation_client_prenom, transaction.reservation_client_nom].filter(Boolean).join(' '),
         reservation_room: transaction.reservation_room_numero,
         is_reservation: String(transaction.ref_flux_global || '').includes('RESERVATION-'),
+        reference_id: transaction.reference_id,
+        ref_flux_global: transaction.ref_flux_global,
       }))
     : allRestaurantTransactions;
+
+  const confirmHideOrder = async () => {
+    if (orderToHide === null || !onHideOrder || isHidingOrder) return;
+    setIsHidingOrder(true);
+    try {
+      await onHideOrder(orderToHide);
+      setOrderToHide(null);
+    } catch (error) {
+      console.error('Erreur masquage commande Restaurant:', error);
+      setBackendError('Impossible de supprimer cette commande des historiques.');
+    } finally {
+      setIsHidingOrder(false);
+    }
+  };
+
+  const confirmHideHotelSale = async () => {
+    if (!hotelSaleToHide || !onHideHotelSale || isHidingOrder) return;
+    setIsHidingOrder(true);
+    try {
+      await onHideHotelSale(hotelSaleToHide);
+      const ref = hotelSaleToHide.ref_flux_global;
+      const reservationId = String(ref || '').match(/^HOTEL-RESERVATION-(\d+)-/)?.[1];
+      const minibarId = String(ref || '').match(/^HOTEL-MINIBAR-(\d+)$/)?.[1];
+      const isSameHiddenSale = (row: FinancialTransaction) => {
+        const rowRef = String(row.ref_flux_global || '');
+        if (reservationId) return rowRef.startsWith(`HOTEL-RESERVATION-${reservationId}-`);
+        if (minibarId) return rowRef === `HOTEL-MINIBAR-${minibarId}`;
+        return rowRef !== ref;
+      };
+      setBackendTransactions((rows) => rows.filter(isSameHiddenSale));
+      setHotelLedgerTransactions((rows) => rows.filter(isSameHiddenSale));
+      setHotelSaleToHide(null);
+    } catch (error) {
+      console.error('Erreur masquage vente Hôtel:', error);
+      setBackendError('Impossible de masquer cette vente Hôtel.');
+    } finally {
+      setIsHidingOrder(false);
+    }
+  };
 
   const handleEncaisserCommande = async (orderId: number, payment?: string | BarPaymentAllocation[]) => {
     if (onEncaisserCommande) {
@@ -1179,15 +1230,15 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
         </div>
       </div>
 
-      <div className={isOrderRegister || isHotel ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]' : ''}>
+      <div className={isHotel || (isOrderRegister && !isBar && !isRestaurant) ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]' : ''}>
         {/* Caisse Card */}
-        <CaisseCard
+        {!isBar && !isRestaurant && <CaisseCard
           solde={solde}
           entrees={entrees}
           sorties={sorties}
           title={title || (isBar ? 'Caisse Bar & Lounge' : 'Caisse')}
           gradient={gradient}
-        />
+        />}
         {isOrderRegister && (
           <section className="rounded-2xl border border-accent/20 bg-surface p-4 shadow-xl shadow-black/10 sm:p-5">
             <div className="flex items-start justify-between gap-3">
@@ -1408,6 +1459,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                   >
                     <Printer size={14} />
                   </button>
+                  {isRestaurant && onHideOrder && isPaidOrder(order) && (
+                    <button type="button" onClick={() => setOrderToHide(order.id)} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer des historiques liés" aria-label={`Supprimer la commande ${order.id} des historiques liés`}>
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -1443,6 +1499,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                     >
                       <Printer size={14} />
                     </button>
+                    {isHotel && onHideHotelSale && (String(t.ref_flux_global || '').startsWith('HOTEL-RESERVATION-') || String(t.ref_flux_global || '').startsWith('HOTEL-MINIBAR-')) && (
+                      <button type="button" onClick={() => setHotelSaleToHide({ reference_id: t.reference_id, ref_flux_global: t.ref_flux_global })} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Masquer cette vente dans les vues liées" aria-label="Masquer cette vente Hôtel">
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -1479,6 +1540,24 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => setShowModal(false)} className="flex-1">Annuler</Button>
             <Button onClick={handleSubmit} className="flex-1">Enregistrer</Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal isOpen={orderToHide !== null} onClose={() => { if (!isHidingOrder) setOrderToHide(null); }} title="Confirmer la suppression" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">La commande #{orderToHide} sera masquée de la caisse, de l’historique des paiements, de l’inventaire des ventes et de Finance. Les écritures restent conservées.</p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={isHidingOrder} onClick={() => setOrderToHide(null)}>Annuler</Button>
+            <Button type="button" disabled={isHidingOrder} onClick={() => void confirmHideOrder()}>{isHidingOrder ? 'Suppression...' : 'Supprimer'}</Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal isOpen={hotelSaleToHide !== null} onClose={() => { if (!isHidingOrder) setHotelSaleToHide(null); }} title="Confirmer la suppression" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">Cette vente sera masquée de la caisse, de l’historique Hôtel, de l’inventaire minibar et de Finance. Les paiements et mouvements enregistrés sont conservés.</p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={isHidingOrder} onClick={() => setHotelSaleToHide(null)}>Annuler</Button>
+            <Button type="button" disabled={isHidingOrder} onClick={() => void confirmHideHotelSale()}>{isHidingOrder ? 'Suppression...' : 'Masquer'}</Button>
           </div>
         </div>
       </Modal>

@@ -13,7 +13,12 @@ import {
   Trash2,
   Edit,
   X,
-  Eye
+  Eye,
+  CalendarDays,
+  MapPin,
+  Package,
+  UserRound,
+  Coins
 } from 'lucide-react';
 import { useMaintenance } from '../../hooks/useMaintenance';
 import { useRooms } from '../../hooks/useRooms';
@@ -24,6 +29,7 @@ import { maintenanceWorkerService, MaintenanceWorkerFormData } from '../../servi
 import { MaintenanceWorker } from '../../types/hotel.types';
 import { MaintenanceFormModal } from './Modal/MaintenanceFormModal';
 import { WorkerFormModal } from './Modal/WorkerFormModal';
+import { Modal } from '../Modal';
 
 interface MaintenanceManagerProps { initialRoomId?: number | null; onMaintenanceCompleted?: () => void; }
 
@@ -46,6 +52,7 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({ initialR
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedMaintenance, setSelectedMaintenance] = useState<RoomMaintenance | null>(null);
+  const [maintenanceToView, setMaintenanceToView] = useState<RoomMaintenance | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [maintenanceToDelete, setMaintenanceToDelete] = useState<RoomMaintenance | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -189,6 +196,14 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({ initialR
     );
   };
 
+  const displayedMaintenanceProducts = (value: RoomMaintenance['materials_used']) => {
+    let items: any = value || [];
+    if (typeof items === 'string') {
+      try { items = JSON.parse(items); } catch { items = []; }
+    }
+    return Array.isArray(items) ? items : [];
+  };
+
   // Affichage du chargement
   if (loading) {
     return (
@@ -328,6 +343,14 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({ initialR
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => setMaintenanceToView(task)}
+                      className="p-1.5 hover:bg-accent/10 rounded-lg transition"
+                      title="Voir toutes les informations"
+                      aria-label={`Voir les détails de la maintenance ${task.id}`}
+                    >
+                      <Eye size={16} className="text-accent" />
+                    </button>
                     {/* Boutons d'action rapide */}
                     {task.statut === 'OUVERT' && (
                       <button
@@ -377,6 +400,61 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({ initialR
           })}
         </div>
       )}
+
+      {maintenanceToView && (() => {
+        const item = maintenanceToView;
+        const room = rooms.find((entry) => entry.id === item.room_id);
+        const equipment = item.equipment_id ? equipments.find((entry) => entry.id === item.equipment_id) : null;
+        const worker = workers.find((entry) => entry.id === item.worker_id);
+        const products = displayedMaintenanceProducts(item.materials_used);
+        const totalCost = Number(item.total_cost ?? (Number(item.materials_cost || 0) + Number(item.labor_cost || 0)) ?? item.cout ?? 0);
+        const detail = (label: string, value: React.ReactNode) => (
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <p className="text-xs font-medium text-stone-500">{label}</p>
+            <div className="mt-1 text-sm text-stone-900 break-words">{value || <span className="text-stone-400">Non renseigné</span>}</div>
+          </div>
+        );
+        return (
+          <Modal isOpen onClose={() => setMaintenanceToView(null)} size="lg">
+            <div className="space-y-5 rounded-2xl bg-white p-5 text-stone-900 sm:p-6">
+              <div className="flex items-start justify-between gap-4 border-b border-stone-200 pb-4">
+                <div className="flex items-start gap-3">
+                  <span className="rounded-xl bg-amber-50 p-2.5 text-amber-700"><Wrench size={20} /></span>
+                  <div>
+                    <h3 className="text-lg font-semibold text-stone-900">Détails de la maintenance</h3>
+                    <p className="text-sm text-stone-500">Intervention #{item.id}</p>
+                  </div>
+                </div>
+                <button onClick={() => setMaintenanceToView(null)} className="rounded-lg p-2 text-stone-500 hover:bg-stone-100" aria-label="Fermer"><X size={19} /></button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.statut === 'TERMINE' ? 'bg-emerald-100 text-emerald-700' : item.statut === 'EN_COURS' ? 'bg-amber-100 text-amber-800' : item.statut === 'ANNULE' ? 'bg-stone-100 text-stone-600' : 'bg-rose-100 text-rose-700'}`}>{item.statut.replace('_', ' ')}</span>
+                <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-800">{item.type_intervention.replace('_', ' ')}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {detail('Chambre', room ? `Chambre ${room.numero}${room.room_type?.nom ? ` · ${room.room_type.nom}` : ''}` : `Chambre #${item.room_id}`)}
+                {detail('Lieu précis', <span className="inline-flex items-center gap-1.5"><MapPin size={14} />{item.location}</span>)}
+                {detail('Équipement', equipment?.nom || item.equipment_label || (item.equipment_id ? `Équipement #${item.equipment_id}` : null))}
+                {detail('Ouvrier responsable', worker ? `${worker.prenom || ''} ${worker.nom}`.trim() : (item.worker_id ? `Ouvrier #${item.worker_id}` : null))}
+                {detail('Déclarée le', <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{item.date_declaration ? formatDate(item.date_declaration) : 'Non renseignée'}</span>)}
+                {detail('Date d’exécution', item.execution_date ? formatDate(item.execution_date) : null)}
+                {detail('Date de finition', item.finish_date ? formatDate(item.finish_date) : null)}
+                {detail('Date de résolution', item.date_resolution ? formatDate(item.date_resolution) : null)}
+                {detail('Coût des matériaux', `${Number(item.materials_cost || 0).toLocaleString('fr-FR')} Ar`)}
+                {detail('Main-d’œuvre', `${Number(item.labor_cost || 0).toLocaleString('fr-FR')} Ar`)}
+                {detail('Coût total', <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700"><Coins size={15} />{totalCost.toLocaleString('fr-FR')} Ar</span>)}
+                {detail('Créée le', item.created_at ? formatDate(item.created_at) : null)}
+              </div>
+              <section className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-medium text-stone-900"><Package size={16} className="text-amber-700" />Matériaux et produits utilisés</h4>
+                {products.length ? <ul className="space-y-1.5">{products.map((product: any, index: number) => <li key={`${product.product_id}-${index}`} className="flex justify-between gap-3 text-sm text-stone-600"><span>{product.nom || `Produit #${product.product_id}`}</span><span className="font-medium text-stone-900">{product.quantity} {product.unite || 'unité(s)'}</span></li>)}</ul> : <p className="text-sm text-stone-500">Aucun produit enregistré</p>}
+              </section>
+              {detail('Description de l’intervention', item.description)}
+              <div className="flex justify-end border-t border-stone-200 pt-3"><button onClick={() => setMaintenanceToView(null)} className="rounded-lg border border-stone-300 px-4 py-2 text-sm text-stone-700 hover:bg-stone-100">Fermer</button></div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Modal de création/modification */}
       <MaintenanceFormModal

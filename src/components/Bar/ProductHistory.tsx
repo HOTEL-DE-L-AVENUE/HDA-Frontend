@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Package, Search, TrendingUp } from 'lucide-react';
+import { CalendarDays, Package, Search, TrendingUp, Trash2 } from 'lucide-react';
 import barService from '../../services/bar.service';
+import { Modal } from '../UI';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 
@@ -23,6 +24,8 @@ export const ProductHistory: React.FC = () => {
   const [items, setItems] = useState<ProductHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ item: ProductHistoryItem; date: string } | null>(null);
 
   const loadHistory = async () => {
     setLoading(true);
@@ -35,6 +38,24 @@ export const ProductHistory: React.FC = () => {
       setError("Impossible de charger l'historique des produits.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const deleteHistoryEntry = async () => {
+    if (!pendingDelete || deletingKey) return;
+    const { item, date } = pendingDelete;
+    const key = `${date}-${item.product_id}`;
+    setDeletingKey(key);
+    setError(null);
+    try {
+      await barService.deleteProductHistoryEntry({ product_id: item.product_id, date_vente: date });
+      await loadHistory();
+      setPendingDelete(null);
+    } catch (err) {
+      console.error('Erreur suppression historique produit:', err);
+      setError("Impossible de supprimer cette ligne de l'historique.");
+    } finally {
+      setDeletingKey(null);
     }
   };
 
@@ -211,7 +232,19 @@ export const ProductHistory: React.FC = () => {
                       <span className="text-secondary truncate">{item.produit}</span>
                       <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
                     </div>
-                    <strong className="shrink-0 text-accent">{formatCurrency(item.montant_total)}</strong>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <strong className="text-accent">{formatCurrency(item.montant_total)}</strong>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDelete({ item, date: group.date })}
+                        disabled={deletingKey !== null}
+                        title="Masquer cette ligne de l’historique"
+                        aria-label={`Supprimer ${item.produit} du ${formatDateLong(group.date)}`}
+                        className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -219,6 +252,19 @@ export const ProductHistory: React.FC = () => {
           ))}
         </div>
       )}
+      <Modal isOpen={pendingDelete !== null} onClose={() => { if (!deletingKey) setPendingDelete(null); }} title="Confirmer la suppression" size="sm">
+        <div className="space-y-5">
+          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4">
+            <p className="font-semibold text-primary">Masquer cette ligne de l’historique produits ?</p>
+            <p className="mt-1 text-sm text-secondary">{pendingDelete?.item.produit} · {pendingDelete ? formatDateLong(pendingDelete.date) : ''}</p>
+            <p className="mt-2 text-xs text-muted">La vente correspondante sera aussi masquée de l’historique de caisse et de Finance. Le stock ne sera pas modifié.</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPendingDelete(null)} disabled={deletingKey !== null} className="rounded-lg border border-base px-4 py-2 text-sm text-secondary disabled:opacity-50">Annuler</button>
+            <button type="button" onClick={() => void deleteHistoryEntry()} disabled={deletingKey !== null} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{deletingKey ? 'Suppression...' : 'Supprimer'}</button>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 };

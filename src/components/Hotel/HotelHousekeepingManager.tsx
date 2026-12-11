@@ -12,13 +12,18 @@ import {
   Plus, 
   Edit, 
   Trash2, 
-  X 
+  X,
+  Eye,
+  CalendarDays,
+  Package,
+  UserRound
 } from 'lucide-react';
 import { useHousekeeping } from '../../hooks/useHousekeeping';
 import { useRooms } from '../../hooks/useRooms';
 import { HousekeepingFormModal } from './Modal/HousekeepingFormModal';
 import { toast } from 'react-hot-toast';
 import { TYPE_TACHE_LABELS } from '../../constants/housekeeping';
+import { Modal } from '../Modal';
 
 const hasUsedProducts = (value: unknown) => {
   let items = value;
@@ -50,6 +55,7 @@ export const HousekeepingManager: React.FC<HousekeepingManagerProps> = ({ initia
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<HousekeepingTask | null>(null);
+  const [taskToView, setTaskToView] = useState<HousekeepingTask | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('TOUS');
   const [filterType, setFilterType] = useState<string>('TOUS');
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -174,6 +180,14 @@ export const HousekeepingManager: React.FC<HousekeepingManagerProps> = ({ initia
         {TYPE_TACHE_LABELS[type] || type}
       </span>
     );
+  };
+
+  const displayedTaskProducts = (value: HousekeepingTask['products_used']) => {
+    let items: any = value || [];
+    if (typeof items === 'string') {
+      try { items = JSON.parse(items); } catch { items = []; }
+    }
+    return Array.isArray(items) ? items : [];
   };
 
   // Affichage du chargement
@@ -306,6 +320,14 @@ export const HousekeepingManager: React.FC<HousekeepingManagerProps> = ({ initia
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => setTaskToView(task)}
+                      className="p-1.5 hover:bg-accent/10 rounded-lg transition"
+                      title="Voir toutes les informations"
+                      aria-label={`Voir les détails de la tâche ${task.id}`}
+                    >
+                      <Eye size={16} className="text-accent" />
+                    </button>
                     {/* Actions rapides */}
                     {task.statut === 'A_FAIRE' && (
                       <button
@@ -356,6 +378,56 @@ export const HousekeepingManager: React.FC<HousekeepingManagerProps> = ({ initia
           })}
         </div>
       )}
+
+      {taskToView && (() => {
+        const item = taskToView;
+        const room = rooms.find((entry) => entry.id === item.room_id);
+        const products = displayedTaskProducts(item.products_used);
+        const assignedName = item.assigned_user
+          ? `${item.assigned_user.prenom || ''} ${item.assigned_user.nom || ''}`.trim()
+          : (item.assigned_user_id ? `Utilisateur #${item.assigned_user_id}` : null);
+        const detail = (label: string, value: React.ReactNode) => (
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <p className="text-xs font-medium text-stone-500">{label}</p>
+            <div className="mt-1 text-sm text-stone-900 break-words">{value || <span className="text-stone-400">Non renseigné</span>}</div>
+          </div>
+        );
+        return (
+          <Modal isOpen onClose={() => setTaskToView(null)} size="lg">
+            <div className="space-y-5 rounded-2xl bg-white p-5 text-stone-900 sm:p-6">
+              <div className="flex items-start justify-between gap-4 border-b border-stone-200 pb-4">
+                <div className="flex items-start gap-3">
+                  <span className="rounded-xl bg-amber-50 p-2.5 text-amber-700"><Brush size={20} /></span>
+                  <div>
+                    <h3 className="text-lg font-semibold text-stone-900">Détails de la tâche de ménage</h3>
+                    <p className="text-sm text-stone-500">Tâche #{item.id}</p>
+                  </div>
+                </div>
+                <button onClick={() => setTaskToView(null)} className="rounded-lg p-2 text-stone-500 hover:bg-stone-100" aria-label="Fermer"><X size={19} /></button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.statut === 'TERMINE' ? 'bg-emerald-100 text-emerald-700' : item.statut === 'EN_COURS' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>{item.statut.replace('_', ' ')}</span>
+                <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-medium text-violet-800">{TYPE_TACHE_LABELS[item.type_tache] || item.type_tache}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {detail('Chambre', room ? `Chambre ${room.numero}${room.room_type?.nom ? ` · ${room.room_type.nom}` : ''}` : `Chambre #${item.room_id}`)}
+                {detail('Responsable', <span className="inline-flex items-center gap-1.5"><UserRound size={14} />{assignedName}</span>)}
+                {detail('Date planifiée', item.planned_at ? <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{formatDate(item.planned_at)}</span> : null)}
+                {detail('Date de réalisation', item.completed_at ? formatDate(item.completed_at) : null)}
+                {detail('Créée le', item.created_at ? formatDate(item.created_at) : null)}
+                {detail('Dernière modification', item.updated_at ? formatDate(item.updated_at) : null)}
+              </div>
+              {detail('Commentaire', item.commentaire)}
+              {item.exceptional_details && detail('Détails du nettoyage exceptionnel', item.exceptional_details)}
+              <section className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-medium text-stone-900"><Package size={16} className="text-amber-700" />Produits utilisés (sortis du stock)</h4>
+                {products.length ? <ul className="space-y-1.5">{products.map((product: any, index: number) => <li key={`${product.product_id}-${index}`} className="flex justify-between gap-3 text-sm text-stone-600"><span>{product.nom || `Produit #${product.product_id}`}</span><span className="font-medium text-stone-900">{product.quantity} {product.unite || 'unité(s)'}</span></li>)}</ul> : <p className="text-sm text-stone-500">Aucun produit enregistré</p>}
+              </section>
+              <div className="flex justify-end border-t border-stone-200 pt-3"><button onClick={() => setTaskToView(null)} className="rounded-lg border border-stone-300 px-4 py-2 text-sm text-stone-700 hover:bg-stone-100">Fermer</button></div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Modal de création/modification */}
       <HousekeepingFormModal

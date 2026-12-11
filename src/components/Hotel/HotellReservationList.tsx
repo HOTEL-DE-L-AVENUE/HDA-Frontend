@@ -55,6 +55,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const { clients, loading: clientsLoading, loadClients } = useClients();
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const [users, setUsers] = useState<any[]>([]);
+  const [hiddenReservationIds, setHiddenReservationIds] = useState<number[]>([]);
+  const [hideReservationFromHistory, setHideReservationFromHistory] = useState(false);
 
   const [selectedDateType, setSelectedDateType] = useState<'TOUS' | 'ARRIVAL' | 'DEPARTURE'>('TOUS');
   const [stayDateFilter, setStayDateFilter] = useState<'ALL' | 'TODAY'>('ALL');
@@ -73,6 +75,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [historyToDate, setHistoryToDate] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
+  const isAdminUser = String(AuthService.getCurrentUser()?.role || '').toLowerCase() === 'admin';
 
   useEffect(() => {
     if (expandedId === null) {
@@ -112,6 +115,12 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       loadReservations();
     }
   }, [loadReservations, refreshTrigger]);
+
+  useEffect(() => {
+    api.get('/api/hebergement/history/exclusions')
+      .then((response) => setHiddenReservationIds(response.data?.data?.reservationIds || []))
+      .catch((error) => console.error('Erreur chargement des ventes Hôtel masquées:', error));
+  }, [refreshTrigger]);
 
   // Clear encaissedIds when payment is cancelled
   useEffect(() => {
@@ -184,6 +193,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const hasDateRange = Boolean(filterFromDate || filterToDate);
   const dateRangeIsInvalid = Boolean(filterFromDate && filterToDate && filterFromDate > filterToDate);
   const filteredReservations = enrichedReservations.filter(res => {
+    if (view === 'history' && hiddenReservationIds.includes(Number(res.id))) return false;
     const searchLower = searchTerm.toLowerCase();
     const matchesSearch =
       res.client?.nom?.toLowerCase().includes(searchLower) ||
@@ -310,6 +320,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
 
   const handleDeleteClick = (reservation: Reservation) => {
     setReservationToDelete(reservation);
+    setHideReservationFromHistory(view === 'history');
     setIsDeleteModalOpen(true);
   };
 
@@ -327,10 +338,17 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     if (!reservationToDelete) return;
     try {
       setIsProcessing(true);
-      await deleteReservation(reservationToDelete.id);
-      toast.success('Réservation supprimée');
+      if (hideReservationFromHistory) {
+        await api.delete(`/api/hebergement/history/RESERVATION/${reservationToDelete.id}`);
+        setHiddenReservationIds((ids) => [...ids, Number(reservationToDelete.id)]);
+        toast.success('Vente masquée de l’historique et de la caisse');
+      } else {
+        await deleteReservation(reservationToDelete.id);
+        toast.success('Réservation supprimée');
+      }
       setIsDeleteModalOpen(false);
       setReservationToDelete(null);
+      setHideReservationFromHistory(false);
       await loadReservations();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur');
@@ -676,9 +694,15 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         <User size={14} className="text-orange-400" />
                       </button>
                     )}
-                    <button type="button" onClick={() => handleDeleteClick(res)} className="p-1.5 hover:bg-red-500/10 rounded">
-                      <Trash2 size={14} className="text-gray-500 hover:text-red-400" />
-                    </button>
+                    {view === 'history' ? (isAdminUser && !hiddenReservationIds.includes(Number(res.id)) && (
+                      <button type="button" onClick={() => handleDeleteClick(res)} className="p-1.5 hover:bg-red-500/10 rounded" title="Masquer la vente liée">
+                        <Trash2 size={14} className="text-gray-500 hover:text-red-400" />
+                      </button>
+                    )) : (
+                      <button type="button" onClick={() => handleDeleteClick(res)} className="p-1.5 hover:bg-red-500/10 rounded">
+                        <Trash2 size={14} className="text-gray-500 hover:text-red-400" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -748,7 +772,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
               <AlertCircle size={32} className="mx-auto text-red-400 mb-3" />
               <h3 className="text-white font-bold mb-2">Confirmer la suppression</h3>
               <p className="text-gray-400 text-sm">
-                Supprimer la réservation de <br />
+                {hideReservationFromHistory ? 'Masquer la vente liée à la réservation de' : 'Supprimer la réservation de'} <br />
                 <strong className="text-white">
                   {reservationToDelete.client?.prenom} {reservationToDelete.client?.nom}
                 </strong>
@@ -767,7 +791,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   className="flex-1 px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition text-sm flex items-center justify-center gap-2"
                   disabled={isProcessing}
                 >
-                  {isProcessing ? <Loader size={16} className="animate-spin" /> : 'Supprimer'}
+                  {isProcessing ? <Loader size={16} className="animate-spin" /> : hideReservationFromHistory ? 'Masquer' : 'Supprimer'}
                 </button>
               </div>
             </div>

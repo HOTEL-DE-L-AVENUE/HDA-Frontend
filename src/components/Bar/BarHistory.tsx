@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, History, Search, WalletCards, Trash2 } from 'lucide-react';
 import api from '../../lib/api';
-import { getBarHistory } from '../../services/bar.service';
-import { deletePafHistory, getPafHistory, type PafClosure } from '../../services/paf.service';
+import { getBarHistory, getBarHistoryExclusions, hideBarHistoryEntry } from '../../services/bar.service';
+import { deletePafClosure, deletePafHistory, getPafHistory, type PafClosure } from '../../services/paf.service';
 import { formatCurrency } from '../../utils/data';
+import { Modal } from '../UI';
 
 type HistoryTab = 'paf' | 'caisse';
+type PendingPafDeletion = { type: 'all' } | { type: 'closure'; closure: PafClosure };
+type PendingHistoryDeletion = { type: 'cash_order'; order: CashHistoryOrder } | { type: 'room_charge'; entry: RoomChargeHistory };
 type CashHistoryOrder = {
   id: number;
   client: string;
@@ -95,23 +98,71 @@ export const BarHistory: React.FC = () => {
   const [pafClosures, setPafClosures] = useState<PafClosure[]>([]);
   const [cashOrders, setCashOrders] = useState<CashHistoryOrder[]>([]);
   const [roomCharges, setRoomCharges] = useState<RoomChargeHistory[]>([]);
+  const [historyExclusions, setHistoryExclusions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pafLoadError, setPafLoadError] = useState(false);
   const [clearingPaf, setClearingPaf] = useState(false);
+  const [deletingClosureId, setDeletingClosureId] = useState<number | null>(null);
+  const [pendingPafDeletion, setPendingPafDeletion] = useState<PendingPafDeletion | null>(null);
+  const [pendingHistoryDeletion, setPendingHistoryDeletion] = useState<PendingHistoryDeletion | null>(null);
+  const [deletingHistoryEntry, setDeletingHistoryEntry] = useState(false);
 
-  const clearPafHistory = async () => {
-    if (!pafClosures.length || !window.confirm('Supprimer tout l\'historique PAF ? Cette action est definitive.')) return;
-    setClearingPaf(true);
+  const removePafClosure = (closure: PafClosure) => {
+    if (deletingClosureId !== null || clearingPaf) return;
+    setPendingPafDeletion({ type: 'closure', closure });
+  };
+
+  const clearPafHistory = () => {
+    if (pafClosures.length) setPendingPafDeletion({ type: 'all' });
+  };
+  const confirmPafDeletion = async () => {
+    if (!pendingPafDeletion || clearingPaf || deletingClosureId !== null) return;
     setError(null);
     try {
-      await deletePafHistory();
-      setPafClosures([]);
-    } catch (clearError) {
-      console.error('Erreur suppression historique PAF:', clearError);
+      if (pendingPafDeletion.type === 'all') {
+        setClearingPaf(true);
+        await deletePafHistory();
+        setPafClosures([]);
+      } else {
+        const closure = pendingPafDeletion.closure;
+        setDeletingClosureId(closure.id);
+        await deletePafClosure(closure.id);
+        setPafClosures((current) => current.filter((item) => item.id !== closure.id));
+      }
+      setPendingPafDeletion(null);
+    } catch (deleteError) {
+      console.error('Erreur suppression historique PAF:', deleteError);
       setError("L'historique PAF n'a pas pu etre supprime.");
     } finally {
       setClearingPaf(false);
+      setDeletingClosureId(null);
+    }
+  };
+
+  const confirmHistoryEntryDeletion = async () => {
+    if (!pendingHistoryDeletion || deletingHistoryEntry) return;
+    const selected = pendingHistoryDeletion;
+    const { type } = selected;
+    const entryKey = type === 'cash_order'
+      ? String(selected.order.id)
+      : `${selected.entry.roomId}:${selected.entry.reservationId ?? 0}`;
+    setDeletingHistoryEntry(true);
+    setError(null);
+    try {
+      await hideBarHistoryEntry(type, entryKey);
+      if (type === 'cash_order') {
+        setCashOrders((current) => current.filter((order) => order.id !== selected.order.id));
+      } else {
+        const { roomId, reservationId } = selected.entry;
+        setRoomCharges((current) => current.filter((entry) => entry.roomId !== roomId || (entry.reservationId ?? 0) !== (reservationId ?? 0)));
+      }
+      setPendingHistoryDeletion(null);
+    } catch (deleteError) {
+      console.error('Erreur masquage historique Bar:', deleteError);
+      setError("Cette ligne n'a pas pu etre supprimee de l'historique.");
+    } finally {
+      setDeletingHistoryEntry(false);
     }
   };
 
@@ -240,10 +291,11 @@ export const BarHistory: React.FC = () => {
       setLoading(true);
       setError(null);
       try {
-        const [pafResult, caisseResult, roomResult] = await Promise.allSettled([
+        const [pafResult, caisseResult, roomResult, exclusionResult] = await Promise.allSettled([
           getPafHistory(),
           getBarHistory(),
           loadRoomCharges(),
+          getBarHistoryExclusions(),
         ]);
 
         if (pafResult.status === 'fulfilled') {
@@ -256,6 +308,9 @@ export const BarHistory: React.FC = () => {
         }
         if (roomResult.status === 'fulfilled') {
           setRoomCharges(roomResult.value);
+        }
+        if (exclusionResult.status === 'fulfilled') {
+          setHistoryExclusions(exclusionResult.value.map((entry) => `${entry.entry_type}:${entry.entry_key}`));
         }
 
         if ([pafResult, caisseResult, roomResult].every((result) => result.status === 'rejected')) {
@@ -281,9 +336,10 @@ export const BarHistory: React.FC = () => {
     return haystack.includes(normalizedQuery) || dateMatchesQuery(order.cloture_at || order.created_at, normalizedQuery);
   }), [cashOrders, normalizedQuery]);
   const filteredRoomCharges = useMemo(() => roomCharges.filter((entry) => {
+    if (historyExclusions.includes(`room_charge:${entry.roomId}:${entry.reservationId ?? 0}`)) return false;
     const haystack = [entry.roomLabel, entry.client, entry.status, formatDate(entry.date), String(entry.total)].join(' ').toLocaleLowerCase('fr-FR');
     return haystack.includes(normalizedQuery) || dateMatchesQuery(entry.date, normalizedQuery);
-  }), [roomCharges, normalizedQuery]);
+  }), [roomCharges, historyExclusions, normalizedQuery]);
 
   return (
     <section className="space-y-4">
@@ -319,7 +375,7 @@ export const BarHistory: React.FC = () => {
           </div>
           {filteredPaf.length === 0 ? <EmptyHistory label={pafClosures.length === 0 ? 'Aucun historique PAF pour le moment.' : 'Aucune clôture PAF ne correspond à cette recherche.'} /> : filteredPaf.map((closure) => (
             <article key={closure.id} className="rounded-xl border border-base bg-surface p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-primary">{closure.reference}</p><p className="mt-1 flex items-center gap-1 text-xs text-muted"><CalendarDays size={13} /> Session du {closure.date} · clôturée le {formatDate(closure.dateCloture)}</p></div><strong className="text-lg text-accent">{formatCurrency(closure.summary.totalAmount)}</strong></div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-primary">{closure.reference}</p><p className="mt-1 flex items-center gap-1 text-xs text-muted"><CalendarDays size={13} /> Session du {closure.date} · clôturée le {formatDate(closure.dateCloture)}</p></div><div className="flex items-center gap-3"><strong className="text-lg text-accent">{formatCurrency(closure.summary.totalAmount)}</strong><button type="button" onClick={() => void removePafClosure(closure)} disabled={deletingClosureId !== null || clearingPaf} title="Supprimer cette clôture PAF" aria-label={`Supprimer la clôture ${closure.reference}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button></div></div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs"><Stat label="Tickets" value={closure.summary.totalTickets} /><Stat label="Hommes" value={closure.summary.homme} /><Stat label="Femmes" value={closure.summary.femme} /></div>
             </article>
           ))}
@@ -331,7 +387,7 @@ export const BarHistory: React.FC = () => {
         <div className="space-y-4">
           <div className="space-y-3">
             {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p><p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong></div></article>
+              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p><p className="mt-1 text-xs text-muted">{formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><div className="flex items-center justify-between gap-3 sm:justify-end"><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong><button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button></div></div></article>
             ))}
           </div>
 
@@ -358,9 +414,12 @@ export const BarHistory: React.FC = () => {
                           <p className="mt-1 text-xs text-muted">{formatDate(entry.date)} · {entry.status || 'Hébergement'}</p>
                         </div>
                       </div>
-                      <div className="text-left sm:text-right">
+                      <div className="flex items-center justify-between gap-3 sm:justify-end">
+                        <div className="text-left sm:text-right">
                         <p className="text-xs text-muted">Chambre {formatCurrency(entry.roomAmount)} · Bar {formatCurrency(entry.barAmount)}</p>
                         <strong className="text-lg text-accent">{formatCurrency(entry.total)}</strong>
+                        </div>
+                        <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'room_charge', entry })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer l'historique de ${entry.roomLabel}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>
                       </div>
                     </div>
                   </article>
@@ -370,6 +429,52 @@ export const BarHistory: React.FC = () => {
           </div>
         </div>
       )}
+      <Modal
+        isOpen={pendingPafDeletion !== null}
+        onClose={() => { if (!clearingPaf && deletingClosureId === null) setPendingPafDeletion(null); }}
+        title="Confirmer la suppression"
+        size="sm"
+      >
+        <div className="space-y-5">
+          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4">
+            <p className="font-semibold text-primary">
+              {pendingPafDeletion?.type === 'all' ? 'Supprimer tout l’historique PAF ?' : 'Supprimer cette clôture PAF ?'}
+            </p>
+            <p className="mt-1 text-sm text-secondary">
+              {pendingPafDeletion?.type === 'closure' ? `${pendingPafDeletion.closure.reference} · ${pendingPafDeletion.closure.date}` : 'Toutes les clôtures et leurs détails seront supprimés.'}
+            </p>
+            <p className="mt-2 text-xs text-muted">Cette action est définitive.</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPendingPafDeletion(null)} disabled={clearingPaf || deletingClosureId !== null} className="rounded-lg border border-base px-4 py-2 text-sm text-secondary disabled:opacity-50">Annuler</button>
+            <button type="button" onClick={() => void confirmPafDeletion()} disabled={clearingPaf || deletingClosureId !== null} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{clearingPaf || deletingClosureId !== null ? 'Suppression...' : 'Supprimer'}</button>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        isOpen={pendingHistoryDeletion !== null}
+        onClose={() => { if (!deletingHistoryEntry) setPendingHistoryDeletion(null); }}
+        title="Confirmer la suppression"
+        size="sm"
+      >
+        <div className="space-y-5">
+          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4">
+            <p className="font-semibold text-primary">Retirer cette ligne de l'historique ?</p>
+            <p className="mt-1 text-sm text-secondary">
+              {pendingHistoryDeletion?.type === 'cash_order'
+                ? `${cashLocation(pendingHistoryDeletion.order)} · ${formatDate(pendingHistoryDeletion.order.cloture_at || pendingHistoryDeletion.order.created_at)}`
+                : pendingHistoryDeletion?.type === 'room_charge'
+                  ? `${pendingHistoryDeletion.entry.roomLabel} · ${formatDate(pendingHistoryDeletion.entry.date)}`
+                  : ''}
+            </p>
+            <p className="mt-2 text-xs text-muted">La vente et les mouvements de stock restent conserves; cette ligne sera masquee de l'historique.</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPendingHistoryDeletion(null)} disabled={deletingHistoryEntry} className="rounded-lg border border-base px-4 py-2 text-sm text-secondary disabled:opacity-50">Annuler</button>
+            <button type="button" onClick={() => void confirmHistoryEntryDeletion()} disabled={deletingHistoryEntry} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{deletingHistoryEntry ? 'Suppression...' : 'Supprimer'}</button>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 };

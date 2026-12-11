@@ -122,6 +122,12 @@ export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
     params: { date_debut: dateDebut, date_fin: dateFin },
   }).then(res => res.data);
 
+export const getHiddenRestaurantOrderIds = () =>
+  api.get<ApiResponse<number[]>>('/api/restaurant/history/exclusions').then(res => res.data.data ?? []);
+
+export const hideRestaurantOrder = (orderId: number) =>
+  api.delete<ApiResponse<{ order_id: number; hidden: boolean }>>(`/api/restaurant/history/orders/${orderId}`);
+
 // Fetch printable invoice HTML as text (uses api client so auth headers are included)
 export const getInvoiceHtml = (id: number) =>
   api.get<string>(`/api/restaurant/orders/${id}/invoice`, { responseType: 'text' as const }).then(res => res.data);
@@ -369,6 +375,9 @@ export interface ProductHistoryItem {
 
 export const getProductHistory = (params: { dateFrom?: string; dateTo?: string; productName?: string }) =>
   api.get<ApiResponse<ProductHistoryItem[]>>('/api/restaurant/product-history', { params }).then(res => res.data);
+
+export const hideProductHistoryEntry = (data: { product_id: number; date_vente: string }) =>
+  api.delete<ApiResponse<{ product_id: number; date_vente: string; hidden: boolean }>>('/api/restaurant/product-history', { data });
 
 export const getMonthlySalesReport = async (year: number): Promise<MonthlyProductSalesItem[]> => {
   const { data } = await api.get<ApiResponse<MonthlyProductSalesItem[]>>(`/api/restaurant/sales-report/${year}`);

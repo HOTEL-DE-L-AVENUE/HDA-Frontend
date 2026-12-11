@@ -26,6 +26,7 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
     description: '',
     zone: 'CHAMBRE' as 'CHAMBRE' | 'SALLE_DE_BAIN',
     quantite: 1,
+    prix_achat: 0,
     is_consumable: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -41,6 +42,7 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
         description: initialData.description || '',
         zone: initialData.zone || 'CHAMBRE',
         quantite: initialData.quantite || 1,
+        prix_achat: Number(initialData.prix_achat) || 0,
         is_consumable: initialData.is_consumable || false,
       });
     } else {
@@ -51,6 +53,7 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
         description: '',
         zone: 'CHAMBRE',
         quantite: 1,
+        prix_achat: 0,
         is_consumable: false,
       });
       setCategorySearchTerm('');
@@ -65,6 +68,9 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
     }
     if (formData.quantite <= 0) {
       newErrors.quantite = 'La quantité doit être supérieure à 0';
+    }
+    if (!Number.isFinite(formData.prix_achat) || formData.prix_achat < 0) {
+      newErrors.prix_achat = 'Le prix doit être positif ou nul';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -198,6 +204,21 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
             {errors.quantite && (
               <p className="text-red-400 text-xs mt-1">{errors.quantite}</p>
             )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1.5">Prix d’achat unitaire (MGA)</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={formData.prix_achat}
+              onChange={(e) => setFormData({ ...formData, prix_achat: Number(e.target.value) || 0 })}
+              className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+              placeholder="0"
+              disabled={isSubmitting}
+            />
+            {errors.prix_achat && <p className="text-red-400 text-xs mt-1">{errors.prix_achat}</p>}
           </div>
 
           <div>

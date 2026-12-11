@@ -485,7 +485,7 @@ export const BarCommandeView: React.FC<Props> = ({
             roomLabel,
           }));
         })
-        .filter((option, index, array) => array.findIndex((item) => item.value === option.value && item.reservationId === option.reservationId) === index)
+        .filter((option, index, array) => array.findIndex((item) => item.value === option.value && item.roomLabel === option.roomLabel) === index)
         .sort((first, second) => first.label.localeCompare(second.label, 'fr'));
 
       setChamberReservationOptions(options);
@@ -818,11 +818,10 @@ export const BarCommandeView: React.FC<Props> = ({
 
   const visibleChamberSuggestions = showChamberSuggestions ? filteredChamberReservationOptions.slice(0, 6) : [];
 
-  const handleChamberPersonSelect = (name: string) => {
-    setSpecialPersonName(name);
-    setChamberReservationSearch(name);
-    const selectedOption = chamberReservationOptions.find((option) => option.value === name && option.label.startsWith(`${name} — `));
-    setSelectedChamberRoomLabel(selectedOption?.roomLabel || '');
+  const handleChamberPersonSelect = (option: (typeof chamberReservationOptions)[number]) => {
+    setSpecialPersonName(option.value);
+    setChamberReservationSearch(option.value);
+    setSelectedChamberRoomLabel(option.roomLabel);
     setShowChamberSuggestions(false);
   };
 
@@ -865,8 +864,8 @@ export const BarCommandeView: React.FC<Props> = ({
     const clientNom = selectedLocation?.label === 'Chambre' && rawPersonName
       ? (selectedChamberRoomLabel ? `${rawPersonName} — ${selectedChamberRoomLabel}` : rawPersonName)
       : rawPersonName;
-    const linkedReservation = selectedLocation?.label === 'Chambre'
-      ? chamberReservationOptions.find((option) => option.value === rawPersonName || option.label.startsWith(`${rawPersonName} — `)) ?? null
+    const linkedReservation = selectedLocation?.label === 'Chambre' && selectedChamberRoomLabel
+      ? chamberReservationOptions.find((option) => option.value === rawPersonName && option.roomLabel === selectedChamberRoomLabel) ?? null
       : null;
     const tableNumber = Number(table);
     const guestCount = Number(nombrePersonnes);
@@ -1593,31 +1592,34 @@ export const BarCommandeView: React.FC<Props> = ({
                     placeholder="Nom, prénom ou chambre"
                   />
                   {selectedChamberRoomLabel && (
-                    <div className="flex items-center justify-between rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-300">
-                      <span>Chambre liée : <strong className="font-bold text-white">{selectedChamberRoomLabel}</strong></span>
+                    <div className="flex items-center justify-between rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-sm text-secondary">
+                      <span>Client associé à <strong className="font-semibold text-accent">{selectedChamberRoomLabel}</strong></span>
                       <button
                         type="button"
                         onClick={() => setSelectedChamberRoomLabel('')}
-                        className="text-xs text-slate-400 hover:text-white"
+                        className="rounded-md p-1 text-muted transition hover:bg-surface-2 hover:text-primary"
                         title="Détacher la chambre"
                       >
                         ✕
                       </button>
                     </div>
                   )}
-                  {visibleChamberSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-10 max-h-52 overflow-y-auto rounded-xl border border-base bg-[#111827] shadow-2xl">
+                  {showChamberSuggestions && (
+                    <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-56 overflow-y-auto rounded-xl border border-base bg-surface shadow-xl">
                       {visibleChamberSuggestions.map((option) => (
                         <button
                           key={`${option.reservationId}-${option.value}`}
                           type="button"
-                          onClick={() => handleChamberPersonSelect(option.value)}
-                          className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-slate-200 transition hover:bg-slate-800"
+                          onClick={() => handleChamberPersonSelect(option)}
+                          className="flex w-full items-center justify-between gap-3 border-b border-base px-3 py-2.5 text-left text-sm text-primary transition last:border-b-0 hover:bg-surface-2"
                         >
-                          <span>{option.value}</span>
-                          <span className="text-xs text-slate-400">{option.label.split(' — ')[1] || ''}</span>
+                          <span className="min-w-0 truncate font-medium">{option.value}</span>
+                          <span className="shrink-0 rounded-full bg-accent/10 px-2 py-1 text-xs font-medium text-accent">{option.roomLabel}</span>
                         </button>
                       ))}
+                      {visibleChamberSuggestions.length === 0 && (
+                        <p className="px-3 py-3 text-sm text-secondary">Aucun client ou chambre trouvé.</p>
+                      )}
                     </div>
                   )}
                 </div>

@@ -49,9 +49,8 @@ import { reservationService } from '../services/reservation.service';
 import type { HotelPaymentMethod } from '../services/reservation.service';
 import { Room, Reservation } from '../types/hotel.types';
 import { StockManager, CaisseManager } from '../components/StockManager';
-import { HotelProductHistory } from '../components/Hotel/HotelProductHistory';
 import AuthService from '../services/authService';
-import { filterTabsByRole, getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
+import { filterTabsByRole, getDefaultTabForRole, isAdmin, isCashier, isManager } from '../utils/permissions';
 import api from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import { onRealtimeChange } from '../services/realtime.service';
@@ -70,7 +69,7 @@ const tabs: Tab[] = [
   { id: 'equipements', label: 'Équipements', icon: Sparkles, mobileLabel: 'Équip.' },
   { id: 'maintenance', label: 'Maintenance', icon: Hammer, mobileLabel: 'Mainten.' },
   { id: 'housekeeping', label: 'Ménage', icon: Brush, mobileLabel: 'Ménage' },
-  { id: 'stock', label: 'Stock', icon: Package, mobileLabel: 'Stock' },
+  { id: 'stock', label: 'Inventaire', icon: Package, mobileLabel: 'Inventaire' },
   { id: 'rapports', label: 'Rapports', icon: ClipboardList, mobileLabel: 'Rapport' },
   { id: 'caisse', label: 'Finances', icon: BarChart3, mobileLabel: 'Finance' },
   
@@ -132,10 +131,10 @@ const TabButton: React.FC<{
     <button
       onClick={onClick}
       className={`
-        flex-1 md:flex-none px-3 py-2.5 md:px-5 md:py-2.5 
-        rounded-xl text-xs md:text-sm font-medium transition-all 
-        flex items-center justify-center md:justify-start gap-1.5 md:gap-2
-        min-w-[45px] md:min-w-[120px]
+        flex-none whitespace-nowrap px-2.5 py-2.5 sm:px-3 md:px-5 md:py-2.5
+        rounded-xl text-xs md:text-sm font-medium transition-all
+        flex items-center justify-center gap-1.5 md:gap-2
+        min-w-fit md:min-w-[120px] touch-manipulation
         ${isActive
           ? 'bg-accent-4 text-accent shadow-soft-sm'
           : 'text-muted hover:text-primary hover:bg-surface-2'
@@ -176,6 +175,7 @@ const HotelPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsCashier = isCashier(currentUser);
+  const userIsManager = isManager(currentUser);
   const visibleTabs = filterTabsByRole(tabs, currentUser?.role);
 
   const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('chambres', currentUser?.role));
@@ -429,8 +429,8 @@ const HotelPage: React.FC = () => {
       </div>
 
       {/* Tabs - Scrollable on Mobile */}
-      <div className="relative">
-        <div className="flex overflow-x-auto gap-1 bg-surface border border-base rounded-2xl p-1 shadow-soft-sm scrollbar-hide">
+      <div className="relative min-w-0 max-w-full">
+        <div className="flex w-full min-w-0 overflow-x-auto overscroll-x-contain gap-1 bg-surface border border-base rounded-2xl p-1 shadow-soft-sm scrollbar-hide touch-pan-x">
           {visibleTabs.map(tab => (
             <TabButton
               key={tab.id}
@@ -566,11 +566,19 @@ const HotelPage: React.FC = () => {
             refreshTrigger={dataRefreshKey}
           />
         )}
-        {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
+        {(userIsAdmin || userIsManager || userIsCashier) && activeTab === 'caisse' && (
           <div className="overflow-x-auto">
             <CaisseManager
               module="hotel"
               categories={['Réservations', 'Mini-bar', 'Achats', 'Maintenance', 'Autre']}
+              onHideHotelSale={userIsAdmin ? async ({ reference_id, ref_flux_global }) => {
+                const reservationMatch = String(ref_flux_global || '').match(/^HOTEL-RESERVATION-(\d+)-/);
+                const minibarMatch = String(ref_flux_global || '').match(/^HOTEL-MINIBAR-(\d+)$/);
+                if (reservationMatch) await api.delete(`/api/hebergement/history/RESERVATION/${reservationMatch[1]}`);
+                else if (minibarMatch) await api.delete(`/api/hebergement/history/MINIBAR/${minibarMatch[1]}`);
+                else throw new Error('Référence de vente Hôtel invalide');
+                setDataRefreshKey((prev) => prev + 1);
+              } : undefined}
             />
           </div>
         )}

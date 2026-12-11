@@ -1,21 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Package, RefreshCw, Search, TrendingUp } from 'lucide-react';
-import { Button, Input } from '../../UI';
+import { CalendarDays, Package, RefreshCw, Search, TrendingUp, Trash2 } from 'lucide-react';
+import { Button, Input, Modal } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../types';
-
-const formatDateInput = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const getFirstDayOfMonth = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-};
 
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -24,13 +12,14 @@ const formatDateLong = (iso: string) => {
 };
 
 export const InventaireTab: React.FC = () => {
-  const today = formatDateInput(new Date());
-  const [dateFrom, setDateFrom] = useState(getFirstDayOfMonth);
-  const [dateTo, setDateTo] = useState(today);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [productName, setProductName] = useState('');
   const [items, setItems] = useState<ProductHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ item: ProductHistoryItem; date: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const loadHistory = async () => {
     setLoading(true);
@@ -75,6 +64,21 @@ export const InventaireTab: React.FC = () => {
   const grandTotalArticles = groups.reduce((sum, g) => sum + g.totalArticles, 0);
   const grandTotalMontant = groups.reduce((sum, g) => sum + g.totalMontant, 0);
 
+  const hideSale = async () => {
+    if (!pendingDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await restaurantService.hideProductHistoryEntry({ product_id: pendingDelete.item.product_id, date_vente: pendingDelete.date });
+      setPendingDelete(null);
+      await loadHistory();
+    } catch (hideError) {
+      console.error('Erreur masquage de la vente Restaurant:', hideError);
+      setError('Impossible de supprimer cette vente des historiques liés.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <section className="space-y-4">
       {/* En-tête + filtres */}
@@ -114,8 +118,8 @@ export const InventaireTab: React.FC = () => {
               type="button"
               variant="secondary"
               onClick={() => {
-                setDateFrom(getFirstDayOfMonth());
-                setDateTo(today);
+                setDateFrom('');
+                setDateTo('');
                 setProductName('');
                 void loadHistory();
               }}
@@ -194,7 +198,12 @@ export const InventaireTab: React.FC = () => {
                       <span className="truncate text-secondary">{item.produit}</span>
                       <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
                     </div>
-                    <strong className="shrink-0 text-accent">{formatCurrency(item.montant_total)}</strong>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <strong className="text-accent">{formatCurrency(item.montant_total)}</strong>
+                      <button type="button" onClick={() => setPendingDelete({ item, date: group.date })} disabled={isDeleting} title="Supprimer des historiques liés" aria-label={`Supprimer ${item.produit} du ${formatDateLong(group.date)}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50">
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -202,6 +211,17 @@ export const InventaireTab: React.FC = () => {
           ))}
         </div>
       )}
+      <Modal isOpen={pendingDelete !== null} onClose={() => { if (!isDeleting) setPendingDelete(null); }} title="Confirmer la suppression" size="sm">
+        <div className="space-y-4">
+          <p className="font-semibold text-primary">Masquer cette vente et ses commandes liées ?</p>
+          <p className="text-sm text-secondary">{pendingDelete?.item.produit} · {pendingDelete ? formatDateLong(pendingDelete.date) : ''}</p>
+          <p className="text-xs text-muted">Elle disparaîtra de l’inventaire des ventes, de la caisse, de l’historique des paiements et de Finance. Les paiements restent conservés.</p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={isDeleting} onClick={() => setPendingDelete(null)}>Annuler</Button>
+            <Button type="button" disabled={isDeleting} onClick={() => void hideSale()}>{isDeleting ? 'Suppression...' : 'Supprimer'}</Button>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 };
