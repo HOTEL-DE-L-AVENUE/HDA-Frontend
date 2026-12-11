@@ -131,10 +131,10 @@ const TabButton: React.FC<{
     <button
       onClick={onClick}
       className={`
-        flex-1 md:flex-none px-3 py-2.5 md:px-5 md:py-2.5 
-        rounded-xl text-xs md:text-sm font-medium transition-all 
-        flex items-center justify-center md:justify-start gap-1.5 md:gap-2
-        min-w-[45px] md:min-w-[120px]
+        flex-none whitespace-nowrap px-2.5 py-2.5 sm:px-3 md:px-5 md:py-2.5
+        rounded-xl text-xs md:text-sm font-medium transition-all
+        flex items-center justify-center gap-1.5 md:gap-2
+        min-w-fit md:min-w-[120px] touch-manipulation
         ${isActive
           ? 'bg-accent-4 text-accent shadow-soft-sm'
           : 'text-muted hover:text-primary hover:bg-surface-2'
@@ -429,8 +429,8 @@ const HotelPage: React.FC = () => {
       </div>
 
       {/* Tabs - Scrollable on Mobile */}
-      <div className="relative">
-        <div className="flex overflow-x-auto gap-1 bg-surface border border-base rounded-2xl p-1 shadow-soft-sm scrollbar-hide">
+      <div className="relative min-w-0 max-w-full">
+        <div className="flex w-full min-w-0 overflow-x-auto overscroll-x-contain gap-1 bg-surface border border-base rounded-2xl p-1 shadow-soft-sm scrollbar-hide touch-pan-x">
           {visibleTabs.map(tab => (
             <TabButton
               key={tab.id}

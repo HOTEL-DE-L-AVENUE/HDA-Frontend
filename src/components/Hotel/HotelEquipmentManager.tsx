@@ -1,7 +1,7 @@
 // hotel/EquipmentManager.tsx
 import React, { useState, useEffect } from 'react';
 import { Equipment, RoomEquipment, Room } from '../../types/hotel.types';
-import { Plus, Edit, Trash2, Check, X, Wrench, Loader, AlertCircle } from 'lucide-react';
+import { Plus, Edit, Trash2, Check, X, Wrench, Loader, AlertCircle, History, Search } from 'lucide-react';
 import { AssignEquipmentModal } from './Modal/AssignEquipmentModal';
 
 import { useEquipment } from '../../hooks/useEquipment';
@@ -9,6 +9,9 @@ import { useRooms } from '../../hooks/useRooms';
 import { toast } from 'react-hot-toast';
 import { EquipmentFormModal } from './Modal/EquipmentFormModal';
 import { formatCurrency } from '../../utils/data';
+import { equipmentService, EquipmentAssignmentHistoryEntry } from '../../services/equipment.service';
+import AuthService from '../../services/authService';
+import { isAdmin, isManager } from '../../utils/permissions';
 
 interface EquipmentManagerProps {
   initialRoomId?: number | null;
@@ -42,6 +45,14 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
   const [selectedRoomId, setSelectedRoomId] = useState<number | ''>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'TOUS' | 'ASSIGNED' | 'BON' | 'EN_PANNE'>('TOUS');
+  const [showAssignmentHistory, setShowAssignmentHistory] = useState(false);
+  const [assignmentHistory, setAssignmentHistory] = useState<EquipmentAssignmentHistoryEntry[]>([]);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [pendingHistoryDelete, setPendingHistoryDelete] = useState<EquipmentAssignmentHistoryEntry | null>(null);
+  const [isDeletingHistory, setIsDeletingHistory] = useState(false);
+  const currentUser = AuthService.getCurrentUser();
+  const canDeleteAssignmentHistory = isAdmin(currentUser) || isManager(currentUser);
 
   useEffect(() => {
     if (initialRoomId) setSelectedRoomId(initialRoomId);
@@ -52,6 +63,42 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
     loadAll();
     loadRooms();
   }, []);
+
+  useEffect(() => {
+    if (!showAssignmentHistory) return;
+    setHistoryLoading(true);
+    equipmentService.getAssignmentHistory()
+      .then(setAssignmentHistory)
+      .catch(() => toast.error('Impossible de charger l’historique des affectations.'))
+      .finally(() => setHistoryLoading(false));
+  }, [showAssignmentHistory]);
+
+  const filteredAssignmentHistory = React.useMemo(() => {
+    const query = historySearch.trim().toLocaleLowerCase('fr-FR');
+    if (!query) return assignmentHistory;
+    return assignmentHistory.filter((entry) => [
+      entry.equipment_name,
+      entry.room_number,
+      entry.zone === 'SALLE_DE_BAIN' ? 'salle de bain' : 'chambre',
+      entry.action,
+      entry.statut || '',
+    ].join(' ').toLocaleLowerCase('fr-FR').includes(query));
+  }, [assignmentHistory, historySearch]);
+
+  const handleDeleteAssignmentHistory = async () => {
+    if (!pendingHistoryDelete) return;
+    setIsDeletingHistory(true);
+    try {
+      await equipmentService.deleteAssignmentHistoryEntry(pendingHistoryDelete.id);
+      setAssignmentHistory((current) => current.filter((entry) => entry.id !== pendingHistoryDelete.id));
+      setPendingHistoryDelete(null);
+      toast.success('Événement supprimé de l’historique.');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Impossible de supprimer cet événement.');
+    } finally {
+      setIsDeletingHistory(false);
+    }
+  };
 
   // Charger les stats
   useEffect(() => {
@@ -224,7 +271,16 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
           </button>
         </div>
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-5 inline-flex rounded-xl bg-surface-2 p-1" role="tablist" aria-label="Vue des équipements">
+          <button type="button" role="tab" aria-selected={!showAssignmentHistory} onClick={() => setShowAssignmentHistory(false)} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${!showAssignmentHistory ? 'bg-white text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
+            Inventaire
+          </button>
+          <button type="button" role="tab" aria-selected={showAssignmentHistory} onClick={() => setShowAssignmentHistory(true)} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${showAssignmentHistory ? 'bg-white text-primary shadow-sm' : 'text-secondary hover:text-primary'}`}>
+            <History size={15} /> Historique des affectations
+          </button>
+        </div>
+
+        {!showAssignmentHistory && <div className="mt-6 grid gap-4 md:grid-cols-2">
           <div>
             <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-secondary">
               Afficher par chambre
@@ -254,9 +310,9 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
             />
           </div>
 
-        </div>
+        </div>}
 
-        {selectedRoomId !== '' && (() => {
+        {!showAssignmentHistory && selectedRoomId !== '' && (() => {
           const assigned = Array.from(groupedRoomEquipments.values()).filter(item => item.room_id === selectedRoomId);
           const renderZone = (zone: 'CHAMBRE' | 'SALLE_DE_BAIN') => assigned.filter(item => (item.zone || 'CHAMBRE') === zone);
           return (
@@ -303,6 +359,48 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
         })()}
       </section>
 
+      {showAssignmentHistory ? (
+        <section className="overflow-hidden rounded-2xl border border-base bg-white shadow-soft-sm">
+          <div className="flex flex-col gap-4 border-b border-base p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div>
+              <h4 className="font-semibold text-primary">Historique des affectations</h4>
+              <p className="mt-1 text-sm text-muted">Affectations, changements de quantité et retours au stock.</p>
+            </div>
+            <label className="relative block w-full sm:max-w-xs">
+              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Équipement ou chambre..." className="w-full rounded-xl border border-base py-2.5 pl-9 pr-3 text-sm text-primary outline-none focus:border-accent" />
+            </label>
+          </div>
+          {historyLoading ? (
+            <div className="flex items-center justify-center gap-2 p-10 text-sm text-muted"><Loader size={18} className="animate-spin" /> Chargement de l’historique...</div>
+          ) : filteredAssignmentHistory.length === 0 ? (
+            <div className="p-10 text-center text-sm text-muted">{historySearch ? 'Aucun résultat pour cette recherche.' : 'Aucune affectation enregistrée.'}</div>
+          ) : (
+            <div className="divide-y divide-base">
+              {filteredAssignmentHistory.map((entry) => {
+                const actionLabel = entry.action === 'AFFECTATION' ? 'Affectation' : entry.action === 'RETOUR' ? 'Retour au stock' : 'Modification';
+                const actionStyle = entry.action === 'AFFECTATION' ? 'bg-success/10 text-success' : entry.action === 'RETOUR' ? 'bg-warning/10 text-warning' : 'bg-info/10 text-info';
+                return (
+                  <article key={entry.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h5 className="font-semibold text-primary">{entry.equipment_name}</h5>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${actionStyle}`}>{actionLabel}</span>
+                      </div>
+                      <p className="mt-1 text-sm text-secondary">Chambre {entry.room_number} · {entry.zone === 'SALLE_DE_BAIN' ? 'Salle de bain' : 'Chambre'} · {entry.quantite} unité{entry.quantite > 1 ? 's' : ''}</p>
+                      <p className="mt-1 text-xs text-muted">{new Date(entry.created_at).toLocaleString('fr-FR')}</p>
+                    </div>
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                      {entry.statut && <span className="rounded-full border border-base px-2.5 py-1 text-xs text-secondary">{entry.statut.replace('_', ' ')}</span>}
+                      {canDeleteAssignmentHistory && <button type="button" onClick={() => setPendingHistoryDelete(entry)} disabled={isDeletingHistory} title="Supprimer cet événement de l’historique" aria-label={`Supprimer l’affectation de ${entry.equipment_name} pour la chambre ${entry.room_number}`} className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger disabled:opacity-50"><Trash2 size={16} /></button>}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : <>
       {stats && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <button
@@ -359,7 +457,6 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
           </button>
         </div>
       )}
-
       {equipments.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-strong bg-white py-14 text-center">
           <Wrench size={48} className="mx-auto mb-4 text-muted" />
@@ -382,6 +479,8 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
           {filteredEquipments.map(eq => {
             const assigned = Array.from(groupedRoomEquipments.values()).filter(re => re.equipment_id === eq.id);
             const assignedCount = assigned.length;
+            const assignedQuantity = assigned.reduce((total, item) => total + Number(item.quantite || 0), 0);
+            const availableQuantity = Math.max(0, Number(eq.quantite || 0) - assignedQuantity);
 
             return (
               <div
@@ -403,9 +502,9 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-sm text-secondary">{eq.categorie || 'Non catégorisé'}</p>
+                    <p className="mt-1 text-sm text-secondary">Catégorie : {eq.categorie || 'Non catégorisé'}</p>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className="text-xs text-muted">Quantité: {eq.quantite || 1}</span>
+                      <span className="text-xs text-muted">Quantité totale enregistrée : {eq.quantite || 0} unité{Number(eq.quantite || 0) > 1 ? 's' : ''}</span>
                     </div>
                     <p className="mt-2 text-sm font-semibold text-accent">
                       Prix unitaire : {formatCurrency(Number(eq.prix_achat) || 0)}
@@ -422,7 +521,8 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
                         setSelectedEquipment(eq);
                         setIsAssignModalOpen(true);
                       }}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-success bg-success/10 text-success transition hover:bg-success/20"
+                      disabled={availableQuantity === 0}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-success bg-success/10 text-success transition hover:bg-success/20 disabled:cursor-not-allowed disabled:opacity-40"
                       title="Assigner à une chambre"
                       aria-label="Assigner à une chambre"
                     >
@@ -454,9 +554,15 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
 
                 <div className="mt-4 rounded-xl border border-base bg-surface-2 p-3">
                   <div className="mb-2 flex items-center justify-between text-xs text-secondary">
-                    <span>Chambres affectées</span>
-                    <span className="font-semibold text-primary">{assignedCount}</span>
+                    <span>Quantité affectée aux chambres</span>
+                    <span className="font-semibold text-primary">{assignedQuantity} sur {Number(eq.quantite || 0)} unité{Number(eq.quantite || 0) > 1 ? 's' : ''}</span>
                   </div>
+                  <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-white">
+                    <div className="h-full rounded-full bg-success transition-all" style={{ width: `${Number(eq.quantite) > 0 ? Math.min(100, (assignedQuantity / Number(eq.quantite)) * 100) : 0}%` }} />
+                  </div>
+                  <p className={`mb-2 text-xs font-semibold ${availableQuantity > 0 ? 'text-success' : 'text-muted'}`}>
+                    {availableQuantity} unité{availableQuantity > 1 ? 's' : ''} encore en stock, non affectée{availableQuantity > 1 ? 's' : ''}
+                  </p>
 
                   {assignedCount > 0 ? (
                     <div className="flex flex-wrap gap-1.5">
@@ -465,21 +571,15 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
                         return (
                           <span
                             key={`${re.room_id}-${re.equipment_id}-${re.zone || 'CHAMBRE'}`}
-                            className={`rounded-full px-2 py-1 text-[10px] font-medium ${
-                              re.statut === 'BON'
-                                ? 'bg-success/10 text-success'
-                                : re.statut === 'EN_PANNE'
-                                ? 'bg-danger/10 text-danger'
-                                : 'bg-white text-secondary'
-                            }`}
+                            className="rounded-lg border border-base bg-white px-2.5 py-1.5 text-xs text-secondary"
                           >
-                            {room?.numero || `#${re.room_id}`} {re.quantite > 1 ? `×${re.quantite}` : ''}
+                            Chambre {room?.numero || `#${re.room_id}`} · {re.zone === 'SALLE_DE_BAIN' ? 'Salle de bain' : 'Chambre'} : <strong className="text-primary">{re.quantite} unité{re.quantite > 1 ? 's' : ''}</strong>
                           </span>
                         );
                       })}
                       {assignedCount > 3 && (
                         <span className="rounded-full bg-white px-2 py-1 text-[10px] font-medium text-secondary">
-                          +{assignedCount - 3}
+                          +{assignedCount - 3} autre{assignedCount - 3 > 1 ? 's' : ''} chambre{assignedCount - 3 > 1 ? 's' : ''}
                         </span>
                       )}
                     </div>
@@ -492,6 +592,7 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
           })}
         </div>
       )}
+      </>}
 
       {/* Modal d'assignation */}
       <AssignEquipmentModal
@@ -502,6 +603,12 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
         }}
         equipment={selectedEquipment}
         rooms={rooms}
+        availableQuantity={selectedEquipment ? Math.max(
+          0,
+          Number(selectedEquipment.quantite || 0) - Array.from(groupedRoomEquipments.values())
+            .filter(item => item.equipment_id === selectedEquipment.id)
+            .reduce((total, item) => total + Number(item.quantite || 0), 0)
+        ) : 0}
         onAssign={handleAssign}
       />
 
@@ -561,6 +668,27 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingHistoryDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-base bg-white p-5 shadow-2xl sm:p-6">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-danger/10 text-danger"><Trash2 size={20} /></div>
+            <h3 className="text-center text-lg font-bold text-primary">Supprimer cet événement ?</h3>
+            <p className="mt-2 text-center text-sm text-secondary">
+              {pendingHistoryDelete.equipment_name} · Chambre {pendingHistoryDelete.room_number} · {pendingHistoryDelete.quantite} unité{pendingHistoryDelete.quantite > 1 ? 's' : ''}
+            </p>
+              <p className="mt-2 text-center text-xs text-muted">
+                {pendingHistoryDelete.action === 'RETOUR'
+                  ? 'Le retour sera annulé : la quantité sera réaffectée à la chambre et retirée du stock hôtel, si le stock disponible le permet.'
+                  : 'L’affectation sera annulée : la quantité encore présente dans la chambre sera retirée de celle-ci et réintégrée au stock hôtel.'}
+              </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+              <button type="button" onClick={() => setPendingHistoryDelete(null)} disabled={isDeletingHistory} className="min-h-10 flex-1 rounded-xl border border-base px-4 text-sm font-medium text-secondary hover:bg-surface-2 disabled:opacity-50">Annuler</button>
+              <button type="button" onClick={handleDeleteAssignmentHistory} disabled={isDeletingHistory} className="min-h-10 flex-1 rounded-xl bg-danger px-4 text-sm font-semibold text-white hover:bg-danger/90 disabled:opacity-50">{isDeletingHistory ? 'Suppression…' : 'Supprimer'}</button>
             </div>
           </div>
         </div>

@@ -26,10 +26,32 @@ interface ApiResponse<T> {
   count?: number;
 }
 
+export interface EquipmentAssignmentHistoryEntry {
+  id: number;
+  room_equipment_id: number | null;
+  room_id: number;
+  equipment_id: number;
+  room_number: string;
+  equipment_name: string;
+  zone: 'CHAMBRE' | 'SALLE_DE_BAIN';
+  action: 'AFFECTATION' | 'MODIFICATION' | 'RETOUR';
+  quantite: number;
+  statut: string | null;
+  user_id: number | null;
+  created_at: string;
+}
+
 // Toutes ci-dessous sont montées sous /api/hebergement (voir README §5.5)
 const BASE_URL = '/api/hebergement';
 
 export const equipmentService = {
+  getAssignmentHistory: async (): Promise<EquipmentAssignmentHistoryEntry[]> => {
+    const response = await api.get<ApiResponse<EquipmentAssignmentHistoryEntry[]>>(`${BASE_URL}/room-equipment-assignment-history`);
+    return response.data.data;
+  },
+  deleteAssignmentHistoryEntry: async (id: number): Promise<void> => {
+    await api.delete<ApiResponse<void>>(`${BASE_URL}/room-equipment-assignment-history/${id}`);
+  },
   // =============================================
   // Équipements
   // =============================================
