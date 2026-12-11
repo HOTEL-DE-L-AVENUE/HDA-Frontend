@@ -292,6 +292,11 @@ export const stockService = {
     return unwrap<StockTransfer>(response);
   },
 
+  async deleteTransfer(id: number) {
+    const response = await api.delete(`/api/stock/transfers/${id}`);
+    return unwrap(response);
+  },
+
   async getHistory(filters?: {
     month?: string;
     cle?: string;

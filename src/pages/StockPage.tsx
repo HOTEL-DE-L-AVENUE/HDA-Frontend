@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Search, RefreshCw, Package, AlertTriangle, XCircle, CheckCircle, Loader, AlertCircle, X,
-  Printer, Eye, Pencil, Trash2, Plus, Minus, ClipboardList, History, ArrowUpCircle, ArrowDownCircle, ArrowLeftRight,
+  Printer, Eye, Pencil, Trash2, Plus, Minus, ClipboardList, History, ArrowUpCircle, ArrowDownCircle, ArrowLeftRight, ChevronDown,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -1081,59 +1081,23 @@ const StockInventoriesModal: React.FC<{ month: string; onClose: () => void }> = 
   );
 };
 
-const CentralReceiptForm: React.FC<{ items: CentralDepotItem[]; onReceived: () => void }> = ({ items, onReceived }) => {
-  const [depotId, setDepotId] = useState(6);
-  const depotItems = items.filter(item => Number(item.depot_location_id) === depotId);
-  const [itemKey, setItemKey] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [supplierId, setSupplierId] = useState('');
-  const [suppliers, setSuppliers] = useState<Array<{ id: number; nom: string }>>([]);
-  const [reference, setReference] = useState('');
-  const [comment, setComment] = useState('');
-  const [saving, setSaving] = useState(false);
-  const selected = depotItems.find(item => `${item.item_type}:${item.item_id}` === itemKey) || depotItems[0];
-  const wholeQuantity = depotId === 6 || selected?.item_type === 'BAR_PRODUCT';
-  useEffect(() => { stockService.getSuppliers().then(setSuppliers).catch(() => setSuppliers([])); }, []);
-  useEffect(() => { setItemKey(depotItems[0] ? `${depotItems[0].item_type}:${depotItems[0].item_id}` : ''); }, [depotId, items]);
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const qty = Number(quantity);
-    if (!selected || !Number.isFinite(qty) || qty <= 0 || (wholeQuantity && !Number.isInteger(qty))) return;
-    setSaving(true);
-    try {
-      await stockService.receiveCentralStock({ item_type: selected.item_type, item_id: selected.item_id, depot_location_id: depotId,
-        quantite: qty, supplier_id: supplierId ? Number(supplierId) : undefined,
-        reference_externe: reference || undefined, commentaire: comment || undefined });
-      toast.success('Réception enregistrée dans le dépôt central');
-      setQuantity(''); setReference(''); setComment(''); onReceived();
-    } catch (err) { toast.error(apiError(err, 'Impossible d’enregistrer la réception')); }
-    finally { setSaving(false); }
-  };
-  return <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-3">
-    <label><span className={labelClass}>Dépôt</span><select value={depotId} onChange={e => setDepotId(Number(e.target.value))} className={inputClass}>
-      <option value={6}>Dépôt central Bar</option><option value={7}>Dépôt central Cuisine</option></select></label>
-    <label><span className={labelClass}>Article</span><select value={itemKey} onChange={e => setItemKey(e.target.value)} className={inputClass}>
-      {depotItems.map(item => <option key={`${item.item_type}:${item.item_id}`} value={`${item.item_type}:${item.item_id}`}>{item.nom} · {item.unite || 'unités'}</option>)}</select></label>
-    <label><span className={labelClass}>Quantité reçue ({selected?.unite || 'unités'})</span><input type="number" min={wholeQuantity ? 1 : 0.01} step={wholeQuantity ? 1 : 0.01} value={quantity} onChange={e => setQuantity(e.target.value)} className={inputClass} /></label>
-    <label><span className={labelClass}>Fournisseur</span><select value={supplierId} onChange={e => setSupplierId(e.target.value)} className={inputClass}>
-      <option value="">Sélectionner (facultatif)</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.nom}</option>)}</select></label>
-    <label><span className={labelClass}>Référence fournisseur</span><input value={reference} onChange={e => setReference(e.target.value)} className={inputClass} /></label>
-    <label><span className={labelClass}>Commentaire</span><input value={comment} onChange={e => setComment(e.target.value)} className={inputClass} /></label>
-    <div className="md:col-span-2 flex justify-end"><button type="submit" disabled={saving || !selected || !quantity} className="px-4 py-2 rounded-lg bg-accent text-black disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer la réception'}</button></div>
-  </form>;
-};
-
 const StockTransfersModal: React.FC<{
   onClose: () => void;
   onSaved: () => void;
   onAddArticle: () => void;
 }> = ({ onClose, onSaved, onAddArticle }) => {
-  const [section, setSection] = useState<'transfer' | 'receipt' | 'history'>('transfer');
+  const transferInputClass = 'w-full px-3 py-2 bg-surface-2 border border-base rounded-lg text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition';
+  const [section, setSection] = useState<'transfer' | 'history'>('transfer');
   const [centralItems, setCentralItems] = useState<CentralDepotItem[]>([]);
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
+  const [transferSearch, setTransferSearch] = useState('');
+  const [transferToDelete, setTransferToDelete] = useState<StockTransfer | null>(null);
+  const [deletingTransfer, setDeletingTransfer] = useState(false);
   const [sourceId, setSourceId] = useState(6);
-  const [itemKey, setItemKey] = useState('');
-  const [quantity, setQuantity] = useState('');
+  const [itemKeys, setItemKeys] = useState<string[]>([]);
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [itemSearch, setItemSearch] = useState('');
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
   const [motif, setMotif] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1141,14 +1105,28 @@ const StockTransfersModal: React.FC<{
 
   const role = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
   const canReview = ['admin', 'manager', 'stock_manager'].includes(role);
+  const canDeleteTransfer = role === 'admin';
+  const filteredTransfers = useMemo(() => {
+    const query = transferSearch.trim().toLocaleLowerCase('fr');
+    if (!query) return transfers;
+    return transfers.filter(transfer => [transfer.article_nom, transfer.source_nom, transfer.destination_nom,
+      transfer.motif, transfer.statut, transfer.demandeur_nom, transfer.user_nom, String(transfer.id)]
+      .some(value => String(value || '').toLocaleLowerCase('fr').includes(query)));
+  }, [transfers, transferSearch]);
   const sourceItems = useMemo(() => centralItems.filter(item => Number(item.depot_location_id) === sourceId)
     .sort((a, b) => a.nom.localeCompare(b.nom)), [centralItems, sourceId]);
-  const selectedItem = sourceItems.find(item => `${item.item_type}:${item.item_id}` === itemKey) || null;
-  const available = Number(selectedItem?.quantite || 0);
-  const wholeQuantity = sourceId === 6 || selectedItem?.item_type === 'BAR_PRODUCT';
-  const quantityValue = Number(quantity);
-  const invalid = !selectedItem || !Number.isFinite(quantityValue) || quantityValue <= 0
-    || quantityValue > available || (wholeQuantity && !Number.isInteger(quantityValue));
+  const selectedItems = sourceItems.filter(item => itemKeys.includes(`${item.item_type}:${item.item_id}`));
+  const matchingItems = useMemo(() => {
+    const query = itemSearch.trim().toLocaleLowerCase('fr');
+    return query ? sourceItems.filter(item => item.nom.toLocaleLowerCase('fr').includes(query)) : sourceItems;
+  }, [sourceItems, itemSearch]);
+  const invalid = selectedItems.length === 0 || selectedItems.some(item => {
+    const key = `${item.item_type}:${item.item_id}`;
+    const quantityValue = Number(quantities[key]);
+    const wholeQuantity = sourceId === 6 || item.item_type === 'BAR_PRODUCT';
+    return !Number.isFinite(quantityValue) || quantityValue <= 0 || quantityValue > Number(item.quantite)
+      || (wholeQuantity && !Number.isInteger(quantityValue));
+  });
 
   const loadTransfers = async () => {
     setLoading(true);
@@ -1165,91 +1143,148 @@ const StockTransfersModal: React.FC<{
 
   useEffect(() => { loadTransfers(); }, []);
   useEffect(() => {
-    if (!sourceItems.some(item => `${item.item_type}:${item.item_id}` === itemKey)) {
-      setItemKey(sourceItems[0] ? `${sourceItems[0].item_type}:${sourceItems[0].item_id}` : '');
-      setQuantity('');
+    const validKeys = new Set(sourceItems.map(item => `${item.item_type}:${item.item_id}`));
+    if (itemKeys.some(key => !validKeys.has(key))) {
+      setItemKeys(current => current.filter(key => validKeys.has(key)));
+      setQuantities(current => Object.fromEntries(Object.entries(current).filter(([key]) => validKeys.has(key))));
     }
-  }, [sourceItems, itemKey]);
+  }, [sourceItems, itemKeys]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (invalid || saving) return;
     setSaving(true);
     setError(null);
-    try {
-      await stockService.createTransfer({
-        item_type: selectedItem!.item_type, item_id: selectedItem!.item_id, quantite: quantityValue,
-        depot_location_id: sourceId,
-        motif: motif.trim() || undefined,
-      });
-      toast.success('Demande envoyée au responsable pour validation');
-      setQuantity('');
+    const failed: string[] = [];
+    let sent = 0;
+    let firstError = '';
+    for (const item of selectedItems) {
+      const key = item.item_type + ':' + item.item_id;
+      try {
+        await stockService.createTransfer({
+          item_type: item.item_type, item_id: item.item_id, quantite: Number(quantities[key]),
+          depot_location_id: sourceId,
+          motif: motif.trim() || undefined,
+        });
+        sent += 1;
+      } catch (err) {
+        failed.push(key);
+        if (!firstError) firstError = apiError(err, 'Erreur lors du transfert');
+      }
+    }
+    if (sent > 0) toast.success(sent + ' demande(s) envoyee(s) au responsable');
+    if (failed.length > 0) {
+      setItemKeys(failed);
+      setQuantities(current => Object.fromEntries(Object.entries(current).filter(([key]) => failed.includes(key))));
+      setError(failed.length + ' article(s) non transfere(s) : ' + firstError);
+      toast.error(failed.length + ' demande(s) n\'ont pas pu etre envoyees');
+    } else {
+      setItemKeys([]);
+      setQuantities({});
       setMotif('');
+    }
+    setSaving(false);
+    await loadTransfers();
+    onSaved();
+  };
+
+  const deleteTransfer = async () => {
+    if (!transferToDelete || deletingTransfer || !canDeleteTransfer) return;
+    setDeletingTransfer(true);
+    try {
+      await stockService.deleteTransfer(transferToDelete.id);
+      toast.success('Demande de transfert supprimee');
+      setTransferToDelete(null);
       await loadTransfers();
       onSaved();
     } catch (err) {
-      const message = apiError(err, 'Erreur lors du transfert');
-      setError(message);
-      toast.error(message);
+      toast.error(apiError(err, 'Impossible de supprimer cette demande'));
     } finally {
-      setSaving(false);
+      setDeletingTransfer(false);
     }
   };
 
   return (
     <Modal isOpen onClose={onClose} size="xl">
-      <div className="p-6 space-y-5 max-h-[85vh] overflow-y-auto">
+      <div className="p-5 space-y-4 max-h-[85vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-muted text-xs uppercase tracking-wide">Stock central</p>
-            <h3 className="text-primary text-xl font-bold">Gestion du stock</h3>
+            <h3 className="text-primary text-lg font-bold">Gestion du stock</h3>
           </div>
           <button type="button" onClick={onClose} className="text-muted hover:text-primary"><X size={20} /></button>
         </div>
         <div className="flex gap-2 border-b border-base">
-          <button type="button" onClick={() => setSection('transfer')} className={`px-3 py-2 text-sm border-b-2 ${section === 'transfer' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>Transférer au service</button>
-          {canReview && <button type="button" onClick={() => setSection('receipt')} className={`px-3 py-2 text-sm border-b-2 ${section === 'receipt' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>Réception fournisseur</button>}
-          <button type="button" onClick={() => setSection('history')} className={`px-3 py-2 text-sm border-b-2 ${section === 'history' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>Suivi des demandes</button>
+          <button type="button" onClick={() => setSection('transfer')} className={`px-3 py-1.5 text-xs border-b-2 ${section === 'transfer' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>Transférer au service</button>
+          <button type="button" onClick={() => setSection('history')} className={`px-3 py-1.5 text-xs border-b-2 ${section === 'history' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>Suivi des demandes</button>
         </div>
 
         {section === 'transfer' && <>
-        <p className="text-muted text-sm">Tous les articles du dépôt choisi sont affichés. Vous pouvez transférer uniquement la quantité disponible. Le responsable validera la sortie.</p>
+        <p className="text-muted text-xs">Choisissez un depot, ajoutez les articles et saisissez chaque quantite. Un responsable validera la demande.</p>
         <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 rounded-xl bg-surface-2 border border-base">
           <label className="block">
-            <span className={labelClass}>1. Dépôt de départ</span>
+            <span className="block text-xs text-secondary mb-1">Depot de depart</span>
             <select value={sourceId} onChange={e => {
               const nextSource = Number(e.target.value);
               setSourceId(nextSource);
-              setQuantity('');
-            }} className={inputClass}>
+              setItemKeys([]);
+              setQuantities({});
+              setItemSearch('');
+              setItemPickerOpen(false);
+            }} className={transferInputClass}>
               <option value={6}>Dépôt central Bar</option><option value={7}>Dépôt central Cuisine</option>
             </select>
           </label>
           <label className="block">
-            <span className={labelClass}>Destination automatique</span>
-            <div className={`${inputClass} flex items-center bg-surface`}>{sourceId === 6 ? 'Service Bar' : 'Restaurant'}</div>
+            <span className="block text-xs text-secondary mb-1">Destination automatique</span>
+            <div className={'min-h-[40px] px-3 py-2 rounded-lg border border-base flex items-center bg-surface text-sm ' + (selectedItems.length ? 'text-primary font-medium' : 'text-muted')}>{selectedItems.length ? (sourceId === 6 ? 'Service Bar' : 'Restaurant') : "Choisissez d'abord un article"}</div>
           </label>
           <label className="block">
-            <span className={labelClass}>2. Article à transférer</span>
-            <select value={itemKey} onChange={e => { setItemKey(e.target.value); setQuantity(''); }} className={inputClass} disabled={!sourceItems.length}>
-              {sourceItems.length === 0 ? <option value="">Aucun article dans ce dépôt</option> : sourceItems.map(item => (
-                <option key={`${item.item_type}:${item.item_id}`} value={`${item.item_type}:${item.item_id}`}>{item.nom} — {formatQty(item.quantite)} {item.unite || ''}</option>
-              ))}
-            </select>
+            <span className="block text-xs text-secondary mb-1">Article a transferer</span>
+            <div className="relative">
+              <button type="button" onClick={() => { setItemPickerOpen(open => !open); setItemSearch(''); }} aria-expanded={itemPickerOpen} disabled={!sourceItems.length} className={`${transferInputClass} flex items-center justify-between text-left disabled:opacity-50`}>
+                <span className={selectedItems.length ? 'text-primary truncate' : 'text-muted'}>{selectedItems.length ? `${selectedItems.length} article(s) selectionne(s)` : sourceItems.length ? 'Rechercher et choisir des articles...' : 'Aucun article dans ce depot'}</span>
+                <ChevronDown size={16} className="shrink-0 ml-2" />
+              </button>
+              {itemPickerOpen && <div className="absolute z-30 top-full mt-1 w-full rounded-xl border border-base bg-surface shadow-xl overflow-hidden">
+                <div className="p-2 border-b border-base"><input autoFocus value={itemSearch} onChange={event => setItemSearch(event.target.value)} placeholder="Rechercher un article..." className={transferInputClass} /></div>
+                <div className="max-h-56 overflow-y-auto p-1">
+                  {matchingItems.length === 0 ? <p className="px-3 py-2 text-xs text-muted">Aucun article trouve.</p> : matchingItems.map(item => {
+                    const key = `${item.item_type}:${item.item_id}`;
+                    const chosen = itemKeys.includes(key);
+                    return <button key={key} type="button" onClick={() => {
+                      setItemKeys(current => chosen ? current.filter(selectedKey => selectedKey !== key) : [...current, key]);
+                      setQuantities(current => { const next = { ...current }; if (chosen) delete next[key]; return next; });
+                    }} className={`w-full rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-surface-2 flex items-center justify-between gap-2 ${chosen ? 'text-primary bg-surface-2' : 'text-secondary'}`}>
+                      <span className="font-medium truncate">{item.nom}</span>
+                      <span className="block text-xs text-muted">{formatQty(item.quantite)} {item.unite || ''} disponibles</span>
+                      {chosen && <CheckCircle size={15} className="shrink-0 text-success" />}
+                    </button>;
+                  })}
+                </div>
+              </div>}
+            </div>
           </label>
+          <div className="md:col-span-2 space-y-1.5">
+            <span className="block text-xs text-secondary mb-1">Quantite pour chaque article</span>
+            {selectedItems.length === 0 ? <p className="rounded-lg border border-dashed border-base px-3 py-2 text-xs text-muted">Selectionnez un ou plusieurs articles dans la liste.</p> : selectedItems.map(item => {
+              const key = `${item.item_type}:${item.item_id}`;
+              const whole = sourceId === 6 || item.item_type === 'BAR_PRODUCT';
+              return <div key={key} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_160px_auto] items-center gap-2 rounded-lg border border-base bg-surface p-2">
+                <div className="min-w-0"><p className="text-primary text-xs font-medium truncate">{item.nom}</p><p className="text-muted text-[11px]">Disponible : {formatQty(item.quantite)} {item.unite || ''}</p></div>
+                <input type="number" min={whole ? 1 : 0.01} max={Number(item.quantite)} step={whole ? 1 : 0.01} value={quantities[key] || ''} onChange={event => setQuantities(current => ({ ...current, [key]: event.target.value }))} className={transferInputClass} placeholder={`Quantite (${item.unite || 'unites'})`} aria-label={`Quantite a transferer pour ${item.nom}`} />
+                <button type="button" onClick={() => { setItemKeys(current => current.filter(selectedKey => selectedKey !== key)); setQuantities(current => { const next = { ...current }; delete next[key]; return next; }); }} className="text-muted hover:text-danger p-1" aria-label={`Retirer ${item.nom}`}><X size={14} /></button>
+              </div>;
+            })}
+          </div>
           <label className="block">
-            <span className={labelClass}>3. Quantité ({selectedItem?.unite || 'unités'})</span>
-            <input type="number" min={wholeQuantity ? 1 : 0.01} max={available} step={wholeQuantity ? 1 : 0.01} value={quantity} onChange={e => setQuantity(e.target.value)} className={inputClass} />
-            <span className="text-muted text-xs">En stock : {formatQty(available)} {selectedItem?.unite || ''}</span>
-          </label>
-          <label className="block">
-            <span className={labelClass}>Motif</span>
-            <input value={motif} onChange={e => setMotif(e.target.value)} className={inputClass} placeholder="Approvisionnement service…" />
+            <span className="block text-xs text-secondary mb-1">Motif <span className="text-muted">(facultatif)</span></span>
+            <input value={motif} onChange={e => setMotif(e.target.value)} className={transferInputClass} placeholder="Exemple : approvisionnement du service" />
           </label>
           <div className="md:col-span-2 flex justify-end">
-            <button type="submit" disabled={saving || invalid} className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-black hover:bg-accent-2 text-sm font-medium disabled:opacity-50">
-              {saving ? <Loader size={16} className="animate-spin" /> : <ArrowLeftRight size={16} />}
-              Envoyer au responsable
+            <button type="submit" disabled={saving || invalid} className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-accent text-black hover:bg-accent-2 text-xs font-medium disabled:opacity-50">
+              {saving ? <Loader size={14} className="animate-spin" /> : <ArrowLeftRight size={14} />}
+              {selectedItems.length > 1 ? 'Créer les demandes de transfert' : 'Créer la demande de transfert'}
             </button>
           </div>
         </form>
@@ -1267,24 +1302,19 @@ const StockTransfersModal: React.FC<{
         )}
         </>}
 
-        {section === 'receipt' && canReview && <div className="rounded-xl border border-base p-4 space-y-3">
-          <h4 className="text-primary font-semibold">Enregistrer une livraison fournisseur</h4>
-          <p className="text-muted text-sm">La quantité sera ajoutée au dépôt central sélectionné.</p>
-          <CentralReceiptForm items={centralItems} onReceived={async () => { await loadTransfers(); onSaved(); }} />
-        </div>}
-
         {error && <p className="rounded-lg border border-danger/20 bg-danger/10 p-3 text-sm text-danger">{error}</p>}
 
         {section === 'history' && <div>
           <h4 className="text-primary font-semibold mb-2">Demandes et validations</h4>
-          {loading ? <p className="text-muted text-sm">Chargement…</p> : transfers.length === 0 ? <p className="text-muted text-sm">Aucun transfert enregistré.</p> : (
+          <div className="relative mb-3"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={transferSearch} onChange={event => setTransferSearch(event.target.value)} placeholder="Rechercher un article, service, statut..." className={`${transferInputClass} pl-9`} aria-label="Rechercher dans les demandes de transfert" /></div>
+          {loading ? <p className="text-muted text-sm">Chargement…</p> : filteredTransfers.length === 0 ? <p className="text-muted text-sm">{transfers.length === 0 ? 'Aucun transfert enregistre.' : 'Aucune demande ne correspond a la recherche.'}</p> : (
             <div className="overflow-x-auto border border-base rounded-xl">
               <table className="w-full text-sm">
                 <thead className="bg-surface-2 text-muted text-xs"><tr>
                   <th className="p-3 text-left">DATE</th><th className="p-3 text-left">ARTICLE</th><th className="p-3 text-left">DEPUIS</th>
                   <th className="p-3 text-left">VERS</th><th className="p-3 text-right">QUANTITÉ</th><th className="p-3 text-left">DEMANDE / ÉTAT</th><th className="p-3 text-left">ACTION</th>
                 </tr></thead>
-                <tbody>{transfers.map(transfer => <tr key={transfer.id} className="border-t border-base">
+                <tbody>{filteredTransfers.map(transfer => <tr key={transfer.id} className="border-t border-base">
                   <td className="p-3 text-muted whitespace-nowrap">{formatDateTime(transfer.created_at)}</td>
                   <td className="p-3 text-primary">{transfer.article_nom}</td>
                   <td className="p-3 text-secondary">{transfer.source_nom}</td>
@@ -1294,12 +1324,22 @@ const StockTransfersModal: React.FC<{
                   <td className="p-3 whitespace-nowrap">{canReview && transfer.statut === 'EN_ATTENTE' ? <div className="flex gap-2">
                     <button type="button" onClick={async () => { await stockService.reviewTransfer(transfer.id, 'APPROUVE'); toast.success('Transfert validé'); await loadTransfers(); onSaved(); }} className="text-success hover:underline">Valider</button>
                     <button type="button" onClick={async () => { await stockService.reviewTransfer(transfer.id, 'REFUSE'); toast.success('Demande refusée'); await loadTransfers(); }} className="text-danger hover:underline">Refuser</button>
-                  </div> : transfer.responsable_nom ? <span className="text-xs text-muted">par {transfer.responsable_nom}</span> : '—'}</td>
+                  </div> : transfer.responsable_nom ? <span className="text-xs text-muted">par {transfer.responsable_nom}</span> : '—'} {canDeleteTransfer && <button type="button" onClick={() => setTransferToDelete(transfer)} title="Supprimer le suivi" aria-label={`Supprimer le suivi ${transfer.id}`} className="ml-2 p-1 text-muted hover:text-danger" disabled={deletingTransfer}><Trash2 size={14} /></button>}</td>
                 </tr>)}</tbody>
               </table>
             </div>
           )}
         </div>}
+        {transferToDelete && <Modal isOpen onClose={() => !deletingTransfer && setTransferToDelete(null)} size="sm">
+          <div className="space-y-4">
+            <div><h3 className="text-primary font-semibold">Supprimer cette demande ?</h3><p className="text-muted text-sm mt-1">{transferToDelete.article_nom} · {formatQty(transferToDelete.quantite)} {transferToDelete.unite || ''}</p></div>
+            <p className="text-xs text-muted">La suppression retire ce suivi de la liste. Les mouvements de stock deja effectues restent enregistres.</p>
+            <div className="flex gap-2 justify-end">
+              <button type="button" onClick={() => setTransferToDelete(null)} disabled={deletingTransfer} className="px-3 py-2 rounded-lg border border-base text-secondary text-sm">Annuler</button>
+              <button type="button" onClick={deleteTransfer} disabled={deletingTransfer} className="px-3 py-2 rounded-lg bg-danger text-white text-sm disabled:opacity-50">{deletingTransfer ? 'Suppression...' : 'Supprimer'}</button>
+            </div>
+          </div>
+        </Modal>}
       </div>
     </Modal>
   );
