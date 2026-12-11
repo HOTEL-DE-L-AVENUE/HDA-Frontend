@@ -39,6 +39,8 @@ export interface StockOverviewItem {
   code: string | null;
   categorie: string | null;
   prix_achat?: number | null;
+  prix_vente?: number | null;
+  description?: string | null;
   quantite: number;
   seuil_minimum: number;
   seuil_maximum?: number | null;
@@ -245,10 +247,12 @@ export const stockService = {
     return unwrap<CentralDepotItem[]>(response) || [];
   },
 
-  async updateCentralDepotItem(item: CentralDepotItem, quantite: number) {
+  async updateCentralDepotItem(item: CentralDepotItem, quantite: number, movement?: {
+    date_operation?: string; motif?: string; reference_externe?: string; commentaire?: string;
+  }) {
     const response = await api.put(
       `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
-      { depot_location_id: item.depot_location_id, quantite }
+      { depot_location_id: item.depot_location_id, quantite, ...movement }
     );
     return unwrap(response);
   },
@@ -306,7 +310,10 @@ export const stockService = {
     seuil_maximum?: number | null;
     unite?: string;
     nom?: string;
+    categorie?: string;
     prix_achat?: number;
+    prix_vente?: number;
+    description?: string;
   }) {
     // Le backend gère les trois types de lignes (BAR, STK, ING) sur cette route,
     // y compris la validation d'unité des ingrédients utilisés dans les recettes.
