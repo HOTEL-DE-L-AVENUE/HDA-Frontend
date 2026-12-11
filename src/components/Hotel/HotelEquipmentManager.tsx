@@ -8,6 +8,7 @@ import { useEquipment } from '../../hooks/useEquipment';
 import { useRooms } from '../../hooks/useRooms';
 import { toast } from 'react-hot-toast';
 import { EquipmentFormModal } from './Modal/EquipmentFormModal';
+import { formatCurrency } from '../../utils/data';
 
 interface EquipmentManagerProps {
   initialRoomId?: number | null;
@@ -406,6 +407,9 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
                     <div className="flex items-center gap-2 mt-1">
                       <span className="text-xs text-muted">Quantité: {eq.quantite || 1}</span>
                     </div>
+                    <p className="mt-2 text-sm font-semibold text-accent">
+                      Prix unitaire : {formatCurrency(Number(eq.prix_achat) || 0)}
+                    </p>
                     {eq.description && (
                       <p className="mt-2 line-clamp-2 text-xs text-muted">{eq.description}</p>
                     )}

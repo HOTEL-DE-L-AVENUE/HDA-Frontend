@@ -49,7 +49,6 @@ import { reservationService } from '../services/reservation.service';
 import type { HotelPaymentMethod } from '../services/reservation.service';
 import { Room, Reservation } from '../types/hotel.types';
 import { StockManager, CaisseManager } from '../components/StockManager';
-import { HotelProductHistory } from '../components/Hotel/HotelProductHistory';
 import AuthService from '../services/authService';
 import { filterTabsByRole, getDefaultTabForRole, isAdmin, isCashier, isManager } from '../utils/permissions';
 import api from '../lib/api';
@@ -71,7 +70,6 @@ const tabs: Tab[] = [
   { id: 'maintenance', label: 'Maintenance', icon: Hammer, mobileLabel: 'Mainten.' },
   { id: 'housekeeping', label: 'Ménage', icon: Brush, mobileLabel: 'Ménage' },
   { id: 'stock', label: 'Inventaire', icon: Package, mobileLabel: 'Inventaire' },
-  { id: 'historiqueStock', label: 'Historique stock', icon: History, mobileLabel: 'Historique stock' },
   { id: 'rapports', label: 'Rapports', icon: ClipboardList, mobileLabel: 'Rapport' },
   { id: 'caisse', label: 'Finances', icon: BarChart3, mobileLabel: 'Finance' },
   
@@ -561,11 +559,6 @@ const HotelPage: React.FC = () => {
             />
           </div>
         )}
-        {activeTab === 'historiqueStock' && (
-          <div className="overflow-x-auto">
-            <HotelProductHistory />
-          </div>
-        )}
         {activeTab === 'rapports' && (
           <HotelReservationCollectionReport
             reservations={reservationsData}
@@ -578,7 +571,7 @@ const HotelPage: React.FC = () => {
             <CaisseManager
               module="hotel"
               categories={['Réservations', 'Mini-bar', 'Achats', 'Maintenance', 'Autre']}
-              onHideHotelSale={['admin', 'manager'].includes(String(currentUser?.role || '').toLowerCase()) ? async ({ reference_id, ref_flux_global }) => {
+              onHideHotelSale={userIsAdmin ? async ({ reference_id, ref_flux_global }) => {
                 const reservationMatch = String(ref_flux_global || '').match(/^HOTEL-RESERVATION-(\d+)-/);
                 const minibarMatch = String(ref_flux_global || '').match(/^HOTEL-MINIBAR-(\d+)$/);
                 if (reservationMatch) await api.delete(`/api/hebergement/history/RESERVATION/${reservationMatch[1]}`);

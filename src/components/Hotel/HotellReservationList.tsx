@@ -75,6 +75,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [historyToDate, setHistoryToDate] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
+  const isAdminUser = String(AuthService.getCurrentUser()?.role || '').toLowerCase() === 'admin';
 
   useEffect(() => {
     if (expandedId === null) {
@@ -693,7 +694,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         <User size={14} className="text-orange-400" />
                       </button>
                     )}
-                    {view === 'history' ? (isDirection && !hiddenReservationIds.includes(Number(res.id)) && (
+                    {view === 'history' ? (isAdminUser && !hiddenReservationIds.includes(Number(res.id)) && (
                       <button type="button" onClick={() => handleDeleteClick(res)} className="p-1.5 hover:bg-red-500/10 rounded" title="Masquer la vente liée">
                         <Trash2 size={14} className="text-gray-500 hover:text-red-400" />
                       </button>

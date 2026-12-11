@@ -82,10 +82,10 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
         product_id: p.product_id,
         nom: p.product_nom || p.nom,
         categorie: p.category_name || (p.category_id ? `Catégorie ${p.category_id}` : 'Stock'),
-        quantite: p.quantite || 0,
+        quantite: Number(p.quantite) || 0,
         unite: p.product_unite || p.unite || 'unités',
         prix: p.prix_vente || 0,
-        seuil_minimum: p.seuil_minimum ?? 5,
+        seuil_minimum: Number(p.seuil_minimum ?? 5),
       }));
       setStockItems(mappedItems);
     } catch (err) {
@@ -168,7 +168,8 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
     setLoading(true);
     setError(null);
     try {
-      await api.delete(`/api/stock/stocks/${item.id}`);
+      if (isHotel) await api.delete(`/api/hebergement/stock/${item.id}`);
+      else await api.delete(`/api/stock/stocks/${item.id}`);
       await fetchData();
     } catch (err) {
       setError('Erreur lors de la suppression');
@@ -210,9 +211,10 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
 
   // Calcul du statut
   const getStatus = (item: StockItem) => {
-    const quantite = item.quantite || 0;
-    const seuil = item.seuil_minimum || 5;
-    if (quantite === 0) return 'epuise';
+    const quantite = Number(item.quantite);
+    const seuilValue = Number(item.seuil_minimum);
+    const seuil = Number.isFinite(seuilValue) ? seuilValue : 5;
+    if (!Number.isFinite(quantite) || quantite <= 0) return 'epuise';
     if (quantite <= seuil) return 'faible';
     return 'disponible';
   };

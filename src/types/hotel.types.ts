@@ -145,6 +145,7 @@ export interface Equipment {
   description: string | null;
   zone?: 'CHAMBRE' | 'SALLE_DE_BAIN';
   quantite?: number;
+  prix_achat?: number;
   is_consumable?: boolean;
   created_at?: string;
   updated_at?: string;
