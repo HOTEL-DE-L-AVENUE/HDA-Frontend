@@ -14,6 +14,11 @@ import type {
 import type { MonthlyProductSalesItem } from '../types/monthlySales';
 
 const BASE = '/api/bar';
+export const BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT = 'bar-history-exclusions-changed';
+
+const notifyBarHistoryExclusionsChanged = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT));
+};
 
 async function get<T>(path: string, params?: Record<string, unknown>): Promise<T> {
   const { data } = await api.get<T>(`${BASE}${path}`, params ? { params } : undefined);
@@ -185,8 +190,11 @@ export const getBarHistoryExclusions = async (): Promise<Array<{ entry_type: str
   const response = await get<Array<{ entry_type: string; entry_key: string }> | { data?: Array<{ entry_type: string; entry_key: string }> }>('/history/exclusions');
   return Array.isArray(response) ? response : response.data ?? [];
 };
-export const hideBarHistoryEntry = (entry_type: 'cash_order' | 'room_charge', entry_key: string) =>
-  api.delete(`${BASE}/history/exclusions`, { data: { entry_type, entry_key } });
+export const hideBarHistoryEntry = async (entry_type: 'cash_order' | 'room_charge', entry_key: string) => {
+  const response = await api.delete(`${BASE}/history/exclusions`, { data: { entry_type, entry_key } });
+  notifyBarHistoryExclusionsChanged();
+  return response;
+};
 export type BarDailyReport = {
   id: number;
   reportDate: string;
@@ -238,8 +246,11 @@ export const getProductHistory = async (params: { dateFrom?: string; dateTo?: st
   return [];
 };
 
-export const deleteProductHistoryEntry = (data: { product_id: number; date_vente: string }) =>
-  api.delete(`${BASE}/product-history`, { data });
+export const deleteProductHistoryEntry = async (data: { product_id: number; date_vente: string }) => {
+  const response = await api.delete(`${BASE}/product-history`, { data });
+  notifyBarHistoryExclusionsChanged();
+  return response;
+};
 
 export const getMonthlySalesReport = async (year: number): Promise<MonthlyProductSalesItem[]> => {
   const response = await get<MonthlyProductSalesItem[] | { success?: boolean; message?: string; data?: MonthlyProductSalesItem[] }>(`/sales-report/${year}`);
@@ -255,7 +266,7 @@ const barService = {
   getBarProducts, getBarProductById, createBarProduct, updateBarProduct, deleteBarProduct,
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
-  getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarDailyReport, saveBarDailyReport,
+  getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarHistoryExclusions, getBarDailyReport, saveBarDailyReport,
   createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
   getProductHistory, deleteProductHistoryEntry, getMonthlySalesReport,

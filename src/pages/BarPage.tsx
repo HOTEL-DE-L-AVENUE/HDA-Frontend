@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { StockManager, CaisseManager } from '../components/StockManager';
-import barService from '../services/bar.service';
+import barService, { BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT } from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
 import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem, BarTable } from '../types/bar.type';
 import type { Product as RestaurantProduct } from '../types/restaurant';
@@ -57,6 +57,7 @@ export const BarPage: React.FC = () => {
   const [stockMap, setStockMap] = useState<Record<number, { quantite: number; unite: string }>>({});
   const [tables, setTables] = useState<BarTable[]>([]);
   const [commandes, setCommandes] = useState<BarCommande[]>([]);
+  const [hiddenBarOrderIds, setHiddenBarOrderIds] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
@@ -69,6 +70,27 @@ export const BarPage: React.FC = () => {
     ENCAISSEE: 'Encaissée',
     ANNULEE: 'Annulée',
   };
+
+  useEffect(() => {
+    let isMounted = true;
+    const refreshHiddenOrders = () => {
+      void barService.getBarHistoryExclusions()
+        .then((entries) => {
+          if (!isMounted) return;
+          setHiddenBarOrderIds(new Set(entries
+            .filter((entry) => entry.entry_type === 'cash_order')
+            .map((entry) => Number(entry.entry_key))
+            .filter((id) => Number.isInteger(id) && id > 0)));
+        })
+        .catch((loadError) => console.error('Erreur chargement des ventes Bar exclues:', loadError));
+    };
+    refreshHiddenOrders();
+    window.addEventListener(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT, refreshHiddenOrders);
+    return () => {
+      isMounted = false;
+      window.removeEventListener(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT, refreshHiddenOrders);
+    };
+  }, []);
 
   const playOrderAlert = () => {
     try {
@@ -418,6 +440,7 @@ export const BarPage: React.FC = () => {
       || String(commande.statut).toUpperCase().replaceAll(' ', '_') === filterStatus;
     return matchesSearch && matchesStatus;
   });
+  const commandesForStats = commandes.filter((commande) => !hiddenBarOrderIds.has(Number(commande.id)));
 
   return (
     <div className="space-y-6">
@@ -432,7 +455,7 @@ export const BarPage: React.FC = () => {
 
       {!userIsBarman && !userIsHostess && !userIsServer && (
         <div>
-          <BarStats commandes={commandes} stockMap={stockMap} compact={activeTab === 'bar'} />
+          <BarStats commandes={commandesForStats} stockMap={stockMap} compact={activeTab === 'bar'} />
         </div>
       )}
 
