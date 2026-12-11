@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatCurrency } from '../utils/data';
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import { LoaderCircle, TrendingUp, TrendingDown } from 'lucide-react';
 
 interface StatCardProps {
   title: string;
@@ -201,15 +201,28 @@ export const Select: React.FC<SelectProps> = ({ label, options, className = '', 
   </div>
 );
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   icon?: React.ReactNode;
+  loading?: boolean;
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void | Promise<unknown>;
 }
 
 export const Button: React.FC<ButtonProps> = ({ 
-  children, variant = 'primary', size = 'md', icon, className = '', ...props 
+  children, variant = 'primary', size = 'md', icon, loading = false, className = '', onClick, disabled, ...props
 }) => {
+  const [isPending, setIsPending] = React.useState(false);
+  const isLoading = loading || isPending;
+  const handleClick: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (isLoading || disabled) return;
+    const result = onClick?.(event);
+    if (result && typeof (result as Promise<unknown>).then === 'function') {
+      setIsPending(true);
+      void Promise.resolve(result).then(() => setIsPending(false), () => setIsPending(false));
+    }
+  };
+
   const variants = {
     primary: 'bg-accent hover:bg-amber-800 text-white font-semibold shadow-soft-sm',
     secondary: 'bg-white hover:bg-surface-2 text-primary border border-strong',
@@ -226,9 +239,12 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       {...props}
-      className={`flex items-center gap-2 rounded-xl transition-all duration-200 ${variants[variant]} ${sizes[size]} ${className}`}
+      onClick={handleClick}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      className={`flex items-center gap-2 rounded-xl transition-all duration-200 disabled:cursor-wait disabled:opacity-70 ${variants[variant]} ${sizes[size]} ${className}`}
     >
-      {icon && <span>{icon}</span>}
+      {isLoading ? <LoaderCircle size={16} className="shrink-0 animate-spin" aria-hidden="true" /> : icon && <span>{icon}</span>}
       {children}
     </button>
   );
