@@ -142,15 +142,15 @@ export const BarCommandeView: React.FC<Props> = ({
 }) => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
-  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const canPrintTicket = currentUser?.role?.toLowerCase() !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsHostess = isHostess(currentUser);
+  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsCashier = isCashier(currentUser);
   const userIsServer = currentUser?.role?.toLowerCase() === 'serveur';
   const isOrderOwnerRole = userIsHostess || userIsServer;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsServer || userIsCashier;
-  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || userIsHostess || userIsServer;
+  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || userIsServer;
   const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
   const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsServer;
   const canModifyCommande = canCreateCommande;
@@ -1193,7 +1193,7 @@ export const BarCommandeView: React.FC<Props> = ({
         const isUpdating = updatingId === commande.id;
         return (
           <>
-            {canModifyCommande && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
+            {canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -1204,7 +1204,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 aria-label={`Modifier la commande ${commande.id}`}
               />
             )}
-            {canModifyCommande && ['En attente', 'En préparation', 'Prête'].includes(commande.statut) && (
+            {canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête'].includes(commande.statut) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -1263,7 +1263,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Servir'}
               </Button>
             )}
-            {canEncaisser && commande.statut === 'Servie' && !isChambreOrder(commande) && (
+            {canEncaisser && (commande.statut === 'Servie' || userIsCashier && commande.statut === 'En préparation') && !isChambreOrder(commande) && (
               <Button
                 type="button"
                 size="sm"
