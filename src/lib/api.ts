@@ -1,11 +1,4 @@
-// src/lib/api.ts
 import axios from "axios";
-
-declare module "axios" {
-  export interface AxiosRequestConfig {
-    _retry?: boolean;
-  }
-}
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000",
@@ -16,40 +9,6 @@ const api = axios.create({
     Accept: "application/json",
   },
 });
-
-// Intercepteur réponse (gestion du refresh token)
-api.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
-    if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !["/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/auth/refresh-token"]
-        .some((path) => originalRequest.url?.includes(path))
-    ) {
-      originalRequest._retry = true;
-      try {
-        await api.post("/api/auth/refresh-token");
-        return api(originalRequest);
-      } catch (refreshError) {
-        for (const key of ["auth-token", "refresh-token", "auth-session", "token", "user-data", "user", "rememberMe"]) {
-          localStorage.removeItem(key);
-          sessionStorage.removeItem(key);
-        }
-        window.dispatchEvent(new Event("auth-change"));
-        if (window.location.pathname !== "/") {
-          window.location.href = "/";
-        }
-        return Promise.reject(refreshError);
-      }
-    }
-
-    return Promise.reject(error);
-  }
-
-);
 
 // Message d'erreur renvoyé par l'API. Le serveur répond { success: false, error: { message } }
 // (utils/apiResponse.js) ; data.message est gardé pour les anciennes routes.
