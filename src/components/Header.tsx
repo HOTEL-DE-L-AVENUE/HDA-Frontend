@@ -84,6 +84,7 @@ export const Header: React.FC = () => {
 
   // Load notifications on mount and periodically refresh
   useEffect(() => {
+    if (!currentUser) return;
     loadNotifications();
     
     // Refresh notifications every 2 minutes
@@ -92,7 +93,7 @@ export const Header: React.FC = () => {
     }, 120000); // 2 minutes
     
     return () => clearInterval(interval);
-  }, []);
+  }, [currentUser]);
 
   // For testing: add a sample notification if empty after initial load
   useEffect(() => {
@@ -117,6 +118,7 @@ export const Header: React.FC = () => {
 
   // Load notifications function
   const loadNotifications = async () => {
+    if (!currentUser) return;
     setLoadingNotifs(true);
     try {
       const notifs = await generateNotifications();
