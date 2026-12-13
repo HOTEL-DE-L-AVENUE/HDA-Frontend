@@ -218,10 +218,6 @@ class AuthService {
     }
   }
 
-  static async refreshToken(): Promise<void> {
-    await api.post("/api/auth/refresh-token");
-  }
-
   static async getProfile(): Promise<User> {
     try {
       const response = await api.get("/api/auth/me");
