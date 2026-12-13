@@ -59,7 +59,9 @@ const checkRestaurantStock = async (): Promise<Notification[]> => {
       }
     });
   } catch (error) {
-    console.error('Error checking restaurant stock:', error);
+    if ((error as any)?.response?.status !== 401) {
+      console.error('Error checking restaurant stock:', error);
+    }
   }
   
   return notifications;
@@ -111,7 +113,9 @@ const checkBarStock = async (): Promise<Notification[]> => {
       }
     });
   } catch (error) {
-    console.error('Error checking bar stock:', error);
+    if ((error as any)?.response?.status !== 401) {
+      console.error('Error checking bar stock:', error);
+    }
   }
   
   return notifications;
