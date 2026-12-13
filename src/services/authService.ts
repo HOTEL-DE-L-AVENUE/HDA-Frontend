@@ -67,6 +67,7 @@ interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   user?: T;
+  accessToken?: string;
   token?: string;
   refreshToken?: string;
   redirectTo?: string;
@@ -145,16 +146,21 @@ class AuthService {
         throw new Error("La réponse du serveur ne contient pas le profil utilisateur.");
       }
 
-      // Valider que le cookie de session posé par le serveur fonctionne
-      // avant d'ouvrir les routes protégées.
+      const accessToken = findValue(["accessToken", "token"]);
+      if (typeof accessToken !== "string") {
+        throw new Error("La réponse du serveur ne contient pas de jeton d'accès.");
+      }
+
+      this.clearAuthData();
+      (rememberMe ? localStorage : sessionStorage).setItem("auth-token", accessToken);
+
+      // Vérifier le jeton avec l'API avant d'ouvrir les routes protégées.
       const sessionResponse = await api.get("/api/auth/me");
       const sessionData = sessionResponse.data as ApiResponse<User>;
       const sessionUser = sessionData.user || sessionData.data;
       if (!sessionUser || typeof sessionUser !== "object") {
         throw new Error("Le serveur n'a pas confirmé la session après la connexion.");
       }
-
-      this.clearAuthData();
 
       const mappedUser = this.mapUser(sessionUser);
       this.currentUser = mappedUser;
@@ -163,14 +169,11 @@ class AuthService {
       return { user: mappedUser };
     } catch (error: any) {
       if (credentialsAccepted && error.response?.status === 401) {
+        this.clearAuthData();
         this.currentUser = null;
         this.sessionInitialized = true;
         window.dispatchEvent(new Event("auth-change"));
-        const authMessage = error.response?.data?.error?.message;
-        if (authMessage === "Token manquant") {
-          throw new Error("Le login a réussi, mais le navigateur n'a pas envoyé le cookie de session. Vérifiez le cookie hda_access_token et le proxy HTTPS de production.");
-        }
-        throw new Error("Le login a réussi, mais le backend a rejeté le cookie de session. Vérifiez que JWT_SECRET est identique sur toutes les instances et que le backend de production est à jour.");
+        throw new Error("Le login a réussi, mais l'API a rejeté le jeton d'accès. Vérifiez que le backend déployé utilise le même JWT_SECRET pour le login et les autres requêtes.");
       }
       throw this.handleError(error, "Erreur lors de la connexion");
     }
@@ -301,6 +304,10 @@ class AuthService {
 
   static isAuthenticated(): boolean {
     return this.sessionInitialized && !!this.currentUser;
+  }
+
+  static getAccessToken(): string | null {
+    return localStorage.getItem('auth-token') || sessionStorage.getItem('auth-token');
   }
 
   static hasRole(requiredRole: UserRoleType | UserRoleType[]): boolean {
