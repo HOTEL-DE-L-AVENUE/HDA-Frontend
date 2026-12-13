@@ -161,7 +161,9 @@ const checkHotelStatus = async (): Promise<Notification[]> => {
       });
     }
   } catch (error) {
-    console.error('Error checking hotel status:', error);
+    if ((error as any)?.response?.status !== 401) {
+      console.error('Error checking hotel status:', error);
+    }
   }
   
   return notifications;

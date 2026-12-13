@@ -101,6 +101,7 @@ class AuthService {
   }
 
   static async login(email: string, mot_de_passe: string, rememberMe = false): Promise<{ user: User }> {
+    let credentialsAccepted = false;
     try {
       const response = await api.post("/api/auth/login", {
         email,
@@ -108,6 +109,7 @@ class AuthService {
         password: mot_de_passe,
         rememberMe,
       });
+      credentialsAccepted = true;
 
       const containers: any[] = [];
       let payload: any = response.data;
@@ -143,14 +145,29 @@ class AuthService {
         throw new Error("La réponse du serveur ne contient pas le profil utilisateur.");
       }
 
+      // Valider que le cookie de session posé par le serveur fonctionne
+      // avant d'ouvrir les routes protégées.
+      const sessionResponse = await api.get("/api/auth/me");
+      const sessionData = sessionResponse.data as ApiResponse<User>;
+      const sessionUser = sessionData.user || sessionData.data;
+      if (!sessionUser || typeof sessionUser !== "object") {
+        throw new Error("Le serveur n'a pas confirmé la session après la connexion.");
+      }
+
       this.clearAuthData();
 
-      const mappedUser = this.mapUser(user);
+      const mappedUser = this.mapUser(sessionUser);
       this.currentUser = mappedUser;
       this.sessionInitialized = true;
       window.dispatchEvent(new Event("auth-change"));
       return { user: mappedUser };
     } catch (error: any) {
+      if (credentialsAccepted && error.response?.status === 401) {
+        this.currentUser = null;
+        this.sessionInitialized = true;
+        window.dispatchEvent(new Event("auth-change"));
+        throw new Error("Connexion refusée par l'API : le cookie de session n'a pas été accepté. Vérifiez la configuration et le déploiement du backend de production.");
+      }
       throw this.handleError(error, "Erreur lors de la connexion");
     }
   }
