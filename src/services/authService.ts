@@ -166,7 +166,11 @@ class AuthService {
         this.currentUser = null;
         this.sessionInitialized = true;
         window.dispatchEvent(new Event("auth-change"));
-        throw new Error("Connexion refusée par l'API : le cookie de session n'a pas été accepté. Vérifiez la configuration et le déploiement du backend de production.");
+        const authMessage = error.response?.data?.error?.message;
+        if (authMessage === "Token manquant") {
+          throw new Error("Le login a réussi, mais le navigateur n'a pas envoyé le cookie de session. Vérifiez le cookie hda_access_token et le proxy HTTPS de production.");
+        }
+        throw new Error("Le login a réussi, mais le backend a rejeté le cookie de session. Vérifiez que JWT_SECRET est identique sur toutes les instances et que le backend de production est à jour.");
       }
       throw this.handleError(error, "Erreur lors de la connexion");
     }
