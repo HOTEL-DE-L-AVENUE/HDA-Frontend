@@ -47,8 +47,9 @@ export function RealtimeBridge() {
             signal: activeController.signal,
           });
           if (response.status === 401) {
-            await api.get('/api/auth/me');
-            continue;
+            // Une session absente/expirée ne peut pas ouvrir le flux. Ne pas
+            // relancer en boucle : une nouvelle connexion réactivera le bridge.
+            return;
           }
           if (!response.ok || !response.body) {
             throw new Error(`Connexion temps réel refusée (${response.status})`);
