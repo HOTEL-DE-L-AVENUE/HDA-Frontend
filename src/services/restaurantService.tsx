@@ -51,6 +51,7 @@ export interface RestaurantIngredient {
   code: string | null;
   unite: string;
   prix_achat: number;
+  quantite_stock?: number;
 }
 
 export interface RestaurantRecipeIngredient {

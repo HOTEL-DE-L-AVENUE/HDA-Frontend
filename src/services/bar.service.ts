@@ -90,6 +90,7 @@ export const createBarProduct = (data: {
 
 export const updateBarProduct = (id: number, data: Partial<BarProduct>) =>
   put<BarProduct>(`/products/${id}`, data);
+export const archiveBarProduct = (id: number) => post<{ id: number; archived: boolean }>(`/products/${id}/archive`, {});
 export const deleteBarProduct = (id: number) => remove<null>(`/products/${id}`);
 // ==================== EQUIPMENT ====================
 
