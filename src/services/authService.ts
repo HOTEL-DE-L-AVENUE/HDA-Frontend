@@ -129,9 +129,6 @@ class AuthService {
 
       const user = findValue(["user", "agent", "utilisateur", "admin"])
         || containers.find((container) => container.email && (container.id_admin || container.id));
-      const token = findValue(["token", "accessToken", "access_token", "jwt"]);
-      const refreshToken = findValue(["refreshToken", "refresh_token"]);
-
       const failedResponse = containers.find((container) => container.success === false);
       if (failedResponse) {
         throw new Error(
@@ -142,20 +139,11 @@ class AuthService {
         );
       }
 
-      if (!user || typeof user !== "object" || !token) {
-        const missing = [
-          !user || typeof user !== "object" ? "utilisateur" : null,
-          !token ? "jeton d’accès" : null,
-        ].filter(Boolean);
-        throw new Error(`La réponse du serveur ne contient pas : ${missing.join(" et ")}.`);
+      if (!user || typeof user !== "object") {
+        throw new Error("La réponse du serveur ne contient pas le profil utilisateur.");
       }
 
-      const tokenStorage = rememberMe ? localStorage : sessionStorage;
       this.clearAuthData();
-      tokenStorage.setItem("auth-token", token);
-      if (refreshToken) {
-        tokenStorage.setItem("refresh-token", refreshToken);
-      }
 
       const mappedUser = this.mapUser(user);
       this.currentUser = mappedUser;
@@ -170,13 +158,6 @@ class AuthService {
   static restoreSession(): Promise<void> {
     if (this.restorePromise) return this.restorePromise;
     this.restorePromise = (async () => {
-      if (!this.getToken()) {
-        this.currentUser = null;
-        this.sessionInitialized = true;
-        window.dispatchEvent(new Event("auth-change"));
-        return;
-      }
-
       try {
         const response = await api.get("/api/auth/me");
         const data = response.data as ApiResponse<User>;
@@ -225,10 +206,7 @@ class AuthService {
 
   static async logout(): Promise<void> {
     try {
-      const refreshToken = this.getRefreshToken();
-      if (refreshToken) {
-        await api.post("/api/auth/logout", { refreshToken });
-      }
+      await api.post("/api/auth/logout");
     } finally {
       this.currentUser = null;
       this.sessionInitialized = true;
@@ -241,15 +219,7 @@ class AuthService {
   }
 
   static async refreshToken(): Promise<void> {
-    const refreshToken = this.getRefreshToken();
-    if (!refreshToken) throw new Error("Aucun refresh token disponible");
-    const response = await api.post("/api/auth/refresh-token", { refreshToken });
-    const data = response.data as ApiResponse;
-    const newToken = data.token || data.data?.token;
-    if (!newToken) throw new Error("Nouveau jeton manquant");
-
-    const tokenStorage = localStorage.getItem("refresh-token") ? localStorage : sessionStorage;
-    tokenStorage.setItem("auth-token", newToken);
+    await api.post("/api/auth/refresh-token");
   }
 
   static async getProfile(): Promise<User> {
@@ -310,14 +280,6 @@ class AuthService {
 
   static getCurrentUser(): User | null {
     return this.currentUser;
-  }
-
-  static getToken(): string | null {
-    return localStorage.getItem("auth-token") || sessionStorage.getItem("auth-token");
-  }
-
-  private static getRefreshToken(): string | null {
-    return localStorage.getItem("refresh-token") || sessionStorage.getItem("refresh-token");
   }
 
   static isAuthenticated(): boolean {
