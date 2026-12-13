@@ -12,6 +12,12 @@ const api = axios.create({
 
 // Message d'erreur renvoyé par l'API. Le serveur répond { success: false, error: { message } }
 // (utils/apiResponse.js) ; data.message est gardé pour les anciennes routes.
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("auth-token") || sessionStorage.getItem("auth-token");
+  if (token) config.headers.set("Authorization", `Bearer ${token}`);
+  return config;
+});
+
 export const apiMessage = (err: any): string | undefined => err?.response?.data?.error?.message || err?.response?.data?.message;
 
 export default api;

@@ -39,10 +39,12 @@ export function RealtimeBridge() {
         activeController = new AbortController();
         try {
           const baseUrl = String(api.defaults.baseURL || window.location.origin).replace(/\/+$/, '');
+          const accessToken = AuthService.getAccessToken();
           const response = await fetch(`${baseUrl}/api/realtime/events`, {
             credentials: 'include',
             headers: {
               Accept: 'text/event-stream',
+              ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
             },
             signal: activeController.signal,
           });
