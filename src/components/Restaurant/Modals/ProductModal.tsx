@@ -12,6 +12,7 @@ interface ProductModalProps {
   onSubmit: (data: any) => void;
   products: Product[];
   editingProduct?: Product | null;
+  initialProduct?: Partial<Product> | null;
 }
 
 interface RecipeIngredientDraft {
@@ -48,6 +49,8 @@ const isOtherCategory = (name: string) => {
   return normalizedName === 'autre' || normalizedName === 'autres';
 };
 
+const isBeverageCategory = (name: string) => normalizeProductName(name).includes('boisson');
+
 const NEW_UNIT_VALUE = '__new_unit__';
 
 const normalizeUnitText = (value: string) => value
@@ -71,7 +74,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onClose,
   onSubmit,
   products,
-  editingProduct
+  editingProduct,
+  initialProduct = null
 }) => {
   const { showToast } = useToast();
   const [submissionError, setSubmissionError] = useState<string | null>(null);
@@ -97,7 +101,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     category_nom: '',
     actif: true,
     afficher_dans_bar: false,
-    envoyer_en_cuisine: false,
+    envoyer_en_cuisine: true,
     couleur: ''
   });
 
@@ -116,21 +120,21 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         category_nom: editingProduct.category?.nom || editingProduct.category_nom || '',
         actif: editingProduct.actif ?? true,
         afficher_dans_bar: editingProduct.afficher_dans_bar ?? false,
-        envoyer_en_cuisine: Boolean(Number(editingProduct.envoyer_en_cuisine)),
+        envoyer_en_cuisine: !isBeverageCategory(editingProduct.category?.nom || editingProduct.category_nom || ''),
         couleur: editingProduct.couleur || ''
       });
     } else {
       setForm({
-        nom: '',
+        nom: initialProduct?.nom || '',
         code: '',
-        prix_vente: 0,
+        prix_vente: initialProduct?.prix_vente || 0,
         prix_achat: 0,
         unite: 'PIECE',
         type_produit: 'PRODUIT_FINI',
-        category_nom: '',
+        category_nom: initialProduct?.category?.nom || initialProduct?.category_nom || '',
         actif: true,
-        afficher_dans_bar: false,
-        envoyer_en_cuisine: false,
+        afficher_dans_bar: initialProduct?.afficher_dans_bar ?? false,
+        envoyer_en_cuisine: true,
         couleur: ''
       });
     }
@@ -152,7 +156,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         setCodePreviewError('Le code sera généré automatiquement à l\'enregistrement.');
       });
     return () => { cancelled = true; };
-  }, [isOpen, editingProduct]);
+  }, [isOpen, editingProduct, initialProduct]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -367,7 +371,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           prix_vente: Number(form.prix_vente),
           category_nom: form.category_nom.trim(),
           afficher_dans_bar: form.afficher_dans_bar,
-          envoyer_en_cuisine: form.envoyer_en_cuisine,
+          envoyer_en_cuisine: isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
         });
       } else {
         Object.assign(payload, {
@@ -379,7 +383,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           type_produit: form.type_produit,
           actif: form.actif,
           afficher_dans_bar: form.afficher_dans_bar,
-          envoyer_en_cuisine: form.envoyer_en_cuisine,
+          envoyer_en_cuisine: isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
           couleur: form.couleur,
         });
       }
@@ -404,7 +408,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} title={editingProduct ? "Modifier le plat" : "Ajouter un plat"} size="lg">
+      <Modal isOpen={isOpen} onClose={onClose} title={editingProduct ? "Modifier le plat" : initialProduct ? "Convertir en plat" : "Ajouter un plat"} size="lg">
         <div className="space-y-4">
         <Input
           label="Nom du plat"
@@ -437,7 +441,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <Input
               label="Catégorie"
               value={form.category_nom}
-              onChange={(event) => setForm({ ...form, category_nom: event.target.value })}
+              onChange={(event) => {
+                const category_nom = event.target.value;
+                setForm({
+                  ...form,
+                  category_nom,
+                  envoyer_en_cuisine: isBeverageCategory(category_nom) ? false : true,
+                });
+              }}
               placeholder="Ex: Pizza"
             />
           </div>
@@ -475,6 +486,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <input
             type="checkbox"
             checked={form.envoyer_en_cuisine}
+            disabled={isBeverageCategory(form.category_nom)}
             onChange={(event) => setForm({ ...form, envoyer_en_cuisine: event.target.checked })}
             className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
           />
@@ -557,7 +569,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         }}
                         className="block w-full px-3 py-2 text-left text-sm text-secondary hover:bg-surface-2 hover:text-primary"
                       >
-                        {item.nom}
+                        <span className="flex items-center justify-between gap-3">
+                          <span>{item.nom}</span>
+                          <span className="shrink-0 text-xs text-muted">
+                            Stock : {Number(item.quantite_stock || 0)} {item.unite}
+                          </span>
+                        </span>
                       </button>
                     ))}
                     {ingredientQueryFor(ingredient).trim() && !hasExactIngredient(ingredientQueryFor(ingredient)) && (
@@ -735,7 +752,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button>
           <Button onClick={handleSubmit} className="flex-1" disabled={ingredientsLoading || Boolean(ingredientsLoadError) || !form.nom.trim()}>
-            {editingProduct ? 'Modifier' : 'Ajouter'}
+            {editingProduct ? 'Modifier' : initialProduct ? 'Convertir en plat' : 'Ajouter'}
           </Button>
         </div>
       </div>

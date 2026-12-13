@@ -75,6 +75,9 @@ export const CocktailMenu: React.FC<Props> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [restaurantProducts, setRestaurantProducts] = useState<RestaurantProduct[]>([]);
   const [restaurantCategories, setRestaurantCategories] = useState<Category[]>([]);
+  const [editingRestaurantProduct, setEditingRestaurantProduct] = useState<RestaurantProduct | null>(null);
+  const [initialRestaurantProduct, setInitialRestaurantProduct] = useState<Partial<RestaurantProduct> | null>(null);
+  const [convertingBarProduct, setConvertingBarProduct] = useState<BarProduct | null>(null);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -146,13 +149,113 @@ export const CocktailMenu: React.FC<Props> = ({
       prix_achat: 0,
       ingredients,
     });
+    if (!response.success) throw new Error(response.message || 'Unable to create restaurant dish.');
+    if (convertingBarProduct) await barService.archiveBarProduct(convertingBarProduct.id);
+    onStockUpdate?.();
     if (!response.success) throw new Error(response.message || 'Création du plat impossible.');
     showToast('Plat ajouté avec succès au menu du Restaurant.', 'success');
     setIsModalOpen(false);
     setAddItemType('boisson');
   };
 
+  const handleUpdateRestaurantProduct = async (formData: Record<string, any>) => {
+    if (!editingRestaurantProduct) return;
+    const { ingredients = [], category_nom, ...productData } = formData;
+    let category: Category | null = null;
+    if (typeof category_nom === 'string' && category_nom.trim()) {
+      category = restaurantCategories.find((item) => item.nom.trim().toLowerCase() === category_nom.trim().toLowerCase()) || null;
+      if (!category) {
+        const response = await restaurantService.createCategory({ nom: category_nom.trim() });
+        if (!response.success || !response.data) throw new Error(response.message || 'Category creation failed.');
+        category = response.data as Category;
+        setRestaurantCategories((current) => [...current, category as Category]);
+      }
+    }
+    const response = await restaurantService.updateProduct(editingRestaurantProduct.id, {
+      ...productData,
+      category_id: category?.id ?? null,
+      ...(convertingBarProduct ? { afficher_dans_bar: true, envoyer_en_cuisine: true } : {}),
+    });
+    if (!response.success) throw new Error(response.message || 'Product update failed.');
+    await restaurantService.saveProductRecipe(editingRestaurantProduct.id, ingredients);
+    if (convertingBarProduct) await barService.archiveBarProduct(convertingBarProduct.id);
+    setEditingRestaurantProduct(null);
+    setIsModalOpen(false);
+    setAddItemType('boisson');
+    showToast('Plat et recette modifiés avec succès.', 'success');
+    onStockUpdate?.();
+  };
+
+  const handleOpenEditRestaurantProduct = async (cocktail: BarProduct) => {
+    const productId = Number((cocktail as BarProduct & { restaurant_product_id?: number }).restaurant_product_id)
+      || Math.abs(Number(cocktail.id));
+    try {
+      const [productsResponse, categoriesResponse] = await Promise.all([
+        restaurantService.getProducts(),
+        restaurantService.getCategories(),
+      ]);
+      if (!productsResponse.success || !categoriesResponse.success) throw new Error('Impossible de charger le plat.');
+      const product = (productsResponse.data as RestaurantProduct[]).find((item) => item.id === productId);
+      if (!product) throw new Error('Plat Restaurant introuvable.');
+      setRestaurantProducts(productsResponse.data as RestaurantProduct[]);
+      setRestaurantCategories(categoriesResponse.data as Category[]);
+      setEditingRestaurantProduct(product);
+      setAddItemType('plat');
+      setIsModalOpen(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible de modifier ce plat.', 'error');
+    }
+  };
+
+  const isFoodBarProduct = (product: BarProduct) => {
+    if (product.source_module === 'RESTAURANT') return false;
+    const category = normalizeName((product.categorie || '').split(/\s*(?:>|\/|\|)\s*/)[0]);
+    const unit = normalizeName(product.unite || '');
+    const drinkCategories = ['boisson', 'spiritueux', 'vin', 'biere', 'soft', 'sirop', 'champagne', 'cocktail', 'alcool'];
+    if (drinkCategories.some((drinkCategory) => category.includes(drinkCategory))) return false;
+    if (['bouteille', 'bouteilles', 'canette', 'canettes', 'verre', 'verres', 'litre', 'litres', 'dose'].includes(unit)) return false;
+    const name = normalizeName(product.nom);
+    const foodNames = ['burger', 'brochette', 'poulet', 'pizza', 'panier', 'marinara', 'zebu', 'steak', 'salade', 'sandwich', 'poisson'];
+    return ['plat', 'plats', 'repas', 'pizza', 'pizzas', 'cuisine', 'snack', 'fast food'].includes(category)
+      || ['portion', 'portions', 'assiette', 'assiettes', 'panier', 'paniers', 'piece', 'pieces'].includes(unit)
+      || foodNames.some((foodName) => name.includes(foodName));
+  };
+
+  const handleConvertBarDish = async (cocktail: BarProduct) => {
+    try {
+      const [productsResponse, categoriesResponse] = await Promise.all([
+        restaurantService.getProducts(),
+        restaurantService.getCategories(),
+      ]);
+      if (!productsResponse.success || !categoriesResponse.success) throw new Error('Impossible de charger le catalogue Restaurant.');
+      const products = productsResponse.data as RestaurantProduct[];
+      const categories = categoriesResponse.data as Category[];
+      setRestaurantProducts(products);
+      setRestaurantCategories(categories);
+      const normalizedName = normalizeName(cocktail.nom);
+      const existing = products.find((product) => normalizeName(product.nom) === normalizedName) || null;
+      setConvertingBarProduct(cocktail);
+      setEditingRestaurantProduct(existing);
+      setInitialRestaurantProduct(existing ? null : {
+        nom: cocktail.nom,
+        prix_vente: Number(cocktail.prix || 0),
+        category_nom: 'Plats',
+        afficher_dans_bar: true,
+        envoyer_en_cuisine: true,
+        type_produit: 'PRODUIT_FINI',
+      });
+      setAddItemType('plat');
+      setIsModalOpen(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Impossible de convertir cet article en plat.', 'error');
+    }
+  };
+
   const handleOpenEditModal = (cocktail: BarProduct) => {
+    if (isFoodBarProduct(cocktail)) {
+      void handleConvertBarDish(cocktail);
+      return;
+    }
     setEditingProduct(cocktail);
     setEditNom(cocktail.nom || '');
     const [productCategory, productSubcategory = ''] = (cocktail.categorie || 'Alcools').split(/\s*(?:>|\/|\|)\s*/);
@@ -449,10 +552,10 @@ export const CocktailMenu: React.FC<Props> = ({
                         )}
                       </div>
                     )}
-                    {userIsAdmin && !isRestaurantMenuItem && (
+                    {userIsAdmin && (
                       <div className="absolute right-1.5 top-1.5 hidden gap-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex" onClick={(event) => event.stopPropagation()}>
-                        <button type="button" onClick={() => handleOpenEditModal(cocktail)} className="rounded bg-black/20 p-1 text-white" title="Modifier"><Edit3 size={13} /></button>
-                        <button type="button" onClick={() => void handleDeleteProduct(cocktail.id)} className="rounded bg-black/20 p-1 text-white" title="Supprimer"><Trash2 size={13} /></button>
+                        <button type="button" onClick={() => isRestaurantMenuItem ? void handleOpenEditRestaurantProduct(cocktail) : handleOpenEditModal(cocktail)} className="rounded bg-black/20 p-1 text-white" title="Modifier" aria-label={`Modifier ${cocktail.nom}`}><Edit3 size={13} /></button>
+                        {!isRestaurantMenuItem && <button type="button" onClick={() => void handleDeleteProduct(cocktail.id)} className="rounded bg-black/20 p-1 text-white" title="Supprimer" aria-label={`Supprimer ${cocktail.nom}`}><Trash2 size={13} /></button>}
                       </div>
                     )}
                   </div>
@@ -572,9 +675,17 @@ export const CocktailMenu: React.FC<Props> = ({
       </Modal>
       <ProductModal
         isOpen={isModalOpen && addItemType === 'plat'}
-        onClose={() => { setIsModalOpen(false); setAddItemType('boisson'); }}
-        onSubmit={handleCreateRestaurantProduct}
+        onClose={() => {
+          setIsModalOpen(false);
+          setAddItemType('boisson');
+          setEditingRestaurantProduct(null);
+          setInitialRestaurantProduct(null);
+          setConvertingBarProduct(null);
+        }}
+        onSubmit={editingRestaurantProduct ? handleUpdateRestaurantProduct : handleCreateRestaurantProduct}
         products={restaurantProducts}
+        editingProduct={editingRestaurantProduct}
+        initialProduct={initialRestaurantProduct}
       />
 
       {/* Avertissement : article déjà inscrit */}
