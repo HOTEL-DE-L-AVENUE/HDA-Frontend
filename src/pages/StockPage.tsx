@@ -1220,7 +1220,7 @@ const StockTransfersModal: React.FC<{
         </div>
 
         {section === 'transfer' && <>
-        <p className="text-muted text-xs">Choisissez un depot, ajoutez les articles et saisissez chaque quantite. Un responsable validera la demande.</p>
+        <p className="text-muted text-xs">Choisissez le dépôt de départ : transférez du dépôt principal vers le service, ou du service vers le dépôt principal. Un responsable validera la demande.</p>
         <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 rounded-xl bg-surface-2 border border-base">
           <label className="block">
             <span className="block text-xs text-secondary mb-1">Depot de depart</span>
@@ -1232,12 +1232,13 @@ const StockTransfersModal: React.FC<{
               setItemSearch('');
               setItemPickerOpen(false);
             }} className={transferInputClass}>
-              <option value={6}>Dépôt central Bar</option><option value={7}>Dépôt central Cuisine</option>
+              <option value={6}>Dépôt principal Bar</option><option value={7}>Dépôt principal Cuisine</option>
+              <option value={3}>Bar</option><option value={2}>Restaurant</option>
             </select>
           </label>
           <label className="block">
             <span className="block text-xs text-secondary mb-1">Destination automatique</span>
-            <div className={'min-h-[40px] px-3 py-2 rounded-lg border border-base flex items-center bg-surface text-sm ' + (selectedItems.length ? 'text-primary font-medium' : 'text-muted')}>{selectedItems.length ? (sourceId === 6 ? 'Service Bar' : 'Restaurant') : "Choisissez d'abord un article"}</div>
+            <div className={'min-h-[40px] px-3 py-2 rounded-lg border border-base flex items-center bg-surface text-sm ' + (selectedItems.length ? 'text-primary font-medium' : 'text-muted')}>{selectedItems.length ? ({ 6: 'Bar', 7: 'Restaurant', 3: 'Dépôt principal Bar', 2: 'Dépôt principal Cuisine' } as Record<number, string>)[sourceId] : "Choisissez d'abord un article"}</div>
           </label>
           <label className="block">
             <span className="block text-xs text-secondary mb-1">Article a transferer</span>
