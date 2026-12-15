@@ -94,6 +94,7 @@ export interface BarCommande {
   created_by?: number | null;
   creator_nom?: string | null;
   creator_prenom?: string | null;
+  creator_role?: string | null;
   cloture_at?: string;
   items: BarCommandeItem[];
   created_at?: string;

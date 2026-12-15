@@ -88,6 +88,22 @@ const BAR_ORDER_EDIT_STATUS_LABELS: Record<string, BarCommande['statut']> = {
   SERVIE: 'Servie',
 };
 
+const BAR_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string; text: string }> = {
+  hotesse: { label: 'Hôtesse', tile: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20', text: 'text-emerald-300' },
+  serveur: { label: 'Serveur', tile: 'border-sky-500/50 bg-sky-500/10 text-sky-300 hover:border-sky-400 hover:bg-sky-500/20', text: 'text-sky-300' },
+  caisse: { label: 'Caissier', tile: 'border-red-500/50 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20', text: 'text-red-300' },
+  caissier: { label: 'Caissier', tile: 'border-red-500/50 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20', text: 'text-red-300' },
+  barman: { label: 'Barman', tile: 'border-violet-500/50 bg-violet-500/10 text-violet-300 hover:border-violet-400 hover:bg-violet-500/20', text: 'text-violet-300' },
+  water: { label: 'Water', tile: 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300 hover:border-cyan-400 hover:bg-cyan-500/20', text: 'text-cyan-300' },
+  manager: { label: 'Manager', tile: 'border-amber-500/50 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20', text: 'text-amber-300' },
+  admin: { label: 'Administrateur', tile: 'border-slate-400/50 bg-slate-400/10 text-slate-200 hover:border-slate-300 hover:bg-slate-400/20', text: 'text-slate-200' },
+};
+const DEFAULT_BAR_STAFF_STYLE = {
+  label: 'Personnel',
+  tile: 'border-amber-500/50 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20',
+  text: 'text-amber-300',
+};
+
 function getBarOrderDraftKey(userId: number | string | undefined, location: OrderLocationOption | null) {
   if (userId == null || !location) return null;
   const scope = location.kind === 'table'
@@ -201,6 +217,12 @@ export const BarCommandeView: React.FC<Props> = ({
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
   const [moyenPaiement, setMoyenPaiement] = useState<NonNullable<BarCommande['moyen_paiement']>>('ESPECES');
   const [tables, setTables] = useState<BarTable[]>([]);
+  const [occupiedTableOwners, setOccupiedTableOwners] = useState<Record<number, { name: string; role: string; createdBy: number | null }>>({});
+  const [showCreateTableForm, setShowCreateTableForm] = useState(false);
+  const [newTableNumber, setNewTableNumber] = useState('T17');
+  const [newTableCapacity, setNewTableCapacity] = useState('4');
+  const [isCreatingTable, setIsCreatingTable] = useState(false);
+  const [createTableError, setCreateTableError] = useState('');
   const [isRefreshingTables, setIsRefreshingTables] = useState(false);
   const [tableRefreshFailed, setTableRefreshFailed] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -382,6 +404,31 @@ export const BarCommandeView: React.FC<Props> = ({
     }
   };
 
+  const handleCreateBarTable = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const numero = newTableNumber.trim();
+    const capacite = Number(newTableCapacity);
+    if (!numero || !Number.isInteger(capacite) || capacite < 1) {
+      setCreateTableError('Saisissez un numéro et une capacité entière supérieure à zéro.');
+      return;
+    }
+    if (tables.some((tableItem) => String(tableItem.numero).trim().toLowerCase() === numero.toLowerCase())) {
+      setCreateTableError('Ce numéro de table existe déjà.');
+      return;
+    }
+    setIsCreatingTable(true);
+    setCreateTableError('');
+    try {
+      await barService.createBarTable({ numero, capacite });
+      await loadTables();
+      setShowCreateTableForm(false);
+    } catch (error) {
+      setCreateTableError(error instanceof Error ? error.message : 'Impossible de créer cette table.');
+    } finally {
+      setIsCreatingTable(false);
+    }
+  };
+
   useEffect(() => {
     void loadTables();
     const refreshTimer = window.setInterval(() => void loadTables(), 30_000);
@@ -393,6 +440,31 @@ export const BarCommandeView: React.FC<Props> = ({
       unsubscribeRealtime();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLocationSelectionOpen) return;
+    const occupiedTables = tables.filter((tableItem) => ['OCCUPEE', 'EN_COURS'].includes(String(tableItem.statut).toUpperCase()));
+    if (!occupiedTables.length) {
+      setOccupiedTableOwners({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(occupiedTables.map(async (tableItem) => {
+      try {
+        const order = await barService.getBarActiveOrderByTable(tableItem.id);
+        const name = [order?.creator_prenom, order?.creator_nom].filter(Boolean).join(' ').trim();
+        return [tableItem.id, name ? { name, role: order?.creator_role || '', createdBy: Number(order?.created_by) || null } : null] as const;
+      } catch {
+        return [tableItem.id, null] as const;
+      }
+    })).then((owners) => {
+      if (cancelled) return;
+      const nextOwners: Record<number, { name: string; role: string; createdBy: number | null }> = {};
+      owners.forEach(([tableId, owner]) => { if (owner) nextOwners[tableId] = owner; });
+      setOccupiedTableOwners(nextOwners);
+    });
+    return () => { cancelled = true; };
+  }, [isLocationSelectionOpen, tables]);
 
   const resetModal = () => {
     setClient('');
@@ -1191,9 +1263,11 @@ export const BarCommandeView: React.FC<Props> = ({
       label: 'Actions',
       render: (commande: BarCommande) => {
         const isUpdating = updatingId === commande.id;
+        const isOnOccupiedTable = Number(commande.table) > 0 && !['Encaissée', 'Annulée'].includes(commande.statut);
+        const canManageOccupiedTable = userIsAdmin || !isOnOccupiedTable || ownsOrder(commande);
         return (
           <>
-            {canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
+            {canManageOccupiedTable && canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -1204,7 +1278,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 aria-label={`Modifier la commande ${commande.id}`}
               />
             )}
-            {canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête'].includes(commande.statut) && (
+            {canManageOccupiedTable && canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête'].includes(commande.statut) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -1417,8 +1491,16 @@ export const BarCommandeView: React.FC<Props> = ({
                 && ownsOrder(activeTableOrder);
               const isOccupied = location.kind === 'table'
                 && (['OCCUPEE', 'EN_COURS'].includes(status) || Boolean(activeTableOrder));
+              const tableOwner = location.kind === 'table' ? occupiedTableOwners[location.tableId] : undefined;
+              const ownsOccupiedOrder = Boolean((activeTableOrder && ownsOrder(activeTableOrder)) || (tableOwner?.createdBy && Number(tableOwner.createdBy) === Number(currentUserId)));
+              const canAccessOccupiedTable = userIsAdmin || ownsOccupiedOrder;
+              const creatorRole = String(activeTableOrder?.creator_role || tableOwner?.role || '').toLowerCase();
+              const creatorStyle = BAR_STAFF_ROLE_STYLES[creatorRole] || DEFAULT_BAR_STAFF_STYLE;
+              const creatorName = [activeTableOrder?.creator_prenom, activeTableOrder?.creator_nom].filter(Boolean).join(' ').trim() || tableOwner?.name || '';
               const isCurrentOrderTable = location.kind === 'table' && Number(location.tableId) === Number(editingOrderTableId);
-              const isUnavailable = status === 'HORS_SERVICE' || (isOccupied && !isCurrentOrderTable && isEditingOrder);
+              const isUnavailable = status === 'HORS_SERVICE'
+                || (isOccupied && !canAccessOccupiedTable)
+                || (isOccupied && !isCurrentOrderTable && isEditingOrder);
               const statusLabel = isOwnedActiveOrder && !isEditingOrder
                 ? 'Ajouter au ticket'
                 : isCurrentOrderTable
@@ -1435,6 +1517,7 @@ export const BarCommandeView: React.FC<Props> = ({
                   key={location.kind === 'table' ? location.tableId : location.label}
                   type="button"
                   disabled={isRefreshingTables || tableRefreshFailed || isUnavailable}
+                  title={isOccupied && !canAccessOccupiedTable ? 'Table occupée : accès réservé au responsable ou à l’administrateur' : undefined}
                   onClick={() => {
                     if (isOccupied && location.kind === 'table' && !isEditingOrder) {
                       void handleShowOccupiedTable(location);
@@ -1442,15 +1525,44 @@ export const BarCommandeView: React.FC<Props> = ({
                     }
                     handleSelectLocation(location);
                   }}
-                  aria-label={location.kind === 'table' ? `${location.label}, ${statusLabel}` : location.label}
-                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isUnavailable ? 'cursor-not-allowed border-red-500/30 bg-red-500/10 text-red-400' : isOwnedActiveOrder && !isEditingOrder ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 text-violet-300 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}
+                  aria-label={location.kind === 'table' ? `${location.label}, ${statusLabel}${isOccupied && creatorName ? `, occupée par ${creatorName}${creatorRole ? `, ${creatorStyle.label}` : ''}` : ''}` : location.label}
+                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isOccupied ? creatorStyle.tile : isUnavailable ? 'border-red-500/30 bg-red-500/10 text-red-400' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 text-violet-300 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'} ${isUnavailable ? 'cursor-not-allowed opacity-60' : ''}`}
                 >
                   <span>{location.label}</span>
                   {location.kind === 'table' && <span className="mt-1 block text-[10px]">{statusLabel}</span>}
+                  {isOccupied && <span className={`mt-1 max-w-full truncate text-[9px] font-medium ${creatorStyle.text}`}>{creatorName || 'Responsable non identifié'}{creatorRole ? ` · ${creatorStyle.label}` : ''}</span>}
                 </button>
               );
             })}
+            {userIsAdmin && <button type="button" onClick={() => {
+              const nextNumber = Math.max(16, ...tables.map((tableItem) => Number(String(tableItem.numero).replace(/^TB?/i, '')) || 0)) + 1;
+              setNewTableNumber(`T${nextNumber}`);
+              setNewTableCapacity('4');
+              setCreateTableError('');
+              setShowCreateTableForm((visible) => !visible);
+            }} className="flex min-h-16 flex-col items-center justify-center rounded-lg border border-dashed border-accent/50 bg-accent/5 px-2 py-2 text-center text-xs font-semibold text-accent transition hover:bg-accent/10">
+              <Plus size={18} /><span className="mt-1">Créer une table</span>
+            </button>}
           </div>
+          {!userIsAdmin && (
+            <p className="text-xs text-muted">Une table occupée est accessible à son responsable et à l’administrateur.</p>
+          )}
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted" aria-label="Légende des couleurs du personnel">
+            {[
+              ['Hôtesse', 'bg-emerald-400'], ['Serveur', 'bg-sky-400'], ['Caissier', 'bg-red-400'],
+              ['Barman', 'bg-violet-400'], ['Water', 'bg-cyan-400'], ['Manager', 'bg-amber-400'],
+              ['Admin', 'bg-slate-400'],
+            ].map(([label, colorClass]) => (
+              <span key={label} className="inline-flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${colorClass}`} />{label}</span>
+            ))}
+          </div>
+          {showCreateTableForm && userIsAdmin && <form onSubmit={(event) => void handleCreateBarTable(event)} className="grid grid-cols-1 gap-3 rounded-lg border border-accent/30 bg-surface-2 p-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+            <label className="block text-xs text-secondary">Numéro de table<input autoFocus value={newTableNumber} onChange={(event) => setNewTableNumber(event.target.value)} maxLength={30} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" placeholder="T17" /></label>
+            <label className="block text-xs text-secondary">Nombre de places<input type="number" min="1" step="1" value={newTableCapacity} onChange={(event) => setNewTableCapacity(event.target.value)} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" /></label>
+            <Button type="submit" size="sm" disabled={isCreatingTable}>{isCreatingTable ? 'Création…' : 'Enregistrer'}</Button>
+            <Button type="button" variant="secondary" size="sm" disabled={isCreatingTable} onClick={() => setShowCreateTableForm(false)}>Annuler</Button>
+            {createTableError && <p role="alert" className="text-xs text-red-400 sm:col-span-4">{createTableError}</p>}
+          </form>}
           <Button variant="danger" size="sm" type="button" onClick={handleCancelLocationSelection} className="w-auto self-end rounded-md px-3 py-1.5">
             Annuler
           </Button>

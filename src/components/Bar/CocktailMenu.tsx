@@ -1,4 +1,4 @@
-// src/components/Bar/CocktailMenu.tsx
+﻿// src/components/Bar/CocktailMenu.tsx
 import React, { useEffect, useState } from 'react';
 import { BarProduct } from '../../types/bar.type';
 import { Button, Input, Modal, Select } from '../UI';
@@ -10,17 +10,17 @@ import { ProductModal } from '../Restaurant/Modals/ProductModal';
 import * as restaurantService from '../../services/restaurantService';
 import type { Product as RestaurantProduct, Category } from '../Restaurant/types';
 
-// Normalise un nom d'article pour détecter les doublons :
-// "J&B (70 cl)" et "JB 70cl" donnent la même clé, "Gordon's" et "Gordons" aussi.
+// Normalise un nom d'article pour dÃ©tecter les doublons :
+// "J&B (70 cl)" et "JB 70cl" donnent la mÃªme clÃ©, "Gordon's" et "Gordons" aussi.
 const FORMAT_REGEX = /(\d+(?:[.,]\d+)?)\s*(cl|ml|l)\b|\b(pm|gm)\b/g;
 
 const normalizeName = (value: string) => value
   .toLowerCase()
   .normalize('NFD')
-  .replace(/[̀-ͯ]/g, '')
-  .replace(/(\d)[.,](\d)/g, '$1§$2') // protège les décimales (1,5 L = 1.5L)
-  .replace(/[&'’`´.\-_/()[\]]/g, ' ')
-  .replace(/§/g, '.')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/(\d)[.,](\d)/g, '$1Â§$2') // protÃ¨ge les dÃ©cimales (1,5 L = 1.5L)
+  .replace(/[&'â€™`Â´.\-_/()[\]]/g, ' ')
+  .replace(/Â§/g, '.')
   .replace(/\s+/g, ' ')
   .trim();
 
@@ -34,7 +34,7 @@ const getNameParts = (value: string) => {
   return { base, formats };
 };
 
-// Même nom de base et formats compatibles (identiques, ou l'un des deux sans format précisé)
+// MÃªme nom de base et formats compatibles (identiques, ou l'un des deux sans format prÃ©cisÃ©)
 const isSimilarName = (a: string, b: string) => {
   const pa = getNameParts(a);
   const pb = getNameParts(b);
@@ -93,20 +93,20 @@ export const CocktailMenu: React.FC<Props> = ({
     return () => { cancelled = true; };
   }, [isModalOpen, addItemType]);
 
-  // États du formulaire d'ajout
+  // Ã‰tats du formulaire d'ajout
   const [nom, setNom] = useState('');
   const [categorie, setCategorie] = useState('Alcools');
   const [sousCategorie, setSousCategorie] = useState('');
   const [prix, setPrix] = useState('');
   const [quantite, setQuantite] = useState('');
   const [seuilMinimum, setSeuilMinimum] = useState('5');
-  const [unite, setUnite] = useState('unités');
+  const [unite, setUnite] = useState('unitÃ©s');
   const [alcool, setAlcool] = useState(true);
 
-  // Articles similaires détectés avant l'ajout
+  // Articles similaires dÃ©tectÃ©s avant l'ajout
   const [duplicateMatches, setDuplicateMatches] = useState<BarProduct[]>([]);
 
-  // États du formulaire de modification
+  // Ã‰tats du formulaire de modification
   const [editingProduct, setEditingProduct] = useState<BarProduct | null>(null);
   const [editNom, setEditNom] = useState('');
   const [editCategorie, setEditCategorie] = useState('Alcools');
@@ -114,8 +114,14 @@ export const CocktailMenu: React.FC<Props> = ({
   const [editPrix, setEditPrix] = useState('');
   const [editQuantite, setEditQuantite] = useState('');
   const [editSeuilMinimum, setEditSeuilMinimum] = useState('5');
-  const [editUnite, setEditUnite] = useState('unités');
+  const [editUnite, setEditUnite] = useState('unitÃ©s');
   const [editAlcool, setEditAlcool] = useState(true);
+  const uniteOptions = [
+    'unités', 'unité', 'bouteilles', 'bouteille', 'canettes', 'canette', 'litres', 'litre',
+    'cl', 'ml', 'L', 'pièces', 'pièce', 'portions', 'portion', 'verres', 'verre',
+    'doses', 'dose', 'caisses', 'caisse', 'packs', 'pack', 'paquets', 'paquet',
+    'sachets', 'sachet', 'boîtes', 'boîte', 'fûts', 'fût', 'kg', 'g',
+  ];
 
   const handleOpenModal = () => {
     setAddItemType('boisson');
@@ -125,7 +131,7 @@ export const CocktailMenu: React.FC<Props> = ({
     setPrix('');
     setQuantite('');
     setSeuilMinimum('5');
-    setUnite('unités');
+    setUnite('unitÃ©s');
     setAlcool(true);
     setIsModalOpen(true);
   };
@@ -137,7 +143,7 @@ export const CocktailMenu: React.FC<Props> = ({
       category = restaurantCategories.find((item) => item.nom.trim().toLocaleLowerCase() === category_nom.trim().toLocaleLowerCase()) || null;
       if (!category) {
         const response = await restaurantService.createCategory({ nom: category_nom.trim() });
-        if (!response.success || !response.data) throw new Error(response.message || 'Création de la catégorie impossible.');
+        if (!response.success || !response.data) throw new Error(response.message || 'CrÃ©ation de la catÃ©gorie impossible.');
         category = response.data as Category;
         setRestaurantCategories((current) => [...current, category as Category]);
       }
@@ -152,8 +158,8 @@ export const CocktailMenu: React.FC<Props> = ({
     if (!response.success) throw new Error(response.message || 'Unable to create restaurant dish.');
     if (convertingBarProduct) await barService.archiveBarProduct(convertingBarProduct.id);
     onStockUpdate?.();
-    if (!response.success) throw new Error(response.message || 'Création du plat impossible.');
-    showToast('Plat ajouté avec succès au menu du Restaurant.', 'success');
+    if (!response.success) throw new Error(response.message || 'CrÃ©ation du plat impossible.');
+    showToast('Plat ajoutÃ© avec succÃ¨s au menu du Restaurant.', 'success');
     setIsModalOpen(false);
     setAddItemType('boisson');
   };
@@ -182,7 +188,7 @@ export const CocktailMenu: React.FC<Props> = ({
     setEditingRestaurantProduct(null);
     setIsModalOpen(false);
     setAddItemType('boisson');
-    showToast('Plat et recette modifiés avec succès.', 'success');
+    showToast('Plat et recette modifiÃ©s avec succÃ¨s.', 'success');
     onStockUpdate?.();
   };
 
@@ -266,7 +272,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
     const currentStock = stockMap?.[cocktail.id];
     setEditQuantite(currentStock ? String(currentStock.quantite) : '0');
-    setEditUnite(currentStock?.unite || 'unités');
+    setEditUnite(currentStock?.unite || 'unitÃ©s');
     setEditSeuilMinimum(currentStock?.seuil_minimum ? String(currentStock.seuil_minimum) : '5');
 
     setIsEditModalOpen(true);
@@ -274,7 +280,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
   const getSubcategories = (category: string) => {
     if (category === 'Cocktails') return ['Avec alcool', 'Sans alcool'];
-    if (category === 'Bières & Soft') return ['PM', 'GM'];
+    if (category === 'BiÃ¨res & Soft') return ['PM', 'GM'];
     return [];
   };
 
@@ -283,7 +289,7 @@ export const CocktailMenu: React.FC<Props> = ({
     await createProduct(false);
   };
 
-  // Ouvre la modification de l'article déjà inscrit à la place d'un nouvel ajout
+  // Ouvre la modification de l'article dÃ©jÃ  inscrit Ã  la place d'un nouvel ajout
   const handleEditExisting = (product: BarProduct) => {
     setDuplicateMatches([]);
     setIsModalOpen(false);
@@ -324,12 +330,12 @@ export const CocktailMenu: React.FC<Props> = ({
         alcool,
         quantite: parsedQuantite,
         seuil_minimum: parsedSeuil,
-        unite: unite.trim() || 'unités',
+        unite: unite.trim() || 'unitÃ©s',
       };
 
       const created = await barService.createBarProduct(payload);
 
-      showToast('Boisson et stock ajoutés avec succès', 'success');
+      showToast('Boisson et stock ajoutÃ©s avec succÃ¨s', 'success');
       if (onProductAdded) {
         onProductAdded(created);
       }
@@ -338,7 +344,7 @@ export const CocktailMenu: React.FC<Props> = ({
       }
       setIsModalOpen(false);
     } catch (err) {
-      showToast("Erreur lors de la création de la boisson", 'error');
+      showToast("Erreur lors de la crÃ©ation de la boisson", 'error');
     } finally {
       setIsSaving(false);
     }
@@ -368,12 +374,12 @@ export const CocktailMenu: React.FC<Props> = ({
         alcool: editAlcool,
         quantite: Number.isNaN(parsedQuantite) ? 0 : parsedQuantite,
         seuil_minimum: Number.isNaN(parsedSeuil) ? 5 : parsedSeuil,
-        unite: editUnite.trim() || 'unités',
+        unite: editUnite.trim() || 'unitÃ©s',
       };
 
       const updated = await barService.updateBarProduct(editingProduct.id, payload);
 
-      showToast('Boisson modifiée avec succès', 'success');
+      showToast('Boisson modifiÃ©e avec succÃ¨s', 'success');
 
       if (onProductUpdated) {
         onProductUpdated({
@@ -402,7 +408,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
     try {
       await barService.deleteBarProduct(productId);
-      showToast('Boisson supprimée avec succès', 'success');
+      showToast('Boisson supprimÃ©e avec succÃ¨s', 'success');
       if (onProductDeleted) {
         onProductDeleted(productId);
       }
@@ -423,6 +429,12 @@ export const CocktailMenu: React.FC<Props> = ({
   };
 
   const categoryNames = ['Toutes', ...Array.from(new Set(cocktails.map((cocktail) => getCategoryParts(cocktail).category)))];
+  const editCategoryOptions = [...new Set([
+    editCategorie,
+    'Alcools', 'Spiritueux', 'Vins', 'Bières & Soft', 'Bières', 'Soft', 'Sirop',
+    'Champagne', 'Cocktails', 'Autre', 'Autres',
+    ...categoryNames.filter((category) => category !== 'Toutes'),
+  ])];
   const subcategoryNames = ['Toutes', ...Array.from(new Set(
     cocktails
       .filter((cocktail) => selectedCategory === 'Toutes' || getCategoryParts(cocktail).category === selectedCategory)
@@ -456,10 +468,10 @@ export const CocktailMenu: React.FC<Props> = ({
     try {
       const added = await onAddToOrder?.(cocktail);
       if (added === false) {
-        showToast("Créez d'abord une commande", 'error');
+        showToast("CrÃ©ez d'abord une commande", 'error');
         return;
       }
-      showToast(`${cocktail.nom} ajouté`, 'success');
+      showToast(`${cocktail.nom} ajoutÃ©`, 'success');
     } catch {
       showToast("Erreur lors de l'ajout", 'error');
     }
@@ -497,7 +509,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
       {filteredCocktails.length === 0 ? (
         <div className="rounded-xl border border-base bg-surface py-12 text-center text-sm text-slate-500 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          Aucune boisson trouvée.
+          Aucune boisson trouvÃ©e.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-md lg:grid-cols-[160px_minmax(0,1fr)]">
@@ -537,7 +549,7 @@ export const CocktailMenu: React.FC<Props> = ({
                         <span className="text-xs font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span>
                         {!isRestaurantMenuItem && (
                           <span className={`text-[11px] font-semibold ${isOutOfStock ? 'text-white' : 'text-emerald-950'}`}>
-                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unités'}
+                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unitÃ©s'}
                           </span>
                         )}
                       </button>
@@ -547,7 +559,7 @@ export const CocktailMenu: React.FC<Props> = ({
                         <span className="text-xs font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span>
                         {!isRestaurantMenuItem && (
                           <span className={`text-[11px] font-semibold ${isOutOfStock ? 'text-white' : 'text-emerald-950'}`}>
-                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unités'}
+                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unitÃ©s'}
                           </span>
                         )}
                       </div>
@@ -601,10 +613,10 @@ export const CocktailMenu: React.FC<Props> = ({
           />
           <>
             <Input
-              label="Catégorie"
+              label="CatÃ©gorie"
               value={categorie}
               onChange={(e) => { setCategorie(e.target.value); setSousCategorie(''); }}
-              placeholder="Saisir ou rechercher une catégorie"
+              placeholder="Saisir ou rechercher une catÃ©gorie"
               list="bar-product-categories"
             />
             <datalist id="bar-product-categories">
@@ -615,10 +627,10 @@ export const CocktailMenu: React.FC<Props> = ({
           </>
           {getSubcategories(categorie).length > 0 && (
             <Select
-              label="Sous-catégorie"
+              label="Sous-catÃ©gorie"
               value={sousCategorie}
               onChange={(e) => setSousCategorie(e.target.value)}
-              options={[{ value: '', label: 'Sélectionner une sous-catégorie' }, ...getSubcategories(categorie).map((value) => ({ value, label: value }))]}
+              options={[{ value: '', label: 'SÃ©lectionner une sous-catÃ©gorie' }, ...getSubcategories(categorie).map((value) => ({ value, label: value }))]}
             />
           )}
           <Input
@@ -647,7 +659,7 @@ export const CocktailMenu: React.FC<Props> = ({
           </div>
 
           <Input
-            label="Unité (ex: bouteilles, portions, verres)"
+            label="UnitÃ© (ex: bouteilles, portions, verres)"
             value={unite}
             onChange={(e) => setUnite(e.target.value)}
             placeholder="Ex: bouteilles"
@@ -688,12 +700,12 @@ export const CocktailMenu: React.FC<Props> = ({
         initialProduct={initialRestaurantProduct}
       />
 
-      {/* Avertissement : article déjà inscrit */}
-      <Modal isOpen={duplicateMatches.length > 0} onClose={() => setDuplicateMatches([])} title="Article déjà inscrit" size="md">
+      {/* Avertissement : article dÃ©jÃ  inscrit */}
+      <Modal isOpen={duplicateMatches.length > 0} onClose={() => setDuplicateMatches([])} title="Article dÃ©jÃ  inscrit" size="md">
         <div className="space-y-4">
           <p className="text-sm text-secondary">
-            « <span className="font-semibold text-primary">{nom.trim()}</span> » ressemble à {duplicateMatches.length > 1 ? 'des articles déjà inscrits' : 'un article déjà inscrit'}.
-            Voulez-vous modifier l'article existant plutôt que d'en créer un nouveau ?
+            Â« <span className="font-semibold text-primary">{nom.trim()}</span> Â» ressemble Ã  {duplicateMatches.length > 1 ? 'des articles dÃ©jÃ  inscrits' : 'un article dÃ©jÃ  inscrit'}.
+            Voulez-vous modifier l'article existant plutÃ´t que d'en crÃ©er un nouveau ?
           </p>
 
           <div className="space-y-2">
@@ -704,8 +716,8 @@ export const CocktailMenu: React.FC<Props> = ({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-primary">{product.nom}</p>
                     <p className="text-xs text-muted">
-                      {product.categorie || 'Sans catégorie'} · {formatCurrency(product.prix)}
-                      {stock ? ` · Stock : ${stock.quantite} ${stock.unite}` : ''}
+                      {product.categorie || 'Sans catÃ©gorie'} Â· {formatCurrency(product.prix)}
+                      {stock ? ` Â· Stock : ${stock.quantite} ${stock.unite}` : ''}
                     </p>
                   </div>
                   <Button type="button" icon={<Edit3 size={14} />} onClick={() => handleEditExisting(product)} className="shrink-0">
@@ -721,7 +733,7 @@ export const CocktailMenu: React.FC<Props> = ({
               Annuler
             </Button>
             <Button variant="secondary" type="button" onClick={() => void createProduct(true)} className="flex-1" disabled={isSaving}>
-              {isSaving ? 'Enregistrement...' : 'Ajouter quand même'}
+              {isSaving ? 'Enregistrement...' : 'Ajouter quand mÃªme'}
             </Button>
           </div>
         </div>
@@ -736,26 +748,18 @@ export const CocktailMenu: React.FC<Props> = ({
             onChange={(e) => setEditNom(e.target.value)}
             placeholder="Ex: Mojito, Whisky..."
           />
-          <>
-            <Input
-              label="Catégorie"
-              value={editCategorie}
-              onChange={(e) => { setEditCategorie(e.target.value); setEditSousCategorie(''); }}
-              placeholder="Saisir ou rechercher une catégorie"
-              list="bar-product-edit-categories"
-            />
-            <datalist id="bar-product-edit-categories">
-              {categoryNames.filter((category) => category !== 'Toutes').map((category) => (
-                <option key={category} value={category} />
-              ))}
-            </datalist>
-          </>
+          <Select
+            label="Catégorie"
+            value={editCategorie}
+            onChange={(e) => { setEditCategorie(e.target.value); setEditSousCategorie(''); }}
+            options={editCategoryOptions.map((category) => ({ value: category, label: category }))}
+          />
           {getSubcategories(editCategorie).length > 0 && (
             <Select
-              label="Sous-catégorie"
+              label="Sous-catÃ©gorie"
               value={editSousCategorie}
               onChange={(e) => setEditSousCategorie(e.target.value)}
-              options={[{ value: '', label: 'Sélectionner une sous-catégorie' }, ...getSubcategories(editCategorie).map((value) => ({ value, label: value }))]}
+              options={[{ value: '', label: 'SÃ©lectionner une sous-catÃ©gorie' }, ...getSubcategories(editCategorie).map((value) => ({ value, label: value }))]}
             />
           )}
           <Input
@@ -783,11 +787,15 @@ export const CocktailMenu: React.FC<Props> = ({
             />
           </div>
 
-          <Input
-            label="Unité (ex: bouteilles, portions, verres)"
+          <Select
+            label="Unité"
             value={editUnite}
             onChange={(e) => setEditUnite(e.target.value)}
-            placeholder="Ex: bouteilles"
+            options={[...new Set([
+              editUnite,
+              ...uniteOptions,
+              ...Object.values(stockMap || {}).map((stock) => stock.unite).filter(Boolean),
+            ])].map((value) => ({ value, label: value }))}
           />
 
           <Select

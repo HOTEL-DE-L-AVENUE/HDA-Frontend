@@ -133,6 +133,7 @@ export const BarPage: React.FC = () => {
         created_by: order.created_by ?? null,
         creator_nom: order.creator_nom || null,
         creator_prenom: order.creator_prenom || null,
+        creator_role: order.creator_role || null,
         montant_paye: Number(order.montant_paye || 0),
         solde_restant: Number(order.solde_restant ?? order.total ?? 0),
         payments: order.payments || [],

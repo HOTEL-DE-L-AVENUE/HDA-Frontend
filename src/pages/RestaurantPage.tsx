@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useHDA } from '../context/HDAContext';
 import { formatCurrency, formatDate } from '../utils/data';
 import { openPrintWindow, printOrderInvoice } from '../utils/thermalPrint';
-import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2 } from 'lucide-react';
+import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2, Plus } from 'lucide-react';
 
 // Composants du module Restaurant
 import { RestaurantHeader } from '../components/Restaurant/Entete/RestaurantHeader';
@@ -49,7 +49,6 @@ const RESTAURANT_ORDER_STATUS_LABELS: Record<string, string> = {
   PRETE: 'Prête',
   SERVIE: 'Servie',
 };
-
 interface OccupiedTableOrderDetails {
   tableLabel: string;
   creatorName: string | null;
@@ -86,8 +85,12 @@ const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaura
   const vipTables = apiTables.filter((table) =>
     isVipRestaurantTable(table.numero) && !standardTableIds.has(Number(table.id))
   ).map((table) => ({ ...table, id: Number(table.id) }));
+  const customTables = apiTables.filter((table) => {
+    const normalized = Number(normalizeTableNumber(table.numero));
+    return !isVipRestaurantTable(table.numero) && !(Number.isInteger(normalized) && normalized >= 1 && normalized <= RESTAURANT_TABLE_COUNT);
+  }).map((table) => ({ ...table, id: Number(table.id) }));
 
-  return [...standardTables, ...vipTables].sort(compareRestaurantTables);
+  return [...standardTables, ...vipTables, ...customTables].sort(compareRestaurantTables);
 };
 
 export const RestaurantPage: React.FC = () => {
@@ -106,6 +109,11 @@ export const RestaurantPage: React.FC = () => {
 
   // Données réelles (tables)
   const [tables, setTables] = useState<TableRestaurant[]>([]);
+  const [showCreateTableForm, setShowCreateTableForm] = useState(false);
+  const [newTableNumber, setNewTableNumber] = useState('T17');
+  const [newTableCapacity, setNewTableCapacity] = useState('4');
+  const [isCreatingTable, setIsCreatingTable] = useState(false);
+  const [createTableError, setCreateTableError] = useState('');
 
   // Données mockées (produits, commandes, clients) – à migrer plus tard
   const [products, setProducts] = useState<Product[]>([]);
@@ -294,6 +302,32 @@ export const RestaurantPage: React.FC = () => {
     setOrderLocationRefreshFailed(false);
     setShowOrderLocationModal(true);
     void refreshOrderLocations();
+  };
+
+  const handleCreateRestaurantTable = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const numero = newTableNumber.trim();
+    const capacite = Number(newTableCapacity);
+    if (!numero || !Number.isInteger(capacite) || capacite < 1) {
+      setCreateTableError('Saisissez un numéro et une capacité entière supérieure à zéro.');
+      return;
+    }
+    if (tables.some((tableItem) => String(tableItem.numero).trim().toLowerCase() === numero.toLowerCase())) {
+      setCreateTableError('Ce numéro de table existe déjà.');
+      return;
+    }
+    setIsCreatingTable(true);
+    setCreateTableError('');
+    try {
+      await restaurantService.createTable({ numero, capacite, statut: 'LIBRE' });
+      await fetchTables();
+      setShowCreateTableForm(false);
+      setTableOrderNotice(`La table ${numero} a été créée.`);
+    } catch (error) {
+      setCreateTableError(error instanceof Error ? error.message : 'Impossible de créer cette table.');
+    } finally {
+      setIsCreatingTable(false);
+    }
   };
 
   const handleShowOccupiedTable = async (restaurantTable: TableRestaurant) => {
@@ -1101,6 +1135,15 @@ export const RestaurantPage: React.FC = () => {
               </button>
               );
             })}
+            {userIsAdmin && <button type="button" onClick={() => {
+              const nextNumber = Math.max(RESTAURANT_TABLE_COUNT, ...tables.map((tableItem) => Number(normalizeTableNumber(tableItem.numero)) || 0)) + 1;
+              setNewTableNumber(`T${nextNumber}`);
+              setNewTableCapacity('4');
+              setCreateTableError('');
+              setShowCreateTableForm((visible) => !visible);
+            }} className="flex min-h-16 flex-col items-center justify-center rounded-lg border border-dashed border-accent/50 bg-accent/5 px-2 py-2 text-center text-xs font-semibold text-accent transition hover:bg-accent/10">
+              <Plus size={18} /><span className="mt-1">Créer une table</span>
+            </button>}
             {tables.length === 0 && <p className="col-span-4 py-6 text-center text-xs text-muted">Aucune table disponible.</p>}
             {['Gratuit', 'Pocker gratuit', 'Chambre'].map((label) => (
               <button
@@ -1115,6 +1158,13 @@ export const RestaurantPage: React.FC = () => {
             ))}
           </div>
           {isLoadingTableOrder && <p role="status" className="text-sm text-secondary">Vérification de la commande en cours…</p>}
+          {showCreateTableForm && userIsAdmin && <form onSubmit={(event) => void handleCreateRestaurantTable(event)} className="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-accent/30 bg-surface-2 p-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+            <label className="block text-xs text-secondary">Numéro de table<input autoFocus value={newTableNumber} onChange={(event) => setNewTableNumber(event.target.value)} maxLength={30} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" placeholder="T17" /></label>
+            <label className="block text-xs text-secondary">Nombre de places<input type="number" min="1" step="1" value={newTableCapacity} onChange={(event) => setNewTableCapacity(event.target.value)} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" /></label>
+            <Button type="submit" size="sm" disabled={isCreatingTable}>{isCreatingTable ? 'Création…' : 'Enregistrer'}</Button>
+            <Button type="button" variant="secondary" size="sm" disabled={isCreatingTable} onClick={() => setShowCreateTableForm(false)}>Annuler</Button>
+            {createTableError && <p role="alert" className="text-xs text-red-400 sm:col-span-4">{createTableError}</p>}
+          </form>}
           {orderLocationRefreshFailed && (
             <Button type="button" variant="secondary" disabled={isRefreshingOrderLocations} onClick={() => void refreshOrderLocations()}>
               Réessayer

@@ -140,7 +140,7 @@ export const getBarTransactions = async (): Promise<BarTransactionResponse[]> =>
   return transactions;
 };
 
-type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; montant_paye?: number; solde_restant?: number; payments?: BarOrderPayment[]; created_by?: number | null; creator_nom?: string | null; creator_prenom?: string | null; created_at?: string; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number }> };
+type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; montant_paye?: number; solde_restant?: number; payments?: BarOrderPayment[]; created_by?: number | null; creator_nom?: string | null; creator_prenom?: string | null; creator_role?: string | null; created_at?: string; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number }> };
 export type BarOrderStatus = 'EN_ATTENTE' | 'EN_PREPARATION' | 'PRETE' | 'SERVIE' | 'ENCAISSEE' | 'ANNULEE';
 
 export const getBarOrders = async () => {
@@ -154,6 +154,7 @@ export type BarActiveTableOrder = {
   created_by: number | null;
   creator_nom: string | null;
   creator_prenom: string | null;
+  creator_role?: string | null;
   can_add: boolean;
   details_available: boolean;
   client?: string | null;
