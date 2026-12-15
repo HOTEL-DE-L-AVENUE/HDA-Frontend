@@ -90,7 +90,6 @@ const BAR_ORDER_EDIT_STATUS_LABELS: Record<string, BarCommande['statut']> = {
 
 const BAR_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string; text: string }> = {
   hotesse: { label: 'Hôtesse', tile: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20', text: 'text-emerald-300' },
-  serveur: { label: 'Serveur', tile: 'border-sky-500/50 bg-sky-500/10 text-sky-300 hover:border-sky-400 hover:bg-sky-500/20', text: 'text-sky-300' },
   caisse: { label: 'Caissier', tile: 'border-red-500/50 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20', text: 'text-red-300' },
   caissier: { label: 'Caissier', tile: 'border-red-500/50 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20', text: 'text-red-300' },
   barman: { label: 'Barman', tile: 'border-violet-500/50 bg-violet-500/10 text-violet-300 hover:border-violet-400 hover:bg-violet-500/20', text: 'text-violet-300' },
@@ -163,12 +162,11 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsHostess = isHostess(currentUser);
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsCashier = isCashier(currentUser);
-  const userIsServer = currentUser?.role?.toLowerCase() === 'serveur';
-  const isOrderOwnerRole = userIsHostess || userIsServer;
-  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsServer || userIsCashier;
-  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || userIsServer;
+  const isOrderOwnerRole = userIsHostess;
+  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsCashier;
+  const canServeOrder = isAdmin(currentUser) || isManager(currentUser);
   const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
-  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsServer;
+  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
   const canCancelOrder = (commande: BarCommande) => {
@@ -1549,7 +1547,7 @@ export const BarCommandeView: React.FC<Props> = ({
           )}
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted" aria-label="Légende des couleurs du personnel">
             {[
-              ['Hôtesse', 'bg-emerald-400'], ['Serveur', 'bg-sky-400'], ['Caissier', 'bg-red-400'],
+              ['Hôtesse', 'bg-emerald-400'], ['Caissier', 'bg-red-400'],
               ['Barman', 'bg-violet-400'], ['Water', 'bg-cyan-400'], ['Manager', 'bg-amber-400'],
               ['Admin', 'bg-slate-400'],
             ].map(([label, colorClass]) => (
@@ -1582,7 +1580,7 @@ export const BarCommandeView: React.FC<Props> = ({
             {occupiedTableDetails.creatorName && (
               <>
                 <div className="rounded-lg border border-base bg-surface-2 p-3">
-                  <p className="text-xs text-muted">Serveur</p>
+                  <p className="text-xs text-muted">Responsable</p>
                   <p className="mt-1 font-semibold text-primary">{occupiedTableDetails.creatorName}</p>
                 </div>
                 {occupiedTableDetails.status && (

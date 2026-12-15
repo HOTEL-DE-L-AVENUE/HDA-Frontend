@@ -41,9 +41,8 @@ export const BarPage: React.FC = () => {
   const userIsCashier = isCashier(currentUser);
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
-  const userIsServer = currentUser?.role === 'serveur';
   const canLoadRestaurantProducts = !userIsCashier
-    && (!(userIsServer || userIsHostess) || parseUserModules(currentUser?.module).includes('restaurant'));
+    && (!userIsHostess || parseUserModules(currentUser?.module).includes('restaurant'));
   const { showToast } = useToast();
   const previousOrderStatuses = useRef<Record<number, string> | null>(null);
   const ordersRequestVersion = useRef(0);
@@ -454,7 +453,7 @@ export const BarPage: React.FC = () => {
         </div>
       )}
 
-      {!userIsBarman && !userIsHostess && !userIsServer && (
+      {!userIsBarman && !userIsHostess && (
         <div>
           <BarStats commandes={commandesForStats} stockMap={stockMap} compact={activeTab === 'bar'} />
         </div>
