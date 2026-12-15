@@ -866,13 +866,13 @@ const BonusRouletteModal: React.FC<{ bonus: string; rotation: number; result: nu
         <span className="absolute -top-3 z-10 text-3xl text-yellow-300">▼</span>
         <div className="relative h-full w-full rounded-full border-4 border-yellow-500 transition-transform duration-[10000ms] ease-out" style={{ background: 'repeating-conic-gradient(#b91c1c 0deg 15deg, #1f2937 15deg 30deg)', transform: `rotate(${rotation}deg)` }}>
           {ROULETTE_PRIZES.map((_, index) => (
-            <span key={index} className="absolute left-1/2 top-1/2 -ml-3 -mt-3 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-[9px] font-bold text-white" style={{ transform: `rotate(${index * 15}deg) translateY(calc(-1 * (min(90vw, 25rem, 55vh) / 2 - 14px))) rotate(${-index * 15}deg)` }}>{index + 1}</span>
+            <span key={index} className="absolute left-1/2 top-1/2 z-[1] flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-white text-[11px] font-extrabold leading-none text-slate-950 shadow-md sm:h-8 sm:w-8 sm:text-xs" style={{ transform: `rotate(${index * 15}deg) translateY(calc(-1 * (min(90vw, 25rem, 55vh) / 2 - 38px))) rotate(${-index * 15}deg)` }}>{index + 1}</span>
           ))}
         </div>
         <div className="absolute flex h-32 w-32 items-center justify-center rounded-full border-4 border-yellow-500 bg-yellow-700 text-center text-sm font-bold">BONUS</div>
       </div>
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded border p-2 text-[10px] sm:grid-cols-3 sm:text-[11px]" style={casinoBorder}>
-        {ROULETTE_PRIZES.map((prize, index) => <span key={index} className={prize === 0 ? 'text-red-400' : prize === 100000 ? 'text-lime-300' : ''}>{index + 1}. {casinoCurrency.format(prize)} Ar</span>)}
+      <div className="mb-4 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border p-3 text-xs sm:grid-cols-3 sm:text-sm" style={casinoBorder}>
+        {ROULETTE_PRIZES.map((prize, index) => <span key={index} className={`font-medium ${prize === 0 ? 'text-red-400' : prize === 100000 ? 'text-lime-300' : ''}`}><span className="mr-1 text-muted">{index + 1}.</span>{casinoCurrency.format(prize)} Ar</span>)}
       </div>
       {result !== null && <p className="mb-4 rounded-lg bg-yellow-500/15 p-3 text-center font-bold text-yellow-300">Numéro {number} : {casinoCurrency.format(result)} Ar</p>}
       <div className="flex flex-wrap justify-end gap-2"><button type="button" className="action secondary" onClick={onClose} disabled={isSpinning}>Annuler</button>{result === null ? <button type="button" className="action" onClick={onSpin} disabled={isSpinning}>{isSpinning ? 'La roue tourne...' : 'Tourner la roue'}</button> : <button type="button" className="action" onClick={onConfirm}>Valider le gain</button>}</div>
