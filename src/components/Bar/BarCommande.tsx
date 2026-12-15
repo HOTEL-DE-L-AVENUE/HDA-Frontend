@@ -42,6 +42,10 @@ const statusClasses: Record<string, { label: string; variant: string }> = {
 };
 
 const getProductKey = (sourceModule: string, productId: number) => `${sourceModule}:${productId}`;
+const isClosedBarOrder = (status: string) =>
+  ['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(
+    String(status).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  );
 
 type OrderLocationOption = {
   kind: 'table' | 'special';
@@ -201,6 +205,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
   useEffect(() => {
     setLocalCommandes(commandes);
+    void loadTables();
   }, [commandes]);
 
   const [client, setClient] = useState('');
@@ -391,13 +396,14 @@ export const BarCommandeView: React.FC<Props> = ({
     try {
       const data = await barService.getBarTables();
       const tablesList = Array.isArray(data) ? data : (data as { data?: BarTable[] }).data ?? [];
-      setTables(normalizeBarTables(tablesList));
+      const normalizedTables = normalizeBarTables(tablesList);
+      setTables(normalizedTables);
       setTableRefreshFailed(false);
-      return true;
+      return normalizedTables;
     } catch (error) {
       console.error('Erreur chargement tables bar:', error);
       setTableRefreshFailed(true);
-      return false;
+      return null;
     }
   };
 
@@ -574,7 +580,7 @@ export const BarCommandeView: React.FC<Props> = ({
     void loadClients();
   };
 
-  const handleSelectLocation = (location: OrderLocationOption) => {
+  const handleSelectLocation = (location: OrderLocationOption, forceNewOrder = false) => {
     if (!isEditingOrder && draftKey && !persistDraft(draftKey, makeDraft())) return;
     setSelectedLocation(location);
     setTable(String(location.tableId));
@@ -599,9 +605,9 @@ export const BarCommandeView: React.FC<Props> = ({
     const hasAccessibleActiveOrder = localCommandes.some((commande) => (
       Number(commande.table) === Number(location.tableId)
       && canAccessActiveOrder(commande)
-      && !['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(String(commande.statut).toUpperCase())
+      && !isClosedBarOrder(commande.statut)
     ));
-    setIsAppendingToActiveOrder(!isEditingOrder && location.kind === 'table'
+    setIsAppendingToActiveOrder(!forceNewOrder && !isEditingOrder && location.kind === 'table'
       && (['OCCUPEE', 'EN_COURS'].includes(String(tableStatus || '').toUpperCase()) || hasAccessibleActiveOrder));
     setIsLocationSelectionOpen(false);
     setIsModalOpen(true);
@@ -624,12 +630,18 @@ export const BarCommandeView: React.FC<Props> = ({
     try {
       const order = await barService.getBarActiveOrderByTable(location.tableId);
       if (!order) {
+        const refreshedTables = await loadTables();
+        const refreshedTable = refreshedTables?.find((tableItem) => Number(tableItem.id) === Number(location.tableId));
+        if (refreshedTable && !['OCCUPEE', 'EN_COURS'].includes(String(refreshedTable.statut).toUpperCase())) {
+          setOccupiedTableDetails(null);
+          handleSelectLocation(location, true);
+          return;
+        }
         setOccupiedTableDetails({
           tableLabel: location.label,
           isLoading: false,
           error: 'Aucune commande active n’est associée à cette table. Actualisez son état puis réessayez.',
         });
-        void loadTables();
         return;
       }
       if (Number(order.table_id) !== Number(location.tableId)) {
@@ -1479,7 +1491,7 @@ export const BarCommandeView: React.FC<Props> = ({
               const activeTableOrder = location.kind === 'table'
                 ? localCommandes.find((commande) => (
                   Number(commande.table) === Number(location.tableId)
-                  && !['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(String(commande.statut).toUpperCase())
+                  && !isClosedBarOrder(commande.statut)
                 ))
                 : undefined;
               const isOwnedActiveOrder = activeTableOrder !== undefined
