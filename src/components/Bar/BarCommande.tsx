@@ -88,19 +88,18 @@ const BAR_ORDER_EDIT_STATUS_LABELS: Record<string, BarCommande['statut']> = {
   SERVIE: 'Servie',
 };
 
-const BAR_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string; text: string }> = {
-  hotesse: { label: 'Hôtesse', tile: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20', text: 'text-emerald-300' },
-  caisse: { label: 'Caissier', tile: 'border-red-500/50 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20', text: 'text-red-300' },
-  caissier: { label: 'Caissier', tile: 'border-red-500/50 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20', text: 'text-red-300' },
-  barman: { label: 'Barman', tile: 'border-violet-500/50 bg-violet-500/10 text-violet-300 hover:border-violet-400 hover:bg-violet-500/20', text: 'text-violet-300' },
-  water: { label: 'Water', tile: 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300 hover:border-cyan-400 hover:bg-cyan-500/20', text: 'text-cyan-300' },
-  manager: { label: 'Manager', tile: 'border-amber-500/50 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20', text: 'text-amber-300' },
-  admin: { label: 'Administrateur', tile: 'border-slate-400/50 bg-slate-400/10 text-slate-200 hover:border-slate-300 hover:bg-slate-400/20', text: 'text-slate-200' },
+const BAR_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string }> = {
+  hotesse: { label: 'Hôtesse', tile: 'border-emerald-600 bg-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/50' },
+  caisse: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  caissier: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  barman: { label: 'Barman', tile: 'border-violet-600 bg-violet-500/40 hover:border-violet-500 hover:bg-violet-500/50' },
+  water: { label: 'Water', tile: 'border-cyan-600 bg-cyan-500/40 hover:border-cyan-500 hover:bg-cyan-500/50' },
+  manager: { label: 'Manager', tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50' },
+  admin: { label: 'Administrateur', tile: 'border-slate-500 bg-slate-400/40 hover:border-slate-400 hover:bg-slate-400/50' },
 };
 const DEFAULT_BAR_STAFF_STYLE = {
   label: 'Personnel',
-  tile: 'border-amber-500/50 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20',
-  text: 'text-amber-300',
+  tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50',
 };
 
 function getBarOrderDraftKey(userId: number | string | undefined, location: OrderLocationOption | null) {
@@ -1524,11 +1523,11 @@ export const BarCommandeView: React.FC<Props> = ({
                     handleSelectLocation(location);
                   }}
                   aria-label={location.kind === 'table' ? `${location.label}, ${statusLabel}${isOccupied && creatorName ? `, occupée par ${creatorName}${creatorRole ? `, ${creatorStyle.label}` : ''}` : ''}` : location.label}
-                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isOccupied ? creatorStyle.tile : isUnavailable ? 'border-red-500/30 bg-red-500/10 text-red-400' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 text-violet-300 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'} ${isUnavailable ? 'cursor-not-allowed opacity-60' : ''}`}
+                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold text-primary transition ${isOccupied ? creatorStyle.tile : isUnavailable ? 'border-red-500/30 bg-red-500/10' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10'} ${isUnavailable ? 'cursor-not-allowed opacity-60' : ''}`}
                 >
                   <span>{location.label}</span>
                   {location.kind === 'table' && <span className="mt-1 block text-[10px]">{statusLabel}</span>}
-                  {isOccupied && <span className={`mt-1 max-w-full truncate text-[9px] font-medium ${creatorStyle.text}`}>{creatorName || 'Responsable non identifié'}{creatorRole ? ` · ${creatorStyle.label}` : ''}</span>}
+                  {isOccupied && <span className="mt-1 max-w-full truncate text-[9px] font-medium text-primary">{creatorName || 'Responsable non identifié'}{creatorRole ? ` · ${creatorStyle.label}` : ''}</span>}
                 </button>
               );
             })}
