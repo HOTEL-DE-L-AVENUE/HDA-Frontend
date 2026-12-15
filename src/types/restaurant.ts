@@ -64,6 +64,7 @@ export interface Order {
   client_prenom?: string;
   creator_nom?: string | null;
   creator_prenom?: string | null;
+  creator_role?: string | null;
   table_numero?: string | null;
   moyen_paiement?: string | null;
   moyen_paiement_prevu?: string | null;
@@ -81,6 +82,9 @@ export type ActiveRestaurantOrder =
       table_id: number;
       statut: string;
       creator_name: string | null;
+      creator_nom?: string | null;
+      creator_prenom?: string | null;
+      creator_role?: string | null;
       details_available: boolean;
       created_at?: string;
       montant_total?: number;

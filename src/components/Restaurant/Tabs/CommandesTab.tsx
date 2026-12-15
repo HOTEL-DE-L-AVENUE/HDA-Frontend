@@ -56,6 +56,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
   const canServeOrder = canServeRestaurantOrder(currentUser);
+  const canMarkOrderReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
   const canPrintOrderTicket = role !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
@@ -86,6 +87,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       ? `${getRestaurantTableLabel(tableNumber)}${isVipRestaurantTable(tableNumber) ? ' · VIP' : ''}`
       : order.table_id || 'N/A';
   };
+  const hasPendingKitchenItems = (order: Order) => (order.items || []).some((item) =>
+    Boolean(Number(item.envoyer_en_cuisine)) && item.statut_cuisine !== 'PRETE'
+  );
   const handlePrintOrder = (order: Order) => {
     printOrderTicket({
       module: 'RESTAURANT',
@@ -163,6 +167,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
         {canStartOrder && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
+        )}
+        {canMarkOrderReady && order.statut === 'EN_COURS' && (isAdmin(currentUser) || !hasPendingKitchenItems(order)) && (
+          <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'PRETE')}>Marquer prête</Button>
         )}
         {canServeOrder && order.statut === 'PRETE' && (
           <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'SERVIE')}>Servir</Button>

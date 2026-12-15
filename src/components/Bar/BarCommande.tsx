@@ -165,11 +165,12 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsHostess = isHostess(currentUser);
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsCashier = isCashier(currentUser);
+  const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
   const isOrderOwnerRole = userIsHostess;
-  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsCashier;
-  const canServeOrder = isAdmin(currentUser) || isManager(currentUser);
-  const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
-  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier;
+  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || isBarman(currentUser) || userIsHostess || userIsCashier;
+  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
+  const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
+  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
   const canCancelOrder = (commande: BarCommande) => {
@@ -1346,7 +1347,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Servir'}
               </Button>
             )}
-            {canEncaisser && (commande.statut === 'Servie' || userIsCashier && commande.statut === 'En préparation') && !isChambreOrder(commande) && (
+            {canEncaisser && commande.statut === 'Servie' && !isChambreOrder(commande) && (
               <Button
                 type="button"
                 size="sm"

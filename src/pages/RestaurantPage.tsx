@@ -49,6 +49,19 @@ const RESTAURANT_ORDER_STATUS_LABELS: Record<string, string> = {
   PRETE: 'Prête',
   SERVIE: 'Servie',
 };
+const RESTAURANT_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string }> = {
+  hotesse: { label: 'Hôtesse', tile: 'border-emerald-600 bg-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/50' },
+  serveur: { label: 'Serveur', tile: 'border-emerald-600 bg-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/50' },
+  caisse: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  caissier: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  cuisine: { label: 'Cuisine', tile: 'border-orange-600 bg-orange-500/40 hover:border-orange-500 hover:bg-orange-500/50' },
+  manager: { label: 'Manager', tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50' },
+  admin: { label: 'Administrateur', tile: 'border-slate-500 bg-slate-400/40 hover:border-slate-400 hover:bg-slate-400/50' },
+};
+const DEFAULT_RESTAURANT_STAFF_STYLE = {
+  label: 'Personnel',
+  tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50',
+};
 interface OccupiedTableOrderDetails {
   tableLabel: string;
   creatorName: string | null;
@@ -156,6 +169,7 @@ export const RestaurantPage: React.FC = () => {
   const [tableOrderError, setTableOrderError] = useState<string | null>(null);
   const [tableOrderNotice, setTableOrderNotice] = useState<string | null>(null);
   const [occupiedTableOrderDetails, setOccupiedTableOrderDetails] = useState<OccupiedTableOrderDetails | null>(null);
+  const [occupiedTableOwners, setOccupiedTableOwners] = useState<Record<number, { name: string; role: string }>>({});
   const [showProductModal, setShowProductModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState<Product | null>(null);
@@ -197,6 +211,39 @@ export const RestaurantPage: React.FC = () => {
       return false;
     }
   }, []);
+
+  useEffect(() => {
+    if (!showOrderLocationModal) return;
+    const occupiedTables = tables.filter((table) =>
+      ['OCCUPEE', 'EN_COURS'].includes(String(table.statut).toUpperCase())
+      || orders.some((order) => Number(order.table_id || order.table?.id) === Number(table.id)
+        && ACTIVE_RESTAURANT_ORDER_STATUSES.has(String(order.statut).toUpperCase()))
+    );
+    if (!occupiedTables.length) {
+      setOccupiedTableOwners({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(occupiedTables.map(async (table) => {
+      try {
+        const response = await restaurantService.getActiveOrderByTable(table.id);
+        const order = response.data;
+        const name = order && 'creator_prenom' in order
+          ? [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim()
+          : order && 'creator_name' in order ? String(order.creator_name || '').trim() : '';
+        const role = order && 'creator_role' in order ? String(order.creator_role || '') : '';
+        return [table.id, name ? { name, role } : null] as const;
+      } catch {
+        return [table.id, null] as const;
+      }
+    })).then((owners) => {
+      if (cancelled) return;
+      const next: Record<number, { name: string; role: string }> = {};
+      owners.forEach(([tableId, owner]) => { if (owner) next[tableId] = owner; });
+      setOccupiedTableOwners(next);
+    });
+    return () => { cancelled = true; };
+  }, [showOrderLocationModal, tables, orders]);
 
   const refreshRestaurantCatalog = useCallback(async () => {
     const requestVersion = ++catalogRequestVersion.current;
@@ -1103,6 +1150,10 @@ export const RestaurantPage: React.FC = () => {
               const isFree = normalizedTableStatus === 'LIBRE';
               const isOccupied = normalizedTableStatus === 'OCCUPEE'
                 || Boolean(activeTableOrder);
+              const tableOwner = occupiedTableOwners[restaurantTable.id];
+              const creatorRole = String(activeTableOrder?.creator_role || tableOwner?.role || '').toLowerCase();
+              const creatorStyle = RESTAURANT_STAFF_ROLE_STYLES[creatorRole] || DEFAULT_RESTAURANT_STAFF_STYLE;
+              const creatorName = [activeTableOrder?.creator_prenom, activeTableOrder?.creator_nom].filter(Boolean).join(' ').trim() || tableOwner?.name || '';
               const isUnavailable = normalizedTableStatus === 'HORS_SERVICE'
                 || (userIsServer && !isOwnedActiveOrder && !isOccupied && !isFree);
               const statusLabel = isOwnedActiveOrder
@@ -1126,12 +1177,13 @@ export const RestaurantPage: React.FC = () => {
                   }
                   void handleSelectOrderLocation(restaurantTable.id);
                 }}
-                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}, ${statusLabel}${isOccupied && userIsServer && !isOwnedActiveOrder ? ', cliquer pour voir le serveur' : ''}`}
-                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isOwnedActiveOrder ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'} ${isOccupied ? 'ring-1 ring-amber-400/40' : ''} ${isUnavailable ? 'cursor-not-allowed opacity-75' : ''}`}
+                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}, ${statusLabel}${isOccupied && creatorName ? `, occupée par ${creatorName}${creatorRole ? `, ${creatorStyle.label}` : ''}` : ''}`}
+                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold text-primary transition ${isOccupied ? creatorStyle.tile : isOwnedActiveOrder ? 'border-emerald-600 bg-emerald-500/30 hover:border-emerald-500 hover:bg-emerald-500/40' : vipTable ? 'border-violet-400/40 bg-violet-400/10 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 hover:border-accent hover:bg-accent/10'} ${isUnavailable ? 'cursor-not-allowed opacity-75' : ''}`}
               >
                 <span>{getRestaurantTableLabel(restaurantTable.numero)}</span>
                 {vipTable && <span className="mt-1 rounded-full bg-violet-300/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide">VIP</span>}
                 <span className="mt-1 block text-[10px]">{statusLabel}</span>
+                {isOccupied && <span className="mt-1 block max-w-full truncate text-[9px] font-medium text-primary">{creatorName || 'Responsable non identifié'}{creatorRole ? ` · ${creatorStyle.label}` : ''}</span>}
               </button>
               );
             })}
