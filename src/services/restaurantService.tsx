@@ -169,6 +169,11 @@ export const updateOrder = (id: number, data: {
 export const updateOrderStatus = (id: number, statut: string) =>
   api.put<ApiResponse<Order>>(`/api/restaurant/orders/${id}/status`, { statut }).then(res => res.data);
 
+export const updateOrderItemStatus = (itemId: number, statut: 'PRETE' | 'SERVIE') =>
+  api.put<ApiResponse<{ order_id: number; item_id: number; item_status: string; statut: string }>>(
+    `/api/restaurant/orders/items/${itemId}/status`, { statut }
+  ).then(res => res.data);
+
 export const getKitchenOrders = () =>
   api.get<ApiResponse<Order[]>>('/api/restaurant/kitchen/orders').then(res => res.data);
 

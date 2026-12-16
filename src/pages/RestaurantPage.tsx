@@ -958,6 +958,11 @@ export const RestaurantPage: React.FC = () => {
             tables={tables}
             products={products}
             onUpdateStatus={handleUpdateOrderStatus}
+            onUpdateItemStatus={async (itemId, status) => {
+              const response = await restaurantService.updateOrderItemStatus(itemId, status);
+              if (!response.success) throw new Error('Le statut de l’article n’a pas pu être mis à jour.');
+              await Promise.all([fetchOrders(), fetchTables()]);
+            }}
             onPayment={handlePayment}
             onPrintInvoice={handlePrintInvoice}
             onCancel={handleCancelOrder}

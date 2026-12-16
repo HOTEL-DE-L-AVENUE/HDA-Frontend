@@ -5,7 +5,7 @@ import { Plus, Trash2, XCircle, Pencil, CheckCircle2, MapPin, Printer, ChefHat, 
 import type { Order } from '../types';
 import type { TableRestaurant } from '../../../types/restaurant';
 import AuthService from '../../../services/authService';
-import { canServeRestaurantOrder, canStartRestaurantOrder, isAdmin, isCashier, isManager } from '../../../utils/permissions';
+import { canStartRestaurantOrder, isAdmin, isCashier, isManager } from '../../../utils/permissions';
 import { printOrderTicket } from '../../../utils/thermalPrint';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
@@ -25,6 +25,7 @@ interface CommandesTabProps {
   tables: TableRestaurant[];
   products: any[];
   onUpdateStatus: (orderId: number, status: Order['statut']) => void;
+  onUpdateItemStatus: (itemId: number, status: 'PRETE' | 'SERVIE') => Promise<void>;
   onPayment: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
   onPrintInvoice: (orderId: number) => void;
   onCancel: (orderId: number) => void;
@@ -39,6 +40,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   tables,
   products,
   onUpdateStatus,
+  onUpdateItemStatus,
   onPayment,
   onPrintInvoice,
   onCancel,
@@ -49,6 +51,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 }) => {
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [detailsOrder, setDetailsOrder] = useState<Order | null>(null);
+  const [updatingItemId, setUpdatingItemId] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [tableFilter, setTableFilter] = useState('');
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
@@ -58,23 +61,38 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const canStartOrder = canStartRestaurantOrder(currentUser);
   const canStartThisOrder = (order: Order) => {
     const role = String(currentUser?.role || '').toLowerCase();
-    if (['admin', 'manager'].includes(role)) return true;
+    if (isAdmin(currentUser) || isCashier(currentUser) || role === 'manager') return true;
     const userId = Number(currentUser?.id_admin ?? currentUser?.id);
     return Number.isSafeInteger(userId) && userId > 0 && Number(order.created_by) === userId;
   };
-  const canServeOrder = canServeRestaurantOrder(currentUser);
-  const canMarkOrderReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
+  const handleUpdateItemStatus = async (itemId: number, status: 'PRETE' | 'SERVIE') => {
+    if (updatingItemId !== null) return;
+    setUpdatingItemId(itemId);
+    try {
+      setStatusError(null);
+      await onUpdateItemStatus(itemId, status);
+      setDetailsOrder((current) => current ? {
+        ...current,
+        statut: status === 'PRETE' ? 'PRETE' : current.statut,
+        items: (current.items || []).map((item) => item.id !== itemId ? item : {
+          ...item,
+          ...(status === 'PRETE' ? { statut_cuisine: 'PRETE' as const } : { statut_service: 'SERVIE' as const }),
+        }),
+      } : current);
+    } catch (error: any) {
+      setStatusError(error?.response?.data?.message || error?.message || 'Unable to update this item status.');
+    } finally {
+      setUpdatingItemId(null);
+    }
+  };
+  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
   const canPrintOrderTicket = role !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
   const canCancelOrder = (order: Order) => {
     if (['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut)) return false;
     if (isAdmin(currentUser) || isManager(currentUser)) return true;
-    const userId = Number(currentUser?.id_admin ?? currentUser?.id);
-    return role === 'hotesse'
-      && order.statut === 'EN_ATTENTE'
-      && Number.isSafeInteger(userId)
-      && Number(order.created_by) === userId;
+    return false;
   };
   const handleChangeOrderStatus = async (orderId: number, status: Order['statut']) => {
     try {
@@ -94,9 +112,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       ? `${getRestaurantTableLabel(tableNumber)}${isVipRestaurantTable(tableNumber) ? ' · VIP' : ''}`
       : order.table_id || 'N/A';
   };
-  const hasPendingKitchenItems = (order: Order) => (order.items || []).some((item) =>
-    Boolean(Number(item.envoyer_en_cuisine)) && item.statut_cuisine !== 'PRETE'
-  );
   const handlePrintOrder = (order: Order) => {
     printOrderTicket({
       module: 'RESTAURANT',
@@ -132,9 +147,11 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <span className="text-muted text-sm">—</span>
         ) : (
           <>
+            {order.items.some((item) => Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE') && <span className="mb-1 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-bold text-red-600">AJOUT</span>}
             {order.items.slice(0, 2).map((item, i) => (
               <p key={i} className="text-secondary text-sm">
                 {item.product_nom || item.product?.nom || products.find(p => p.id === item.product_id)?.nom || `Article #${item.product_id}`} x{item.quantite}
+                {Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE' && <span className="ml-1 rounded bg-red-500/15 px-1 text-[10px] font-bold text-red-600">AJOUT</span>}
                 {item.cuisson && <span className="ml-1 text-[10px] bg-accent/10 text-accent px-1 rounded">{item.cuisson}</span>}
               </p>
             ))}
@@ -174,12 +191,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
         {canStartOrder && canStartThisOrder(order) && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
-        )}
-        {canMarkOrderReady && order.statut === 'EN_COURS' && (isAdmin(currentUser) || !hasPendingKitchenItems(order)) && (
-          <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'PRETE')}>Marquer prête</Button>
-        )}
-        {canServeOrder && order.statut === 'PRETE' && (
-          <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'SERVIE')}>Servir</Button>
         )}
         {canCancelOrder(order) && (
           <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => onCancel(order.id)} title="Annuler la commande" aria-label="Annuler la commande" />
@@ -264,11 +275,20 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               <div key={item.id ?? `${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
                 <div className="min-w-0">
                   <p className="font-medium text-primary">{name}</p>
+                  {Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-bold text-red-600">AJOUT</span>}
                   {item.cuisson && <p className="mt-1 text-xs text-secondary">Cuisson : {item.cuisson}</p>}
+                  <p className="mt-1 text-xs text-secondary">{item.statut_service === 'SERVIE' ? 'Servie' : item.statut_cuisine === 'PRETE' ? 'Pr\u00eate' : item.envoyer_en_cuisine ? 'En attente de pr\u00e9paration' : 'En attente de service'}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm text-secondary">× {item.quantite}</p>
                   <p className="font-semibold text-primary">{formatCurrency(Number(item.prix_unitaire) * Number(item.quantite))}</p>
+                  {canUpdateItemStatus && detailsOrder && ['EN_COURS', 'PRETE'].includes(detailsOrder.statut) && item.statut_service !== 'SERVIE' && (
+                    <div className="mt-2 flex flex-wrap justify-end gap-1">
+                      {item.statut_cuisine !== 'PRETE'
+                        ? <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
+                        : <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'SERVIE')} disabled={updatingItemId !== null}>Servir</Button>}
+                    </div>
+                  )}
                 </div>
               </div>
             );

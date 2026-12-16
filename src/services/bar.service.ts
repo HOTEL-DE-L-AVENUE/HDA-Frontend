@@ -227,6 +227,8 @@ export const deleteBarOrder = (id: number) => remove<{ message: string }>('/orde
 export const closeAllBarOrders = (order_ids: number[]) => post<{ closed_orders: number; archived: boolean }>('/orders/close-all', { order_ids });
 export const updateBarOrderStatus = (id: number, statut: BarOrderStatus, moyen_paiement?: BarPaymentMethod) =>
   put<BarOrderResponse>('/orders/' + id + '/status', { statut, moyen_paiement });
+export const updateBarOrderItemStatus = (itemId: number, statut: 'PRETE' | 'SERVIE') =>
+  put<{ order_id: number; item_id: number; item_status: string; statut: string }>(`/orders/items/${itemId}/status`, { statut });
 export const getBarOrderPayments = async (id: number): Promise<BarOrderPayment[]> => {
   const response = await get<BarOrderPayment[] | { data?: BarOrderPayment[] }>(`/orders/${id}/payments`);
   return Array.isArray(response) ? response : response.data ?? [];
@@ -269,7 +271,7 @@ const barService = {
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
   getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarHistoryExclusions, getBarDailyReport, saveBarDailyReport,
-  createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
+  createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus, updateBarOrderItemStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
   getProductHistory, deleteProductHistoryEntry, getMonthlySalesReport,
 };

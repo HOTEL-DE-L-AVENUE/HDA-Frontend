@@ -42,6 +42,8 @@ export interface OrderItem {
   cuisson?: string;
   envoyer_en_cuisine?: boolean | number;
   statut_cuisine?: 'EN_ATTENTE' | 'PRETE';
+  statut_service?: 'EN_ATTENTE' | 'SERVIE';
+  is_addition?: boolean | number;
 }
 
 export interface Product {

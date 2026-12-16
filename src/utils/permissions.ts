@@ -164,7 +164,7 @@ export function canAccessModule(
 export function isAdmin(userOrRole?: { role?: string } | string | null): boolean {
   if (!userOrRole) return false;
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;
-  return (role || '').toLowerCase() === 'admin';
+  return ['admin', 'super_admin', 'superadmin', 'super admin'].includes((role || '').trim().toLowerCase());
 }
 
 export function isCashier(userOrRole?: { role?: string } | string | null): boolean {
@@ -175,7 +175,7 @@ export function isCashier(userOrRole?: { role?: string } | string | null): boole
 
 export function canStartRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
-  return ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+  return isAdmin(userOrRole) || ['manager', 'receptioniste', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
 }
 
 export function canServeRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
