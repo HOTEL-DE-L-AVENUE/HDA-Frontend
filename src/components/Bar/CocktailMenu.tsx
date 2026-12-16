@@ -696,6 +696,7 @@ export const CocktailMenu: React.FC<Props> = ({
         }}
         onSubmit={editingRestaurantProduct ? handleUpdateRestaurantProduct : handleCreateRestaurantProduct}
         products={restaurantProducts}
+        categories={restaurantCategories}
         editingProduct={editingRestaurantProduct}
         initialProduct={initialRestaurantProduct}
       />

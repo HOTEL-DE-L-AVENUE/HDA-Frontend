@@ -89,6 +89,10 @@ export function canAccessModule(
   // 1. Admin : accès total
   if (role === 'admin') return true;
 
+  // Le rôle Cuisine est lui-même l'autorisation d'accès à la file cuisine.
+  // L'ancien tableau de modules du compte ne doit pas bloquer cette route.
+  if (role === 'cuisine') return moduleId === 'restaurant';
+
   // 2. Modules réservés strictement à l'admin
   if (ADMIN_ONLY_MODULES.includes(moduleId as ModuleType)) return false;
 
@@ -272,6 +276,7 @@ export function getDefaultRoute(user: { role: string; module?: string[] | any } 
   const role = user.role?.toLowerCase() || '';
 
   if (role === 'admin') return '/dashboard';
+  if (role === 'cuisine') return '/restaurant';
 
   const modules = parseUserModules(user.module);
   // Un serveur affecté au Bar doit arriver directement sur son service Bar,

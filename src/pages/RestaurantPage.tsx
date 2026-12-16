@@ -1309,6 +1309,7 @@ export const RestaurantPage: React.FC = () => {
         }}
         onSubmit={editingProduct ? handleUpdateProduct : handleAddProduct}
         products={products}
+        categories={categories}
         editingProduct={editingProduct}
       />
     </div>
