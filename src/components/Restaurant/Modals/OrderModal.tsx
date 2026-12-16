@@ -394,6 +394,26 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     } catch (error) {
       console.error('Erreur modification commande restaurant:', error);
       const ingredientDetails = getIngredientStockDetails(error);
+      const stockError = /stock(?:\s+cuisine)?\s+(insuffisant|introuvable)/i.test(apiMessage(error) || '');
+      if (!orderToEdit && (ingredientDetails || stockError)) {
+        const activeDraftKey = draftKeyRef.current;
+        if (activeDraftKey) {
+          try { localStorage.removeItem(activeDraftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
+        }
+        setSelectedItems([]);
+        setDraftRestored(false);
+        setDraftNotice(null);
+        draftBaselineRef.current = JSON.stringify({
+          table,
+          client,
+          nombrePersonnes,
+          moyenPaiement,
+          specialPersonName,
+          notes,
+          selectedItems: [],
+          selectedLocation,
+        } satisfies OrderDraft);
+      }
       if (ingredientDetails) {
         setStockShortageDetails(ingredientDetails);
       } else {

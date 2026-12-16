@@ -51,6 +51,7 @@ export interface BarOrderPayment {
   correction_of_payment_id?: number | null;
   correction_reason?: string | null;
   is_reversed?: boolean;
+  can_correct?: boolean;
 }
 
 /** Solde caisse du module bar (issu de financial_transactions + module = 'bar') */

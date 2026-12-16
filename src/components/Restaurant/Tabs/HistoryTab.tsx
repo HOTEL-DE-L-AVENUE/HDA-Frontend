@@ -171,7 +171,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                               setCorrectionError(null);
                             }}
                           >
-                            Corriger
+                            Modifier le mode
                           </button>
                         )}
                         {canDeleteSales && (
@@ -206,7 +206,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       <Modal
         isOpen={paymentToCorrect !== null}
         onClose={() => { if (!isCorrecting) setPaymentToCorrect(null); }}
-        title={`Corriger le paiement #${paymentToCorrect?.payment_id ?? ''}`}
+        title={`Modifier le mode du paiement #${paymentToCorrect?.payment_id ?? ''}`}
         size="sm"
       >
         <div className="space-y-4">

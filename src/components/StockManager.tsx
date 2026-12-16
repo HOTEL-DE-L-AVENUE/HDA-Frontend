@@ -493,6 +493,7 @@ interface CaisseManagerProps {
   onRefresh?: () => Promise<void> | void;
   onCreateBarOrder?: () => void;
   onHideOrder?: (orderId: number) => Promise<void> | void;
+  onCorrectOrderPayment?: (orderId: number) => Promise<void> | void;
   onHideHotelSale?: (transaction: { reference_id: number | null; ref_flux_global: string | null }) => Promise<void> | void;
 }
 
@@ -536,7 +537,7 @@ const isServedOrder = (order: { statut?: string }) => (order.statut || '')
   .trim()
   .toUpperCase() === 'SERVIE';
 
-export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onHideHotelSale }) => {
+export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
   const [showModal, setShowModal] = useState(false);
   const [orderToHide, setOrderToHide] = useState<number | null>(null);
@@ -1468,6 +1469,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                   >
                     <Printer size={14} />
                   </button>
+                  {isRestaurant && onCorrectOrderPayment && isPaidOrder(order) && (
+                    <button type="button" onClick={() => void onCorrectOrderPayment(order.id)} className="text-xs text-accent hover:underline">
+                      Modifier le mode de paiement
+                    </button>
+                  )}
                   {isRestaurant && onHideOrder && isPaidOrder(order) && (
                     <button type="button" onClick={() => setOrderToHide(order.id)} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer des historiques liés" aria-label={`Supprimer la commande ${order.id} des historiques liés`}>
                       <Trash2 size={14} />

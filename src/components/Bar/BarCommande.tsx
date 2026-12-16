@@ -234,6 +234,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const draftKey = getBarOrderDraftKey(currentUserId, selectedLocation);
   const [occupiedTableDetails, setOccupiedTableDetails] = useState<OccupiedBarTableDetails | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
+  const [detailsOrder, setDetailsOrder] = useState<BarCommande | null>(null);
   const [isAppendingToActiveOrder, setIsAppendingToActiveOrder] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -977,6 +978,12 @@ export const BarCommandeView: React.FC<Props> = ({
       return null;
     }).find(Boolean);
     if (stockIssue) {
+      if (!isEditingOrder && !isAppendingToActiveOrder) {
+        if (draftKey) {
+          try { localStorage.removeItem(draftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
+        }
+        setSelectedItems([]);
+      }
       setFeedback({ type: 'error', message: stockIssue });
       return;
     }
@@ -1027,12 +1034,20 @@ export const BarCommandeView: React.FC<Props> = ({
     } catch (error) {
       console.error('Erreur commande bar:', error);
       const apiError = error as { response?: { data?: { error?: { message?: string } } }; message?: string };
+      const errorMessage = apiError.response?.data?.error?.message || apiError.message || '';
+      const stockRejected = /stock(?:\s+cuisine)?\s+(insuffisant|introuvable)/i.test(errorMessage);
+      if (stockRejected && !isEditingOrder && !isAppendingToActiveOrder) {
+        if (draftKey) {
+          try { localStorage.removeItem(draftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
+        }
+        setSelectedItems([]);
+      }
       const fallbackMessage = isEditingOrder
         ? "La commande n'a pas pu être modifiée. Vérifiez les données puis réessayez."
         : isAppendingToActiveOrder
           ? "Les articles n'ont pas pu être ajoutés au ticket actif. Vérifiez la commande puis réessayez."
         : "La commande n'a pas pu être créée. Vérifiez les données puis réessayez.";
-      setFeedback({ type: 'error', message: apiError.response?.data?.error?.message || apiError.message || fallbackMessage });
+      setFeedback({ type: 'error', message: errorMessage || fallbackMessage });
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -1225,7 +1240,7 @@ export const BarCommandeView: React.FC<Props> = ({
       key: 'items',
       label: 'Articles',
       render: (commande: BarCommande) => (
-        <div>
+        <button type="button" onClick={() => setDetailsOrder(commande)} aria-label={`Afficher les articles de la commande ${commande.id}`} className="block w-full cursor-pointer rounded-md text-left hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
           {commande.items.length === 0 ? (
             <span className="text-sm text-slate-500">—</span>
           ) : (
@@ -1238,7 +1253,7 @@ export const BarCommandeView: React.FC<Props> = ({
               {commande.items.length > 2 && <p className="text-xs text-slate-500">+{commande.items.length - 2} autres</p>}
             </>
           )}
-        </div>
+        </button>
       ),
     },
     {
@@ -1374,8 +1389,8 @@ export const BarCommandeView: React.FC<Props> = ({
     },
   ];
 
-  const displayedCommandes = localCommandes.filter((commande) => commande.statut !== 'Encaissée');
-  const activeCommandes = displayedCommandes.filter((commande) => commande.statut !== 'Annulée');
+  const displayedCommandes = localCommandes.filter((commande) => !['Encaissée', 'Annulée'].includes(commande.statut));
+  const activeCommandes = displayedCommandes;
   const filteredCommandes = displayedCommandes.filter((commande) => {
     const query = commandeSearchTerm.trim().toLocaleLowerCase('fr-FR');
     if (!query) return true;
@@ -1941,6 +1956,21 @@ export const BarCommandeView: React.FC<Props> = ({
         onClose={() => setPaymentOrder(null)}
         onConfirm={handleConfirmPayment}
       />
+
+      <Modal isOpen={detailsOrder !== null} onClose={() => setDetailsOrder(null)} title={`Commande #${detailsOrder?.id ?? ''} · Détail des articles`} size="md">
+        <div className="space-y-3">
+          {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => (
+            <div key={`${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
+              <p className="min-w-0 font-medium text-primary">{item.nom}</p>
+              <div className="shrink-0 text-right">
+                <p className="text-sm text-secondary">× {item.quantite}</p>
+                <p className="font-semibold text-primary">{formatCurrency(Number(item.prix) * Number(item.quantite))}</p>
+              </div>
+            </div>
+          )) : <p className="text-sm text-secondary">Aucun article dans cette commande.</p>}
+          {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.total)}</span></div>}
+        </div>
+      </Modal>
 
       <Modal isOpen={pendingDeleteOrder !== null} onClose={() => setPendingDeleteOrder(null)} title="Confirmer la suppression" size="sm">
         <div className="space-y-5">
