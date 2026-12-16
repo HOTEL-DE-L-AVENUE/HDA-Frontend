@@ -65,8 +65,27 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
     setLoading(true);
     setError(null);
     try {
-      const data = await barService.getBarTransactions();
-      setTransactions(data);
+      // Read the persisted archive, not the active order list. Closed orders
+      // disappear from /orders after cash close, but remain sales in history.
+      const orders = await barService.getBarHistory();
+      const rows = orders.flatMap((order) => (order.items || []).map((item, index) => ({
+        id: -(Number(order.id) * 1000 + index + 1),
+        order_id: Number(order.id),
+        table_id: Number(order.table) || null,
+        product_id: Number(item.product_id || 0),
+        quantite: Number(item.quantite || 0),
+        prix_unitaire: Number(item.prix || 0),
+        created_at: order.created_at || new Date().toISOString(),
+        nom: item.nom || 'Article',
+        categorie: 'Bar',
+        client_name: order.client,
+        creator_nom: order.creator_nom,
+        creator_prenom: order.creator_prenom,
+        moyen_paiement: order.moyen_paiement,
+        payments: order.payments || [],
+        table_numero: order.table ? String(order.table) : undefined,
+      })));
+      setTransactions(rows);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de connexion');
     } finally {
@@ -75,8 +94,10 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   }, []);
 
   useEffect(() => {
-    fetchTransactions();
+    void fetchTransactions();
   }, [fetchTransactions, refreshTrigger]);
+
+  const refresh = fetchTransactions;
 
   const totalVentes = transactions.reduce((sum, tx) => sum + (tx.quantite * tx.prix_unitaire), 0);
   const totalQuantite = transactions.reduce((sum, tx) => sum + tx.quantite, 0);
@@ -199,7 +220,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       setPaymentsByOrder((current) => ({ ...current, [paymentToCorrect.orderId]: payments }));
       setPaymentToCorrect(null);
       setCorrectionReason('');
-      await fetchTransactions();
+      await refresh();
     } catch (correctionFailure: any) {
       setCorrectionError(correctionFailure?.response?.data?.error?.message
         || correctionFailure?.response?.data?.message
@@ -251,7 +272,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
             {title}
           </h3>
           <button
-            onClick={fetchTransactions}
+            onClick={() => void refresh()}
             className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
           >
             <RefreshCw size={14} />

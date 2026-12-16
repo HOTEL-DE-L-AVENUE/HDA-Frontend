@@ -56,6 +56,7 @@ export const BarPage: React.FC = () => {
   const [stockMap, setStockMap] = useState<Record<number, { quantite: number; unite: string }>>({});
   const [tables, setTables] = useState<BarTable[]>([]);
   const [commandes, setCommandes] = useState<BarCommande[]>([]);
+  const [archivedOrders, setArchivedOrders] = useState<BarCommande[]>([]);
   const [hiddenBarOrderIds, setHiddenBarOrderIds] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -117,7 +118,13 @@ export const BarPage: React.FC = () => {
   const loadOrders = async () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
-      const data = await barService.getBarOrders();
+      const [data, history] = await Promise.all([
+        barService.getBarOrders(),
+        barService.getBarHistory().catch((historyError) => {
+          console.warn('Impossible de charger les commandes archivées pour les statistiques Bar:', historyError);
+          return [];
+        }),
+      ]);
       if (requestVersion !== ordersRequestVersion.current) return;
       const nextOrders = Array.isArray(data) ? data.map((order) => ({
         id: order.id,
@@ -156,6 +163,24 @@ export const BarPage: React.FC = () => {
       }
       previousOrderStatuses.current = Object.fromEntries(nextOrders.map((order) => [order.id, order.statut]));
       setCommandes(nextOrders);
+      setArchivedOrders(history.map((order) => ({
+        id: Number(order.id),
+        client: order.client || '',
+        table: Number(order.table || 0),
+        moyen_paiement: order.moyen_paiement,
+        statut: orderStatusLabels[order.statut] || (order.statut as BarCommande['statut']),
+        total: Number(order.total || 0),
+        created_at: order.created_at,
+        cloture_at: order.cloture_at,
+        paid_at: order.paid_at,
+        items: (order.items || []).map((item) => ({
+          product_id: item.product_id,
+          source_module: item.source_module,
+          nom: item.nom,
+          quantite: Number(item.quantite || 0),
+          prix: Number(item.prix || 0),
+        })),
+      })));
     } catch (error) {
       if (requestVersion === ordersRequestVersion.current) {
         console.error('Erreur chargement commandes bar:', error);
@@ -283,7 +308,7 @@ export const BarPage: React.FC = () => {
 
   const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[]) => {
     await barService.recordBarOrderPayments(orderId, payments);
-    await loadOrders();
+    await Promise.all([loadOrders(), fetchData()]);
   };
 
   const getBarTableLabel = (tableId: number) => {
@@ -446,6 +471,9 @@ export const BarPage: React.FC = () => {
     return matchesSearch && matchesStatus;
   });
   const commandesForStats = commandes.filter((commande) => !hiddenBarOrderIds.has(Number(commande.id)));
+  const statsOrdersById = new Map<number, BarCommande>();
+  [...archivedOrders, ...commandesForStats].forEach((order) => statsOrdersById.set(Number(order.id), order));
+  const statsCommandes = [...statsOrdersById.values()];
 
   return (
     <div className="space-y-6">
@@ -460,7 +488,7 @@ export const BarPage: React.FC = () => {
 
       {!userIsBarman && !userIsHostess && (
         <div>
-          <BarStats commandes={commandesForStats} stockMap={stockMap} compact={activeTab === 'bar'} />
+          <BarStats commandes={statsCommandes} stockMap={stockMap} compact={activeTab === 'bar'} />
         </div>
       )}
 

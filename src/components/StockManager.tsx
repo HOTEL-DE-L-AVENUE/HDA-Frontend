@@ -1467,7 +1467,10 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
 
       {/* Transactions adaptées au module */}
       {!isHotel || !hotelTransactionsAreClosed ? (isBar ? (
-        <BarTransactionsCard title={transactionTitle} refreshTrigger={transactionsRefreshTrigger} />
+        <BarTransactionsCard
+          title={transactionTitle}
+          refreshTrigger={transactionsRefreshTrigger}
+        />
       ) : (
         <div className="bg-slate-900 border border-slate-800/50 rounded-2xl overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-800/50 flex items-center justify-between">
