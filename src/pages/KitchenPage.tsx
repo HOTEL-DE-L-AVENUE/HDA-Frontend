@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, ChefHat, CheckCircle2, RefreshCw } from 'lucide-react';
 import { getKitchenOrders, markKitchenOrderItemReady } from '../services/restaurantService';
 import type { Order } from '../types/restaurant';
+import { onRealtimeChange } from '../services/realtime.service';
 
 export function KitchenPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -35,7 +36,13 @@ export function KitchenPage() {
   useEffect(() => {
     void refreshOrders();
     const intervalId = window.setInterval(() => void refreshOrders(), 10000);
-    return () => window.clearInterval(intervalId);
+    const unsubscribeRealtime = onRealtimeChange(({ module }) => {
+      if (['bar', 'restaurant', 'global'].includes(module)) void refreshOrders();
+    });
+    return () => {
+      window.clearInterval(intervalId);
+      unsubscribeRealtime();
+    };
   }, [refreshOrders]);
 
   const markReady = async (itemId: number, orderId: number, sourceModule: 'BAR' | 'RESTAURANT') => {
