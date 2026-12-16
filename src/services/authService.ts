@@ -313,9 +313,11 @@ class AuthService {
   static hasRole(requiredRole: UserRoleType | UserRoleType[]): boolean {
     const user = this.getCurrentUser();
     if (!user) return false;
-    if (user.role === UserRole.ADMIN) return true;
-    const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
-    return roles.includes(user.role);
+    const userRole = String(user.role || '').trim().toLowerCase();
+    if (userRole === UserRole.ADMIN) return true;
+    const roles = (Array.isArray(requiredRole) ? requiredRole : [requiredRole])
+      .map((role) => String(role).trim().toLowerCase());
+    return roles.includes(userRole);
   }
 
   private static clearAuthData(): void {
