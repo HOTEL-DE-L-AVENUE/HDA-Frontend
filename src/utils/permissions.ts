@@ -84,7 +84,7 @@ export function canAccessModule(
 ): boolean {
   if (!user) return false;
 
-  const role = user.role?.toLowerCase() || '';
+  const role = user.role?.trim().toLowerCase() || '';
 
   // 1. Admin : accès total
   if (role === 'admin') return true;
@@ -273,7 +273,7 @@ export function getDefaultTabForRole(defaultTab: string, userRole?: string): str
 export function getDefaultRoute(user: { role: string; module?: string[] | any } | null): string {
   if (!user) return '/';
 
-  const role = user.role?.toLowerCase() || '';
+  const role = user.role?.trim().toLowerCase() || '';
 
   if (role === 'admin') return '/dashboard';
   if (role === 'cuisine') return '/restaurant';

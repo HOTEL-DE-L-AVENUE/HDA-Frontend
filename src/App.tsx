@@ -39,7 +39,7 @@ const roleTitles: Record<string, string> = {
 };
 
 function RestaurantModulePage() {
-  return AuthService.getCurrentUser()?.role?.toLowerCase() === 'cuisine'
+  return AuthService.getCurrentUser()?.role?.trim().toLowerCase() === 'cuisine'
     ? <KitchenPage />
     : <RestaurantPage />;
 }
