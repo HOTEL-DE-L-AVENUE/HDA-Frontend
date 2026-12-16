@@ -14,6 +14,7 @@ import { BarOrderPaymentModal, type BarPaymentAllocation } from './BarOrderPayme
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
 import { isVipRestaurantTable, normalizeVipTableLabel } from '../../utils/restaurantTables';
 import { normalizeBarTables } from '../../utils/barTables';
+import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory } from '../../utils/accompanimentPricing';
 import { onRealtimeChange } from '../../services/realtime.service';
 import './BarCommande.css';
 
@@ -677,6 +678,9 @@ export const BarCommandeView: React.FC<Props> = ({
             nom: item.nom || item.product_nom,
             quantite: Number(item.quantite) || 1,
             prix: Number(item.prix) || 0,
+            prix_catalogue: Number(item.prix_catalogue ?? item.prix) || 0,
+            categorie: item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie,
+            offert: Number(item.prix) === 0 && isAccompanimentCategory(item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie),
           })),
         };
         handleOpenEditModal(editableOrder);
@@ -784,40 +788,44 @@ export const BarCommandeView: React.FC<Props> = ({
     const sourceModule = cocktail.source_module || 'BAR';
     const productId = cocktail.restaurant_product_id ?? cocktail.id;
     setSelectedItems((prev) => {
+      const isAccompaniment = isAccompanimentCategory(cocktail.categorie);
+      const offert = isAccompaniment && hasOrderedNonAccompaniment(prev);
       const existing = prev.find((item) => item.nom === cocktail.nom
         && (item.source_module || 'BAR') === sourceModule
-        && Number(item.product_id) === productId);
+        && Number(item.product_id) === productId
+        && (!isAccompaniment || Boolean((item as typeof item & { offert?: boolean }).offert) === offert));
       if (existing) {
-        return prev.map((item) =>
-          item === existing ? { ...item, quantite: item.quantite + 1, prix: cocktail.prix } : item
-        );
+        return applyAccompanimentPricing(prev.map((item) =>
+          item === existing ? { ...item, quantite: item.quantite + 1 } : item
+        ));
       }
-      return [...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, prix: cocktail.prix }];
+      const price = Number(cocktail.prix) || 0;
+      return applyAccompanimentPricing([...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: cocktail.categorie, offert }]);
     });
   };
 
   const handleUpdateItemQuantity = (index: number, delta: number) => {
-    setSelectedItems((prev) =>
+    setSelectedItems((prev) => applyAccompanimentPricing(
       prev.flatMap((item, itemIndex) => {
         if (itemIndex !== index) return [item];
         const nextQuantity = item.quantite + delta;
         return nextQuantity > 0 ? [{ ...item, quantite: nextQuantity }] : [];
       })
-    );
+    ));
   };
 
   const handleSetItemQuantity = (index: number, value: number) => {
-    setSelectedItems((prev) =>
+    setSelectedItems((prev) => applyAccompanimentPricing(
       prev.flatMap((item, itemIndex) => {
         if (itemIndex !== index) return [item];
         const nextQuantity = Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
         return [{ ...item, quantite: nextQuantity }];
       })
-    );
+    ));
   };
 
   const handleRemoveItem = (index: number) => {
-    setSelectedItems((prev) => prev.filter((_, itemIndex) => itemIndex !== index));
+    setSelectedItems((prev) => applyAccompanimentPricing(prev.filter((_, itemIndex) => itemIndex !== index)));
   };
 
   const isPokerLocation = selectedLocation?.label === 'Pocker gratuit' || selectedLocation?.label?.toUpperCase().includes('POKER') || selectedLocation?.label?.toUpperCase().includes('POCKER');
@@ -1431,7 +1439,7 @@ export const BarCommandeView: React.FC<Props> = ({
     const [category, subcategory] = (cocktail.categorie || 'Autres').split(/\s*(?:>|\/|\|)\s*/).map((part) => part.trim());
     return { category: category || 'Autres', subcategory: subcategory || '' };
   };
-  const menuCategories = ['Toutes', ...Array.from(new Set(cocktails.map((cocktail) => menuParts(cocktail).category)))];
+  const menuCategories = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => menuParts(cocktail).category), 'Accompagnements']))];
   const menuSubcategories = ['Toutes', ...Array.from(new Set(cocktails.filter((cocktail) => menuCategory === 'Toutes' || menuParts(cocktail).category === menuCategory).map((cocktail) => menuParts(cocktail).subcategory).filter(Boolean)))];
   const menuItems = filteredCocktails.filter((cocktail) => {
     const parts = menuParts(cocktail);
@@ -1854,7 +1862,7 @@ export const BarCommandeView: React.FC<Props> = ({
               <div className="bar-order-ticket-items space-y-2">
                 {selectedItems.map((item, index) => (
                   <div key={`${item.nom}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base bg-surface-2 px-3 py-2 text-xs">
-                    <span className="min-w-0 flex-1 truncate text-secondary">{item.nom}</span>
+                    <span className="min-w-0 flex-1 truncate text-secondary">{item.nom}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-400">({item.prix === 0 ? 'offert avec le plat' : 'payant seul'})</span> : null}</span>
                     <div className="flex items-center gap-2">
                       {canAdjustTicketQuantity ? (
                         <div className="flex items-center gap-1 rounded-lg border border-base bg-surface px-2 py-1">
@@ -1934,6 +1942,7 @@ export const BarCommandeView: React.FC<Props> = ({
                     return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} className={`bar-order-product ${unavailable ? 'is-unavailable' : ''}`}>
                       <span className="bar-order-product-info">
                         <span className="bar-order-product-name">{cocktail.nom}</span>
+                        {isAccompanimentCategory(cocktail.categorie) && <span className="bar-order-product-stock">Accompagnement · offert avec un plat, payant seul</span>}
                         {!isRestaurantMenuItem && !isSpecialBillardItem && <span className="bar-order-product-stock">{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>}
                         <span className="bar-order-product-price">{formatCurrency(cocktail.prix)}</span>
                       </span>

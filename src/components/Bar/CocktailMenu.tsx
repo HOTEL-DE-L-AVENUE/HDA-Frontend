@@ -428,7 +428,7 @@ export const CocktailMenu: React.FC<Props> = ({
     return { category: category || 'Autres', subcategory: subcategory || '' };
   };
 
-  const categoryNames = ['Toutes', ...Array.from(new Set(cocktails.map((cocktail) => getCategoryParts(cocktail).category)))];
+  const categoryNames = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => getCategoryParts(cocktail).category), 'Accompagnements']))];
   const editCategoryOptions = [...new Set([
     editCategorie,
     'Alcools', 'Spiritueux', 'Vins', 'Bières & Soft', 'Bières', 'Soft', 'Sirop',

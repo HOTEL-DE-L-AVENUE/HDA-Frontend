@@ -74,6 +74,9 @@ export interface BarCommandeItem {
   nom: string;
   quantite: number;
   prix: number;
+  categorie?: string;
+  prix_catalogue?: number;
+  offert?: boolean;
 }
 
 export interface BarCommande {

@@ -251,7 +251,9 @@ export const RestaurantPage: React.FC = () => {
       ? Promise.resolve([])
       : restaurantService.getStocks();
     const [productsRes, categoriesRes, stockRes, barProducts, alcoholProducts] = await Promise.all([
-      restaurantService.getProducts({ actif: true }),
+      // Charger aussi les produits inactifs pour qu'ils restent visibles dans la gestion du menu.
+      // Les écrans de commande filtrent eux-mêmes les produits actifs.
+      restaurantService.getProducts(),
       restaurantService.getCategories(),
       stockRequest,
       barService.getBarProducts(),

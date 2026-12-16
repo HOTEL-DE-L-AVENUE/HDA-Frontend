@@ -335,7 +335,7 @@ export const BarPage: React.FC = () => {
         barService.getBarStock(),
         !canLoadRestaurantProducts
           ? Promise.resolve(null)
-          : restaurantService.getProducts({ actif: true }).catch((error) => {
+          : restaurantService.getProducts().catch((error) => {
           console.warn('Impossible de charger les menus Pizza et Carte Sélectionner du Restaurant dans les commandes Bar', error);
           return null;
           }),
@@ -351,7 +351,7 @@ export const BarPage: React.FC = () => {
         ? restaurantProductsRes.data as Array<RestaurantProduct & { category_nom?: string }>
         : [];
       setRestaurantBarProducts(restaurantProducts
-        .filter((product) => Boolean(product.afficher_dans_bar))
+        .filter((product) => Number(product.afficher_dans_bar) === 1)
         .map((product) => ({
           id: -Number(product.id),
           restaurant_product_id: Number(product.id),
@@ -362,10 +362,9 @@ export const BarPage: React.FC = () => {
           categorie: product.category_nom || 'Plats',
           alcool: false,
         })));
-      const selectedCategories = new Set(['pizza', 'carte selectionner', 'carte selectionnee']);
       const normalizeCategory = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
       setRestaurantMenuProducts(restaurantProducts
-        .filter((product) => selectedCategories.has(normalizeCategory(product.category_nom || '')))
+        .filter((product) => Number(product.actif) === 1 && ['pizza', 'carte selectionner', 'carte selectionnee', 'accompagnements'].includes(normalizeCategory(product.category_nom || '')))
         .map((product) => ({
           id: -Number(product.id),
           restaurant_product_id: Number(product.id),
