@@ -32,7 +32,7 @@ const formRoleLabels: Record<string, string> = {
   croupier: 'Croupier (accès au casino)',
   hotesse: 'Hôtesse (accès aux modules attribués)',
   stock_manager: 'Gestionnaire de stock (module Stock uniquement)',
-  cuisine: 'Cuisine (commandes de plats uniquement)',
+  cuisine: 'Cuisine (Bar et Restaurant)',
 };
 
 const roleIcons: Record<string, string> = {
@@ -230,7 +230,7 @@ export const UtilisateursPage: React.FC = () => {
       prenom: user.prenom,
       email: user.email,
       role: user.role,
-      module: parseModules(user.module),
+      module: user.role === 'cuisine' ? ['restaurant', 'bar'] : parseModules(user.module),
       actif: user.actif,
       password: ''
     });
@@ -295,8 +295,8 @@ export const UtilisateursPage: React.FC = () => {
       setErrorMessage('Un gestionnaire de stock est affecté uniquement au module Stock.');
       return;
     }
-    if (form.role === 'cuisine' && (parseModules(form.module).length !== 1 || parseModules(form.module)[0] !== 'restaurant')) {
-      setErrorMessage('Un membre de la cuisine est affecté uniquement au module Restaurant.');
+    if (form.role === 'cuisine' && !['restaurant', 'bar'].every(module => parseModules(form.module).includes(module))) {
+      setErrorMessage('Un membre de la cuisine doit être affecté au Bar et au Restaurant.');
       return;
     }
 
@@ -606,7 +606,7 @@ export const UtilisateursPage: React.FC = () => {
 
           <Select label="Rôle" value={form.role} onChange={e => {
             const role = e.target.value as UserRole;
-            setForm({ ...form, role, module: role === 'stock_manager' ? ['stock'] : role === 'cuisine' ? ['restaurant'] : role === 'caisse' ? cashierModules : role === 'water' || role === 'hotesse' ? ['bar'] : role === 'receptioniste' ? ['hotel', 'bar'] : role === 'croupier' ? ['casino'] : form.module });
+            setForm({ ...form, role, module: role === 'stock_manager' ? ['stock'] : role === 'cuisine' ? ['restaurant', 'bar'] : role === 'caisse' ? cashierModules : role === 'water' || role === 'hotesse' ? ['bar'] : role === 'receptioniste' ? ['hotel', 'bar'] : role === 'croupier' ? ['casino'] : form.module });
           }}
             options={Object.entries(formRoleLabels).map(([k, v]) => ({ value: k, label: v }))} />
 
@@ -615,7 +615,7 @@ export const UtilisateursPage: React.FC = () => {
               <label className="text-muted text-sm font-medium">{form.role === 'caisse' ? 'Caisse(s) autorisée(s)' : 'Modules autorisés'}</label>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {(form.role === 'caisse' ? (['bar', 'restaurant', 'hotel'] as ModuleType[]) : form.role === 'hotesse' ? (['bar', 'restaurant'] as ModuleType[]) : form.role === 'water' ? (['bar'] as ModuleType[]) : form.role === 'receptioniste' ? (['hotel', 'bar'] as ModuleType[]) : form.role === 'croupier' ? (['casino'] as ModuleType[]) : form.role === 'stock_manager' ? (['stock'] as ModuleType[]) : form.role === 'cuisine' ? (['restaurant'] as ModuleType[]) : allModules).map(mod => {
+              {(form.role === 'caisse' ? (['bar', 'restaurant', 'hotel'] as ModuleType[]) : form.role === 'hotesse' ? (['bar', 'restaurant'] as ModuleType[]) : form.role === 'water' ? (['bar'] as ModuleType[]) : form.role === 'receptioniste' ? (['hotel', 'bar'] as ModuleType[]) : form.role === 'croupier' ? (['casino'] as ModuleType[]) : form.role === 'stock_manager' ? (['stock'] as ModuleType[]) : form.role === 'cuisine' ? (['restaurant', 'bar'] as ModuleType[]) : allModules).map(mod => {
                 const currentModules = parseModules(form.module);
                 const isSelected = currentModules.includes(mod);
                 return (
@@ -641,7 +641,7 @@ export const UtilisateursPage: React.FC = () => {
             {form.role === 'receptioniste' && <p className="mt-2 text-xs text-muted">Le réceptionniste travaille dans les modules Hôtel et Bar.</p>}
             {form.role === 'croupier' && <p className="mt-2 text-xs text-muted">Le croupier travaille uniquement dans le module Casino.</p>}
             {form.role === 'stock_manager' && <p className="mt-2 text-xs text-muted">Le gestionnaire de stock est responsable uniquement du module Stock.</p>}
-            {form.role === 'cuisine' && <p className="mt-2 text-xs text-muted">La cuisine voit uniquement les plats envoyés en préparation et peut les marquer prêts.</p>}
+            {form.role === 'cuisine' && <p className="mt-2 text-xs text-muted">La cuisine voit les articles du Bar et du Restaurant envoyés en préparation et peut les marquer prêts.</p>}
           </div>
 
           <div className="flex items-center gap-3">

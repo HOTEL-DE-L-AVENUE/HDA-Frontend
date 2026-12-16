@@ -520,6 +520,10 @@ export const BarPage: React.FC = () => {
           onUpdateCommande={handleUpdateCommande}
           onDeleteCommande={handleDeleteCommande}
           onUpdateStatut={handleUpdateStatut}
+          onUpdateItemStatus={async (itemId, status) => {
+            await barService.updateBarOrderItemStatus(itemId, status);
+            await loadOrders();
+          }}
           onAppendItemsToTable={handleAppendItemsToTable}
           onEncaisserCommande={handleEncaisserCommande}
           onPrintInvoice={handlePrintBarInvoice}

@@ -38,12 +38,12 @@ export function KitchenPage() {
     return () => window.clearInterval(intervalId);
   }, [refreshOrders]);
 
-  const markReady = async (itemId: number, orderId: number) => {
+  const markReady = async (itemId: number, orderId: number, sourceModule: 'BAR' | 'RESTAURANT') => {
     setUpdatingItemId(itemId);
     setError(null);
     setMessage(null);
     try {
-      const response = await markKitchenOrderItemReady(itemId);
+      const response = await markKitchenOrderItemReady(itemId, sourceModule);
       if (!response.success) {
         throw new Error(response.message || 'Impossible de marquer cet article comme prêt.');
       }
@@ -73,9 +73,9 @@ export function KitchenPage() {
             <ChefHat size={25} aria-hidden="true" />
           </span>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Restaurant</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Bar & restaurant</p>
             <h1 className="text-2xl font-bold text-primary">Préparation cuisine</h1>
-            <p className="text-sm text-muted">Seuls les articles envoyés à la cuisine apparaissent ici.</p>
+            <p className="text-sm text-muted">Les articles marqués « Envoyer cet article à la cuisine » apparaissent ici pour le Bar et le Restaurant.</p>
           </div>
         </div>
         <button
@@ -101,13 +101,14 @@ export function KitchenPage() {
       ) : (
         <section className="grid gap-4 md:grid-cols-2" aria-label="Commandes en préparation">
           {orders.map((order) => (
-            <article key={order.id} className="space-y-4 rounded-2xl border border-base bg-surface p-5">
+            <article key={`${order.source_module || 'RESTAURANT'}-${order.id}`} className="space-y-4 rounded-2xl border border-base bg-surface p-5">
               <header className="flex items-start justify-between gap-3 border-b border-base pb-3">
                 <div>
-                  <h2 className="text-lg font-bold text-primary">Commande #{order.id}</h2>
+                  <h2 className="text-lg font-bold text-primary">Commande {order.source_module === 'BAR' ? 'Bar' : 'Restaurant'} #{order.id}</h2>
                   <p className="text-sm font-semibold text-accent">
                     {order.table_numero || order.location_type || `Commande ${order.id}`}
                   </p>
+                  <p className="mt-1 text-xs text-muted">Pris par : {order.creator_name || `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim() || 'Utilisateur inconnu'}</p>
                 </div>
                 <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">
                   {order.statut === 'EN_COURS' ? 'En cours de traitement' : 'À préparer'}
@@ -131,7 +132,7 @@ export function KitchenPage() {
                       <button
                         type="button"
                         disabled={isReady || updatingItemId === item.id}
-                        onClick={() => void markReady(item.id, order.id)}
+                        onClick={() => void markReady(item.id, order.id, order.source_module === 'BAR' ? 'BAR' : 'RESTAURANT')}
                         className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed ${
                           isReady
                             ? 'bg-emerald-500/15 text-emerald-300'

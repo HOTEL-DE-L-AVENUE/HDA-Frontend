@@ -123,7 +123,7 @@ interface ToastContainerProps {
 
 export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onRemove }) => {
   return createPortal(
-    <div className="fixed bottom-4 right-4 z-[10000] flex w-[calc(100%-2rem)] justify-end pointer-events-none sm:w-auto">
+    <div className="fixed top-4 right-4 z-[10000] flex w-[calc(100%-2rem)] justify-end pointer-events-none sm:w-auto">
       <div className="pointer-events-auto flex w-full flex-col items-end gap-3 sm:w-auto">
         {[...toasts].reverse().map((toast) => (
           <Toast

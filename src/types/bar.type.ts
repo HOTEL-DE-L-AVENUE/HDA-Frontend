@@ -69,6 +69,7 @@ export interface BestSeller {
 }
 
 export interface BarCommandeItem {
+  id?: number;
   product_id?: number;
   source_module?: 'BAR' | 'RESTAURANT';
   nom: string;
@@ -77,6 +78,9 @@ export interface BarCommandeItem {
   categorie?: string;
   prix_catalogue?: number;
   offert?: boolean;
+  is_addition?: boolean;
+  requires_preparation?: boolean | number;
+  statut_traitement?: 'EN_ATTENTE' | 'PRETE' | 'SERVIE';
 }
 
 export interface BarCommande {

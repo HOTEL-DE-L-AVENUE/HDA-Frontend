@@ -30,7 +30,7 @@ const navItems: NavItem[] = [
   // { id: 'hebergement', label: 'Hébergement', icon: <BedDouble size={20} />, gradient: 'from-accent to-accent-2', path: "/hebergement", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caissier', 'caisse', 'stock_manager'] },
   { id: 'hotel', label: 'Hôtel', icon: <Hotel size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/hotel", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'stock_manager'] },
   { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
-  { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur'] },
+  { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine'] },
   { id: 'casino', label: 'Casino', icon: <Dices size={20} />, iconColor: '#00e5ff', gradient: 'from-accent to-accent-2', path: "/casino", roles: ['admin', 'manager', 'caisse', 'caissier', 'croupier'] },
   { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping'] },
   { id: 'finances', label: 'Finances', icon: <DollarSign size={20} />, iconColor: '#faff00', gradient: 'from-accent to-accent-2', path: "/finances", roles: ['admin', 'manager', 'caisse', 'caissier'] },
@@ -216,7 +216,9 @@ export const Sidebar: React.FC = () => {
   const filteredNavItems = navItems.filter(item =>
     canAccessModule(currentUser, item.accessModuleId || item.id, item.roles)
   ).map(item => currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'restaurant'
-    ? { ...item, label: 'Cuisine' }
+    ? { ...item, label: 'Cuisine Restaurant' }
+    : currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar'
+      ? { ...item, label: 'Cuisine Bar' }
     : item);
 
   const unreadCount = state.notifications.length;
@@ -376,7 +378,9 @@ const MobileBottomNav: React.FC = () => {
   const filteredNavItems = navItems.filter(item =>
     canAccessModule(currentUser, item.accessModuleId || item.id, item.roles)
   ).map(item => currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'restaurant'
-    ? { ...item, label: 'Cuisine' }
+    ? { ...item, label: 'Cuisine Restaurant' }
+    : currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar'
+      ? { ...item, label: 'Cuisine Bar' }
     : item);
 
   const bottomNavItems = filteredNavItems.slice(0, 4);
