@@ -61,6 +61,22 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   const currentUser = AuthService.getCurrentUser();
   const canCorrectPayment = isAdmin(currentUser) || isCashier(currentUser);
 
+  const getPaymentTimestamp = (order: Awaited<ReturnType<typeof barService.getBarHistory>>[number]) => {
+    const effectivePayments = (order.payments || [])
+      .filter((payment) => Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id)
+      .sort((first, second) => String(first.date_paiement || '').localeCompare(String(second.date_paiement || '')));
+    return order.paid_at
+      || effectivePayments[effectivePayments.length - 1]?.date_paiement
+      || order.cloture_at
+      || order.created_at
+      || '';
+  };
+
+  const getTodayDate = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -68,23 +84,34 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       // Read the persisted archive, not the active order list. Closed orders
       // disappear from /orders after cash close, but remain sales in history.
       const orders = await barService.getBarHistory();
-      const rows = orders.flatMap((order) => (order.items || []).map((item, index) => ({
-        id: -(Number(order.id) * 1000 + index + 1),
-        order_id: Number(order.id),
-        table_id: Number(order.table) || null,
-        product_id: Number(item.product_id || 0),
-        quantite: Number(item.quantite || 0),
-        prix_unitaire: Number(item.prix || 0),
-        created_at: order.created_at || new Date().toISOString(),
-        nom: item.nom || 'Article',
-        categorie: 'Bar',
-        client_name: order.client,
-        creator_nom: order.creator_nom,
-        creator_prenom: order.creator_prenom,
-        moyen_paiement: order.moyen_paiement,
-        payments: order.payments || [],
-        table_numero: order.table ? String(order.table) : undefined,
-      })));
+      const today = getTodayDate();
+      const todaysOrders = orders.filter((order) => getPaymentTimestamp(order).slice(0, 10) === today);
+      const rows = todaysOrders.flatMap((order) => {
+        const items = order.items?.length ? order.items : [{
+          product_id: 0,
+          nom: `Commande Bar #${order.id}`,
+          quantite: 1,
+          prix: Number(order.total || 0),
+        }];
+        return items.map((item, index) => ({
+          id: -(Number(order.id) * 1000 + index + 1),
+          order_id: Number(order.id),
+          order_total: Number(order.total || 0),
+          table_id: Number(order.table) || null,
+          product_id: Number(item.product_id || 0),
+          quantite: Number(item.quantite || 0),
+          prix_unitaire: Number(item.prix || 0),
+          created_at: getPaymentTimestamp(order) || new Date().toISOString(),
+          nom: item.nom || 'Article',
+          categorie: 'Bar',
+          client_name: order.client,
+          creator_nom: order.creator_nom,
+          creator_prenom: order.creator_prenom,
+          moyen_paiement: order.moyen_paiement,
+          payments: order.payments || [],
+          table_numero: order.table ? String(order.table) : undefined,
+        }));
+      });
       setTransactions(rows);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de connexion');
@@ -99,7 +126,6 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
 
   const refresh = fetchTransactions;
 
-  const totalVentes = transactions.reduce((sum, tx) => sum + (tx.quantite * tx.prix_unitaire), 0);
   const totalQuantite = transactions.reduce((sum, tx) => sum + tx.quantite, 0);
 
   const orderTransactions = transactions.reduce<OrderTransaction[]>((orders, transaction) => {
@@ -117,17 +143,19 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         creator: [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim(),
         paymentMethod: transaction.moyen_paiement,
         payments: transaction.payments || [],
-        total: 0,
+        total: Number(transaction.order_total ?? (transaction.quantite * transaction.prix_unitaire)),
         createdAt: transaction.created_at,
         items: [],
       };
       orders.push(order);
     }
-    order.total += transaction.quantite * transaction.prix_unitaire;
+    if (transaction.order_total == null) order.total += transaction.quantite * transaction.prix_unitaire;
     order.items.push(transaction);
     if (transaction.created_at > order.createdAt) order.createdAt = transaction.created_at;
     return orders;
   }, []);
+
+  const totalVentes = orderTransactions.reduce((sum, order) => sum + order.total, 0);
 
   const paymentLabels: Record<string, string> = {
     ESPECES: 'Espèces',
@@ -271,6 +299,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           <h3 className="text-white font-semibold flex items-center gap-2">
             {title}
           </h3>
+          <span className="text-xs text-slate-400">Ventes encaissées aujourd’hui</span>
           <button
             onClick={() => void refresh()}
             className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
