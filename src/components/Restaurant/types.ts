@@ -16,6 +16,12 @@ export interface Order {
   statut: 'EN_ATTENTE' | 'EN_COURS' | 'PRETE' | 'SERVIE' | 'PAYE' | 'PAYEE' | 'ANNULEE';
   created_at: string;
   created_by?: number | null;
+  started_at?: string | null;
+  started_by_nom?: string | null;
+  started_by_prenom?: string | null;
+  paid_at?: string | null;
+  paid_by_nom?: string | null;
+  paid_by_prenom?: string | null;
   creator_nom?: string | null;
   creator_prenom?: string | null;
   client_nom?: string;
@@ -43,6 +49,12 @@ export interface OrderItem {
   envoyer_en_cuisine?: boolean | number;
   statut_cuisine?: 'EN_ATTENTE' | 'PRETE';
   statut_service?: 'EN_ATTENTE' | 'SERVIE';
+  ready_at?: string | null;
+  ready_by_nom?: string | null;
+  ready_by_prenom?: string | null;
+  served_at?: string | null;
+  served_by_nom?: string | null;
+  served_by_prenom?: string | null;
   is_addition?: boolean | number;
 }
 

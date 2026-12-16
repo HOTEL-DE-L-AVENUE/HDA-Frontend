@@ -81,6 +81,12 @@ export interface BarCommandeItem {
   is_addition?: boolean;
   requires_preparation?: boolean | number;
   statut_traitement?: 'EN_ATTENTE' | 'PRETE' | 'SERVIE';
+  ready_at?: string | null;
+  ready_by_nom?: string | null;
+  ready_by_prenom?: string | null;
+  served_at?: string | null;
+  served_by_nom?: string | null;
+  served_by_prenom?: string | null;
 }
 
 export interface BarCommande {
@@ -106,6 +112,12 @@ export interface BarCommande {
   cloture_at?: string;
   items: BarCommandeItem[];
   created_at?: string;
+  started_at?: string | null;
+  started_by_nom?: string | null;
+  started_by_prenom?: string | null;
+  paid_at?: string | null;
+  paid_by_nom?: string | null;
+  paid_by_prenom?: string | null;
 }
 
 // ==================== BAR LOUNGE ====================
