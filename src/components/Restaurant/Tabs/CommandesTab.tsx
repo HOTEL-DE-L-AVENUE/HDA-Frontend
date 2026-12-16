@@ -56,6 +56,12 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
+  const canStartThisOrder = (order: Order) => {
+    const role = String(currentUser?.role || '').toLowerCase();
+    if (['admin', 'manager'].includes(role)) return true;
+    const userId = Number(currentUser?.id_admin ?? currentUser?.id);
+    return Number.isSafeInteger(userId) && userId > 0 && Number(order.created_by) === userId;
+  };
   const canServeOrder = canServeRestaurantOrder(currentUser);
   const canMarkOrderReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
@@ -166,7 +172,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <Button size="sm" variant="secondary" icon={<MapPin size={14} />} onClick={() => setMovingOrder(order)} title="Changer d'emplacement" aria-label="Changer d'emplacement" />
         )}
 
-        {canStartOrder && order.statut === 'EN_ATTENTE' && (
+        {canStartOrder && canStartThisOrder(order) && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
         )}
         {canMarkOrderReady && order.statut === 'EN_COURS' && (isAdmin(currentUser) || !hasPendingKitchenItems(order)) && (

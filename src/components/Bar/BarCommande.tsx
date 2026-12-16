@@ -169,7 +169,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
   const isOrderOwnerRole = userIsHostess;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || isBarman(currentUser) || userIsHostess || userIsCashier;
-  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
+  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || isCashier(currentUser);
   const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
   const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist;
   const canModifyCommande = canCreateCommande;
@@ -1335,7 +1335,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 aria-label={`Changer l'emplacement de la commande ${commande.id}`}
               />
             )}
-            {canStartOrder && commande.statut === 'En attente' && (
+            {canStartOrder && (userIsAdmin || isManager(currentUser) || ownsOrder(commande)) && commande.statut === 'En attente' && (
               <Button
                 size="sm"
                 variant="secondary"

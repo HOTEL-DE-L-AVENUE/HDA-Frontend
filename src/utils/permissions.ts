@@ -180,7 +180,7 @@ export function canStartRestaurantOrder(userOrRole?: { role?: string } | string 
 
 export function canServeRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
-  return ['admin', 'manager', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+  return ['admin', 'manager', 'hotesse', 'serveur', 'caisse', 'caissier'].includes((role || '').toLowerCase());
 }
 
 export function isBarman(userOrRole?: { role?: string } | string | null): boolean {
