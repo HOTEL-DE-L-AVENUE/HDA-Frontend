@@ -213,12 +213,10 @@ export const Sidebar: React.FC = () => {
   }, []);
 
   // FILTRAGE DES MODULES AVEC canAccessModule CENTRALISÉ
-  const filteredNavItems = navItems.filter(item =>
+  const filteredNavItems = navItems.filter(item => !(currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar')).filter(item =>
     canAccessModule(currentUser, item.accessModuleId || item.id, item.roles)
   ).map(item => currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'restaurant'
-    ? { ...item, label: 'Cuisine Restaurant' }
-    : currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar'
-      ? { ...item, label: 'Cuisine Bar' }
+    ? { ...item, label: 'Cuisine' }
     : item);
 
   const unreadCount = state.notifications.length;
@@ -375,12 +373,10 @@ const MobileBottomNav: React.FC = () => {
   }, []);
 
   // FILTRAGE DES MODULES AVEC canAccessModule CENTRALISÉ
-  const filteredNavItems = navItems.filter(item =>
+  const filteredNavItems = navItems.filter(item => !(currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar')).filter(item =>
     canAccessModule(currentUser, item.accessModuleId || item.id, item.roles)
   ).map(item => currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'restaurant'
-    ? { ...item, label: 'Cuisine Restaurant' }
-    : currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar'
-      ? { ...item, label: 'Cuisine Bar' }
+    ? { ...item, label: 'Cuisine' }
     : item);
 
   const bottomNavItems = filteredNavItems.slice(0, 4);
