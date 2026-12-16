@@ -21,6 +21,7 @@ export interface Order {
   client_nom?: string;
   client_prenom?: string;
   moyen_paiement?: string | null;
+  payments?: Array<{ id: number; moyen_paiement: string; montant: number }>;
   moyen_paiement_prevu?: string | null;
   table_numero?: string;
   table?: TableRestaurant;

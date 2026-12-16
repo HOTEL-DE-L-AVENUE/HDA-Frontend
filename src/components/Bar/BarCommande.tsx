@@ -978,13 +978,17 @@ export const BarCommandeView: React.FC<Props> = ({
       return null;
     }).find(Boolean);
     if (stockIssue) {
+      const rejectedItem = selectedItems.find((item) => stockIssue.toLocaleLowerCase('fr-FR').includes(item.nom.toLocaleLowerCase('fr-FR')));
+      if (rejectedItem) {
+        const rejectedKey = getProductKey(rejectedItem.source_module || 'BAR', Number(rejectedItem.product_id || 0));
+        setSelectedItems((items) => items.filter((item) => getProductKey(item.source_module || 'BAR', Number(item.product_id || 0)) !== rejectedKey));
+      }
       if (!isEditingOrder && !isAppendingToActiveOrder) {
         if (draftKey) {
           try { localStorage.removeItem(draftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
         }
-        setSelectedItems([]);
       }
-      setFeedback({ type: 'error', message: stockIssue });
+      setFeedback({ type: 'error', message: `${stockIssue} Article retiré du ticket ; les autres articles sont conservés.` });
       return;
     }
 
@@ -1036,11 +1040,20 @@ export const BarCommandeView: React.FC<Props> = ({
       const apiError = error as { response?: { data?: { error?: { message?: string } } }; message?: string };
       const errorMessage = apiError.response?.data?.error?.message || apiError.message || '';
       const stockRejected = /stock(?:\s+cuisine)?\s+(insuffisant|introuvable)/i.test(errorMessage);
-      if (stockRejected && !isEditingOrder && !isAppendingToActiveOrder) {
-        if (draftKey) {
+      const unavailableId = errorMessage.match(/(?:produit|boisson)\s+#(\d+)/i)?.[1];
+      const unavailableName = errorMessage.match(/stock\s+insuffisant\s+pour\s+(.+?)(?:\.\s*Disponible|\s*:\s*\d|\.$|$)/i)?.[1]?.trim().replace(/[«»"']/g, '');
+      const rejectedItem = selectedItems.find((item) => (
+        (unavailableId && [item.product_id, item.source_product_id].some((id) => String(id) === unavailableId))
+        || (unavailableName && item.nom.toLocaleLowerCase('fr-FR').includes(unavailableName.toLocaleLowerCase('fr-FR')))
+      ));
+      if (stockRejected && rejectedItem) {
+        if (!isEditingOrder && !isAppendingToActiveOrder && draftKey) {
           try { localStorage.removeItem(draftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
         }
-        setSelectedItems([]);
+        const rejectedKey = getProductKey(rejectedItem.source_module || 'BAR', Number(rejectedItem.product_id || rejectedItem.source_product_id || 0));
+        setSelectedItems((items) => items.filter((item) => getProductKey(item.source_module || 'BAR', Number(item.product_id || item.source_product_id || 0)) !== rejectedKey));
+        setFeedback({ type: 'error', message: `${errorMessage} Article retiré du ticket ; les autres articles sont conservés.` });
+        return;
       }
       const fallbackMessage = isEditingOrder
         ? "La commande n'a pas pu être modifiée. Vérifiez les données puis réessayez."

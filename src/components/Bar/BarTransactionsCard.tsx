@@ -18,6 +18,7 @@ interface Transaction {
   creator_nom?: string | null;
   creator_prenom?: string | null;
   moyen_paiement?: string;
+  payments?: BarOrderPayment[];
   order_total?: number;
   product_id: number;
   quantite: number;
@@ -34,6 +35,7 @@ interface OrderTransaction {
   client: string;
   creator?: string;
   paymentMethod?: string;
+  payments: BarOrderPayment[];
   total: number;
   createdAt: string;
   items: Transaction[];
@@ -93,6 +95,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           : [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme',
         creator: [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim(),
         paymentMethod: transaction.moyen_paiement,
+        payments: transaction.payments || [],
         total: 0,
         createdAt: transaction.created_at,
         items: [],
@@ -112,6 +115,23 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
     ORANGE_MONEY: 'Orange Money',
     MVOLA: 'MVola',
     GRATUIT: 'Gratuit',
+  };
+
+  const formatOrderPayments = (payments: BarOrderPayment[], fallbackMethod?: string) => {
+    const totals = new Map<string, number>();
+    payments
+      .filter((payment) => Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id)
+      .forEach((payment) => {
+        const method = String(payment.moyen_paiement || '').toUpperCase();
+        if (method) totals.set(method, (totals.get(method) || 0) + Number(payment.montant));
+      });
+    if (totals.size) {
+      return [...totals.entries()]
+        .map(([method, amount]) => `${paymentLabels[method] || method} ${formatCurrency(amount)}`)
+        .join(' · ');
+    }
+    const method = String(fallbackMethod || '').toUpperCase();
+    return method && method !== 'MIXTE' ? paymentLabels[method] || fallbackMethod || '' : '';
   };
 
   const handlePrintTransaction = (transaction: OrderTransaction) => {
@@ -250,7 +270,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                   <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
                   <p className="text-xs text-slate-400">
                     Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {formatDate(transaction.createdAt)}
-                    {transaction.paymentMethod ? ` · ${paymentLabels[transaction.paymentMethod.toUpperCase()] || transaction.paymentMethod}` : ''}
+                    {formatOrderPayments(transaction.payments, transaction.paymentMethod) ? ` · ${formatOrderPayments(transaction.payments, transaction.paymentMethod)}` : ''}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">

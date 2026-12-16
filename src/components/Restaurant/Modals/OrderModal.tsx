@@ -395,12 +395,28 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       console.error('Erreur modification commande restaurant:', error);
       const ingredientDetails = getIngredientStockDetails(error);
       const stockError = /stock(?:\s+cuisine)?\s+(insuffisant|introuvable)/i.test(apiMessage(error) || '');
-      if (!orderToEdit && (ingredientDetails || stockError)) {
+      const insufficientProductIds = new Set((ingredientDetails || [])
+        .filter((ingredient) => !ingredient.suffisant)
+        .flatMap((ingredient) => ingredient.articles.map((article) => article.product_id)));
+      const stockErrorMessage = apiMessage(error) || '';
+      const unavailableName = stockErrorMessage.match(/stock\s+insuffisant\s+pour\s+(.+?)(?:\s*:\s*\d|\.\s*Disponible|$)/i)?.[1]?.trim().replace(/[«»"']/g, '');
+      const unavailableId = stockErrorMessage.match(/(?:produit|article)\s+#(\d+)/i)?.[1];
+      const retainedItems = selectedItems.filter((item) => {
+        const restaurantProductId = Number(item.product_id);
+        const unavailableByRecipe = item.source_module !== 'BAR' && insufficientProductIds.has(restaurantProductId);
+        const unavailableByError = Boolean(
+          (unavailableId && [item.product_id, item.source_product_id].some((id) => String(id) === unavailableId))
+          || (unavailableName && item.nom.toLocaleLowerCase('fr-FR').includes(unavailableName.toLocaleLowerCase('fr-FR')))
+        );
+        return !unavailableByRecipe && !unavailableByError;
+      });
+      if (!orderToEdit && (ingredientDetails || stockError) && retainedItems.length < selectedItems.length) {
         const activeDraftKey = draftKeyRef.current;
         if (activeDraftKey) {
           try { localStorage.removeItem(activeDraftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
         }
-        setSelectedItems([]);
+        setSelectedItems(retainedItems);
+        if (activeDraftKey) persistDraft(activeDraftKey, { ...makeDraft(), selectedItems: retainedItems });
         setDraftRestored(false);
         setDraftNotice(null);
         draftBaselineRef.current = JSON.stringify({
@@ -410,7 +426,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           moyenPaiement,
           specialPersonName,
           notes,
-          selectedItems: [],
+          selectedItems: retainedItems,
           selectedLocation,
         } satisfies OrderDraft);
       }
@@ -525,6 +541,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
         {orderToEdit ? 'La commande n’a pas été modifiée.' : 'La commande n’a pas été créée.'} Vérifiez le stock cuisine des ingrédients ci-dessous, puis réessayez.
       </p>
+      {!orderToEdit && <p className="text-sm text-secondary">Les articles concernés par la rupture ont été retirés du ticket. Les autres articles sont conservés.</p>}
       <ul className="max-h-72 space-y-2 overflow-y-auto">
         {stockShortageDetails?.map((ingredient) => (
           <li key={ingredient.ingredient_id} className="rounded-lg border border-base bg-surface-2 p-3">

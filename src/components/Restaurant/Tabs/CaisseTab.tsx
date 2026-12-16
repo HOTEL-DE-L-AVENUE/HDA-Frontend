@@ -133,6 +133,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
     statut: order.statut,
     created_at: order.created_at,
     moyen_paiement: order.moyen_paiement,
+    payments: order.payments,
     items: (order.items || []).map((item: any) => ({
       nom: item.product_nom || item.product?.nom || `Article #${item.product_id}`,
       quantite: item.quantite,
