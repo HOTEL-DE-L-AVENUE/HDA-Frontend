@@ -5,12 +5,6 @@ import { Modal } from '../UI';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 
-const getToday = () => new Date().toISOString().slice(0, 10);
-const getFirstDayOfMonth = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-};
-
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
@@ -18,8 +12,9 @@ const formatDateLong = (iso: string) => {
 };
 
 export const ProductHistory: React.FC = () => {
-  const [dateFrom, setDateFrom] = useState(getFirstDayOfMonth);
-  const [dateTo, setDateTo] = useState(getToday);
+  // Comme dans l'inventaire Restaurant, l'ouverture affiche tout l'historique.
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [productName, setProductName] = useState('');
   const [items, setItems] = useState<ProductHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -27,15 +22,17 @@ export const ProductHistory: React.FC = () => {
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ item: ProductHistoryItem; date: string } | null>(null);
 
-  const loadHistory = async () => {
+  const loadHistory = async (filters = { dateFrom, dateTo, productName }) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await barService.getProductHistory({ dateFrom, dateTo, productName });
+      const data = await barService.getProductHistory(filters);
       setItems(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Erreur chargement historique produits:', err);
-      setError("Impossible de charger l'historique des produits.");
+      const responseData = (err as { response?: { data?: { message?: string; error?: { message?: string } } } })?.response?.data;
+      const serverMessage = responseData?.error?.message || responseData?.message;
+      setError(serverMessage || "Impossible de charger l'historique des produits.");
     } finally {
       setLoading(false);
     }
@@ -151,10 +148,10 @@ export const ProductHistory: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setDateFrom(getFirstDayOfMonth());
-              setDateTo(getToday());
+              setDateFrom('');
+              setDateTo('');
               setProductName('');
-              void loadHistory();
+              void loadHistory({ dateFrom: '', dateTo: '', productName: '' });
             }}
             className="rounded-xl border border-base bg-surface-2 px-4 py-2 text-sm text-secondary hover:text-primary"
           >
