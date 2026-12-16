@@ -184,8 +184,8 @@ export const getBarActiveOrderByTable = async (tableId: number): Promise<BarActi
   if (response && typeof response === 'object' && 'data' in response) return response.data ?? null;
   return response as BarActiveTableOrder | null;
 };
-export const getBarHistory = async () => {
-  const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/history');
+export const getBarHistory = async (includeClosed = false) => {
+  const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/history', { includeClosed });
   return Array.isArray(response) ? response : response.data ?? [];
 };
 export const getBarHistoryExclusions = async (): Promise<Array<{ entry_type: string; entry_key: string }>> => {

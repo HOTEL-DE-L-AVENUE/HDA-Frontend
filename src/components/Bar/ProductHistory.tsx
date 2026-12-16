@@ -68,11 +68,13 @@ export const ProductHistory: React.FC = () => {
         date: item.date_vente,
         totalArticles: 0,
         totalMontant: 0,
+        totalCommandes: Number(item.nb_commandes_jour || 0),
         items: [],
       };
       existing.items.push(item);
       existing.totalArticles += item.quantite_totale;
       existing.totalMontant += item.montant_total;
+      existing.totalCommandes = Math.max(existing.totalCommandes, Number(item.nb_commandes_jour || 0));
       map.set(item.date_vente, existing);
     }
     return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
@@ -80,6 +82,7 @@ export const ProductHistory: React.FC = () => {
 
   const grandTotalArticles = groups.reduce((sum, g) => sum + g.totalArticles, 0);
   const grandTotalMontant = groups.reduce((sum, g) => sum + g.totalMontant, 0);
+  const grandTotalCommandes = groups.reduce((sum, g) => sum + g.totalCommandes, 0);
 
   return (
     <section className="space-y-4">
@@ -93,7 +96,7 @@ export const ProductHistory: React.FC = () => {
             <div>
               <h2 className="font-semibold text-primary">Historique des produits</h2>
               <p className="mt-1 text-sm text-muted">
-                Liste des produits vendus par jour (commandes encaissées uniquement).
+                Sorties de stock du Bar par jour (commandes annulées exclues).
               </p>
             </div>
           </div>
@@ -162,7 +165,11 @@ export const ProductHistory: React.FC = () => {
 
       {/* Résumé global */}
       {!loading && !error && groups.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-base bg-surface p-4">
+            <p className="text-xs text-muted">Commandes avec ventes</p>
+            <p className="mt-1 text-lg font-semibold text-accent">{grandTotalCommandes}</p>
+          </div>
           <div className="rounded-xl border border-base bg-surface p-4">
             <p className="text-xs text-muted">Jours avec ventes</p>
             <p className="mt-1 text-lg font-semibold text-accent">{groups.length}</p>
@@ -206,6 +213,9 @@ export const ProductHistory: React.FC = () => {
                   <p className="font-semibold text-primary capitalize">{formatDateLong(group.date)}</p>
                 </div>
                 <div className="flex items-center gap-3 text-xs">
+                  <span className="rounded-full border border-base px-3 py-1 text-secondary font-semibold">
+                    {group.totalCommandes} commande{group.totalCommandes > 1 ? 's' : ''}
+                  </span>
                   <span className="rounded-full bg-accent/15 px-3 py-1 text-accent font-semibold">
                     {group.totalArticles} article{group.totalArticles > 1 ? 's' : ''}
                   </span>
@@ -227,6 +237,9 @@ export const ProductHistory: React.FC = () => {
                         {item.quantite_totale}×
                       </span>
                       <span className="text-secondary truncate">{item.produit}</span>
+                      <span className="shrink-0 text-[11px] text-muted">
+                        {item.nb_commandes} commande{item.nb_commandes > 1 ? 's' : ''}
+                      </span>
                       <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
@@ -235,8 +248,8 @@ export const ProductHistory: React.FC = () => {
                         type="button"
                         onClick={() => setPendingDelete({ item, date: group.date })}
                         disabled={deletingKey !== null}
-                        title="Masquer cette ligne de l’historique"
-                        aria-label={`Supprimer ${item.produit} du ${formatDateLong(group.date)}`}
+                        title="Supprimer cette vente de l’inventaire"
+                        aria-label={`Supprimer la vente de ${item.produit} du ${formatDateLong(group.date)} de l’inventaire`}
                         className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
                       >
                         <Trash2 size={16} />
@@ -249,12 +262,12 @@ export const ProductHistory: React.FC = () => {
           ))}
         </div>
       )}
-      <Modal isOpen={pendingDelete !== null} onClose={() => { if (!deletingKey) setPendingDelete(null); }} title="Confirmer la suppression" size="sm">
+      <Modal isOpen={pendingDelete !== null} onClose={() => { if (!deletingKey) setPendingDelete(null); }} title="Confirmer la suppression de l’inventaire" size="sm">
         <div className="space-y-5">
           <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4">
-            <p className="font-semibold text-primary">Masquer cette ligne de l’historique produits ?</p>
+            <p className="font-semibold text-primary">Supprimer cette vente de l’inventaire ?</p>
             <p className="mt-1 text-sm text-secondary">{pendingDelete?.item.produit} · {pendingDelete ? formatDateLong(pendingDelete.date) : ''}</p>
-            <p className="mt-2 text-xs text-muted">La vente correspondante sera aussi masquée de l’historique de caisse et de Finance. Le stock ne sera pas modifié.</p>
+            <p className="mt-2 text-xs text-muted">Cette vente ne sera plus comptée dans les montants de l’inventaire du Bar. Les commandes et le stock ne sont pas modifiés.</p>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setPendingDelete(null)} disabled={deletingKey !== null} className="rounded-lg border border-base px-4 py-2 text-sm text-secondary disabled:opacity-50">Annuler</button>

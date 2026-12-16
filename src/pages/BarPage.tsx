@@ -120,7 +120,7 @@ export const BarPage: React.FC = () => {
     try {
       const [data, history] = await Promise.all([
         barService.getBarOrders(),
-        barService.getBarHistory().catch((historyError) => {
+        barService.getBarHistory(true).catch((historyError) => {
           console.warn('Impossible de charger les commandes archivées pour les statistiques Bar:', historyError);
           return [];
         }),

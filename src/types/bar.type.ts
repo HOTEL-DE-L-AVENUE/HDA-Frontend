@@ -168,11 +168,13 @@ export interface ProductHistoryItem {
   quantite_totale: number;
   montant_total: number;
   nb_commandes: number;
+  nb_commandes_jour: number;
 }
 
 export interface ProductHistoryGroup {
   date: string;
   totalArticles: number;
   totalMontant: number;
+  totalCommandes: number;
   items: ProductHistoryItem[];
 }
