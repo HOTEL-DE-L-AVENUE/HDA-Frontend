@@ -125,7 +125,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         category_nom: editingProduct.category?.nom || editingProduct.category_nom || '',
         actif: editingProduct.actif ?? true,
         afficher_dans_bar: editingProduct.afficher_dans_bar ?? false,
-        envoyer_en_cuisine: !isBeverageCategory(editingProduct.category?.nom || editingProduct.category_nom || ''),
+        envoyer_en_cuisine: Boolean(Number(editingProduct.envoyer_en_cuisine)),
         couleur: editingProduct.couleur || ''
       });
     } else {
