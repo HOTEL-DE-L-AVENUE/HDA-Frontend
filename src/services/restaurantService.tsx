@@ -177,9 +177,9 @@ export const updateOrderItemStatus = (itemId: number, statut: 'PRETE' | 'SERVIE'
 export const getKitchenOrders = () =>
   api.get<ApiResponse<Order[]>>('/api/restaurant/kitchen/orders').then(res => res.data);
 
-export const markKitchenOrderItemReady = (itemId: number) =>
+export const markKitchenOrderItemReady = (itemId: number, module: 'BAR' | 'RESTAURANT' = 'RESTAURANT') =>
   api.put<ApiResponse<{ order_id: number; statut: string; already_ready: boolean }>>(
-    `/api/restaurant/kitchen/items/${itemId}/ready`
+    `/api/restaurant/kitchen/items/${itemId}/ready`, undefined, { params: { module } }
   ).then(res => res.data);
 
 export const deleteOrder = (id: number) =>

@@ -44,6 +44,12 @@ function RestaurantModulePage() {
     : <RestaurantPage />;
 }
 
+function BarModulePage() {
+  return AuthService.getCurrentUser()?.role?.trim().toLowerCase() === 'cuisine'
+    ? <KitchenPage />
+    : <BarPage />;
+}
+
 function DocumentTitle() {
   const { pathname } = useLocation();
   const [user, setUser] = useState(() => AuthService.getCurrentUser());
@@ -131,11 +137,11 @@ function App() {
                 element={
                   <ProtectedRoute
                     moduleId="bar"
-                    allowedRoles={['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur']}
+                    allowedRoles={['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine']}
                   />
                 }
               >
-                <Route path="/bar" element={<BarPage />} />
+                <Route path="/bar" element={<BarModulePage />} />
               </Route>
 
               <Route

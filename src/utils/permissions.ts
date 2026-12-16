@@ -23,7 +23,7 @@ export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
   housekeeping: ['hotel', 'hebergement'],
   croupier: ['casino'],
   serveur: [],
-  cuisine: ['restaurant'],
+  cuisine: ['restaurant', 'bar'],
 };
 
 /**
@@ -91,7 +91,7 @@ export function canAccessModule(
 
   // Le rôle Cuisine est lui-même l'autorisation d'accès à la file cuisine.
   // L'ancien tableau de modules du compte ne doit pas bloquer cette route.
-  if (role === 'cuisine') return moduleId === 'restaurant';
+  if (role === 'cuisine') return moduleId === 'restaurant' || moduleId === 'bar';
 
   // 2. Modules réservés strictement à l'admin
   if (ADMIN_ONLY_MODULES.includes(moduleId as ModuleType)) return false;

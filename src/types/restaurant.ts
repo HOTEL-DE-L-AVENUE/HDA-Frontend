@@ -47,6 +47,7 @@ export interface OrderItem {
   cuisson?: string;
   envoyer_en_cuisine?: boolean | number;
   statut_cuisine?: 'EN_ATTENTE' | 'PRETE';
+  source_module?: 'BAR' | 'RESTAURANT';
 }
 
 export interface Order {
@@ -65,6 +66,7 @@ export interface Order {
   creator_nom?: string | null;
   creator_prenom?: string | null;
   creator_role?: string | null;
+  creator_name?: string | null;
   table_numero?: string | null;
   moyen_paiement?: string | null;
   moyen_paiement_prevu?: string | null;

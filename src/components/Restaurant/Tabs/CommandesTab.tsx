@@ -285,7 +285,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                   {canUpdateItemStatus && detailsOrder && ['EN_COURS', 'PRETE'].includes(detailsOrder.statut) && item.statut_service !== 'SERVIE' && (
                     <div className="mt-2 flex flex-wrap justify-end gap-1">
                       {item.statut_cuisine !== 'PRETE'
-                        ? <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
+                        ? (!item.envoyer_en_cuisine || isAdmin(currentUser)) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
                         : <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'SERVIE')} disabled={updatingItemId !== null}>Servir</Button>}
                     </div>
                   )}
