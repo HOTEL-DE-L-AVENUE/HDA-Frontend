@@ -12,6 +12,10 @@ export function isAccompanimentCategory(category?: string) {
   return ACCOMPANIMENT_CATEGORIES.some((keyword) => value.includes(keyword));
 }
 
+export function isAccompanimentMenuCategory(category?: string) {
+  return normalize(category || '').startsWith('accompagnement');
+}
+
 /** Keep the price decision made when the accompaniment was added to the order. */
 export function applyAccompanimentPricing<T extends { categorie?: string; prix: number; prix_catalogue?: number; offert?: boolean }>(items: T[]): T[] {
   return items.map((item) => {

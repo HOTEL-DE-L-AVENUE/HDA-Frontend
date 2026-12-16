@@ -6,6 +6,7 @@ import { Plus, Edit, Trash2, Search, UtensilsCrossed, Eye } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Product, Category } from '../types';
 import type { BarProduct } from '../../../types/bar.type';
+import { isAccompanimentMenuCategory } from '../../../utils/accompanimentPricing';
 
 interface MenuTabProps {
   products: Product[];
@@ -56,8 +57,17 @@ export const MenuTab: React.FC<MenuTabProps> = ({
     ['PRODUIT_FINI', 'BOISSON', 'SERVICE'].includes(p.type_produit)
   );
 
+  const canonicalAccompanimentCategory = categories.find((category) =>
+    category.nom.trim().toLocaleLowerCase('fr-FR') === 'accompagnements'
+  ) || categories.find((category) => isAccompanimentMenuCategory(category.nom));
+  const isSelectedAccompanimentCategory = typeof selectedCategory === 'number'
+    && categories.some((category) => category.id === selectedCategory && isAccompanimentMenuCategory(category.nom));
+
   const filteredProducts = menuProducts.filter(p => {
-    const matchesCategory = selectedCategory === 'tous' || (typeof selectedCategory === 'number' && p.category_id === selectedCategory);
+    const productCategory = categories.find((category) => category.id === p.category_id)?.nom || p.category_nom || '';
+    const matchesCategory = selectedCategory === 'tous'
+      || (typeof selectedCategory === 'number' && p.category_id === selectedCategory)
+      || (isSelectedAccompanimentCategory && isAccompanimentMenuCategory(productCategory));
     const matchesSearch = p.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (p.code && p.code.toLowerCase().includes(searchTerm.toLowerCase()));
     return matchesCategory && matchesSearch;
@@ -66,8 +76,10 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   const allDrinks = [...barDrinks, ...alcoholDrinks];
   const filteredBarDrinks = allDrinks.filter((drink) => {
     const matchingRestaurantCategory = categories.find((category) => category.nom.trim().toLowerCase() === (drink.categorie || '').trim().toLowerCase());
+    const selectedCategoryName = categories.find((category) => category.id === selectedCategory)?.nom || '';
     const matchesCategory = selectedCategory === 'tous'
       || (typeof selectedCategory === 'number' && matchingRestaurantCategory?.id === selectedCategory)
+      || (isAccompanimentMenuCategory(selectedCategoryName) && isAccompanimentMenuCategory(drink.categorie))
       || selectedCategory === `bar:${drink.categorie || 'Boisson'}`;
     const normalizedSearch = searchTerm.trim().toLowerCase();
     const matchesSearch = !normalizedSearch ||
@@ -191,11 +203,12 @@ export const MenuTab: React.FC<MenuTabProps> = ({
             </button>
 
             {categories
+              .filter((cat) => !isAccompanimentMenuCategory(cat.nom) || cat.id === canonicalAccompanimentCategory?.id)
               .map((cat) => ({
                 ...cat,
-                count: menuProducts.filter(p => p.category_id === cat.id).length + allDrinks.filter((drink) => (drink.categorie || '').trim().toLowerCase() === cat.nom.trim().toLowerCase()).length,
+                count: menuProducts.filter((product) => canonicalAccompanimentCategory?.id === cat.id && isAccompanimentMenuCategory(categories.find((category) => category.id === product.category_id)?.nom || product.category_nom || '') ? true : product.category_id === cat.id).length + allDrinks.filter((drink) => canonicalAccompanimentCategory?.id === cat.id && isAccompanimentMenuCategory(drink.categorie) ? true : (drink.categorie || '').trim().toLowerCase() === cat.nom.trim().toLowerCase()).length,
               }))
-              .filter((cat) => cat.count > 0 || cat.nom.trim().toLocaleLowerCase('fr-FR') === 'accompagnements')
+              .filter((cat) => cat.count > 0 || isAccompanimentMenuCategory(cat.nom))
               .map((cat) => {
                 const isSelected = selectedCategory === cat.id;
                 return (

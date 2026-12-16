@@ -7,7 +7,7 @@ import type { BarProduct } from '../../../types/bar.type';
 import AuthService from '../../../services/authService';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 import { apiMessage } from '../../../lib/api';
-import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory } from '../../../utils/accompanimentPricing';
+import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../../utils/accompanimentPricing';
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
@@ -345,9 +345,15 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const handleUpdateItemQuantity = (index: number, delta: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.flatMap((item, itemIndex) => { if (itemIndex !== index) return [item]; const quantity = item.quantite + delta; return quantity > 0 ? [{ ...item, quantite: quantity }] : []; })));
   const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index ? { ...item, quantite: Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1 } : item)));
   const total = selectedItems.reduce((sum, item) => sum + item.prix * item.quantite, 0);
-  const menuItems = products.filter((product) => product.type_produit === 'PRODUIT_FINI' && Number(product.actif) === 1 && (menuCategory === 'Toutes' || (product.category_nom || categories.find((category) => category.id === product.category_id)?.nom) === menuCategory) && (!searchTerm.trim() || product.nom.toLowerCase().includes(searchTerm.trim().toLowerCase())));
-  const menuBarDrinks = barDrinks.filter((drink) => (menuCategory === 'Toutes' || (drink.categorie || 'Boisson') === menuCategory) && (!searchTerm.trim() || drink.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()) || (drink.categorie || '').toLowerCase().includes(searchTerm.trim().toLowerCase())));
-  const menuCategories = ['Toutes', ...new Set([...categories.map((category) => category.nom), ...barDrinks.map((drink) => drink.categorie?.trim() || 'Boisson'), 'Accompagnements'])];
+  const menuItems = products.filter((product) => {
+    const category = product.category_nom || categories.find((entry) => entry.id === product.category_id)?.nom;
+    const matchesCategory = menuCategory === 'Toutes'
+      || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(category) : category === menuCategory);
+    return product.type_produit === 'PRODUIT_FINI' && Number(product.actif) === 1 && matchesCategory
+      && (!searchTerm.trim() || product.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()));
+  });
+  const menuBarDrinks = barDrinks.filter((drink) => (menuCategory === 'Toutes' || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(drink.categorie) : (drink.categorie || 'Boisson') === menuCategory)) && (!searchTerm.trim() || drink.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()) || (drink.categorie || '').toLowerCase().includes(searchTerm.trim().toLowerCase())));
+  const menuCategories = ['Toutes', ...new Set([...categories.map((category) => category.nom).filter((name) => !isAccompanimentMenuCategory(name)), ...barDrinks.map((drink) => drink.categorie?.trim() || 'Boisson').filter((name) => !isAccompanimentMenuCategory(name)), 'Accompagnements'])];
   const selectedTable = tables.find((restaurantTable) => String(restaurantTable.id) === table);
   const selectedLocationLabel = selectedLocation || (selectedTable
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
