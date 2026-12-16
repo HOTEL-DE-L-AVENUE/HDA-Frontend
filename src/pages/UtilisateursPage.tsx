@@ -30,8 +30,7 @@ const formRoleLabels: Record<string, string> = {
   caisse: 'Caissier (encaissement uniquement)',
   water: 'Barman',
   croupier: 'Croupier (accès au casino)',
-  hotesse: 'Hôtesse (mêmes accès que le serveur)',
-  serveur: 'Serveur (modules à autoriser)',
+  hotesse: 'Hôtesse (accès aux modules attribués)',
   stock_manager: 'Gestionnaire de stock (module Stock uniquement)',
   cuisine: 'Cuisine (commandes de plats uniquement)',
 };
@@ -64,7 +63,6 @@ const moduleLabels: Record<string, string> = {
 // Available modules for user role assignments
 // Note: 'hebergement' removed as the accommodation feature is currently disabled
 const allModules: ModuleType[] = ['hotel', 'restaurant', 'bar', 'casino', 'planning', 'stock'];
-const serverModules: ModuleType[] = ['restaurant', 'bar'];
 // Cashiers are currently only assigned to bar module (can be extended)
 const cashierModules: ModuleType[] = ['bar'];
 
@@ -608,7 +606,7 @@ export const UtilisateursPage: React.FC = () => {
 
           <Select label="Rôle" value={form.role} onChange={e => {
             const role = e.target.value as UserRole;
-            setForm({ ...form, role, module: role === 'serveur' ? [] : role === 'stock_manager' ? ['stock'] : role === 'cuisine' ? ['restaurant'] : role === 'caisse' ? cashierModules : role === 'water' || role === 'hotesse' ? ['bar'] : role === 'receptioniste' ? ['hotel', 'bar'] : role === 'croupier' ? ['casino'] : form.module });
+            setForm({ ...form, role, module: role === 'stock_manager' ? ['stock'] : role === 'cuisine' ? ['restaurant'] : role === 'caisse' ? cashierModules : role === 'water' || role === 'hotesse' ? ['bar'] : role === 'receptioniste' ? ['hotel', 'bar'] : role === 'croupier' ? ['casino'] : form.module });
           }}
             options={Object.entries(formRoleLabels).map(([k, v]) => ({ value: k, label: v }))} />
 
@@ -617,7 +615,7 @@ export const UtilisateursPage: React.FC = () => {
               <label className="text-muted text-sm font-medium">{form.role === 'caisse' ? 'Caisse(s) autorisée(s)' : 'Modules autorisés'}</label>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {(form.role === 'serveur' ? serverModules : form.role === 'caisse' ? (['bar', 'restaurant', 'hotel'] as ModuleType[]) : form.role === 'hotesse' ? (['bar', 'restaurant'] as ModuleType[]) : form.role === 'water' ? (['bar'] as ModuleType[]) : form.role === 'receptioniste' ? (['hotel', 'bar'] as ModuleType[]) : form.role === 'croupier' ? (['casino'] as ModuleType[]) : form.role === 'stock_manager' ? (['stock'] as ModuleType[]) : form.role === 'cuisine' ? (['restaurant'] as ModuleType[]) : allModules).map(mod => {
+              {(form.role === 'caisse' ? (['bar', 'restaurant', 'hotel'] as ModuleType[]) : form.role === 'hotesse' ? (['bar', 'restaurant'] as ModuleType[]) : form.role === 'water' ? (['bar'] as ModuleType[]) : form.role === 'receptioniste' ? (['hotel', 'bar'] as ModuleType[]) : form.role === 'croupier' ? (['casino'] as ModuleType[]) : form.role === 'stock_manager' ? (['stock'] as ModuleType[]) : form.role === 'cuisine' ? (['restaurant'] as ModuleType[]) : allModules).map(mod => {
                 const currentModules = parseModules(form.module);
                 const isSelected = currentModules.includes(mod);
                 return (

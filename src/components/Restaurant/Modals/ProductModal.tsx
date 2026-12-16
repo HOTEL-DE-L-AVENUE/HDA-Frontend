@@ -5,6 +5,7 @@ import { Modal, Input, Select, Button } from '../../UI';
 import { useToast } from '../../../context/ToastContext';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Product } from '../types';
+import { isAccompanimentCategory } from '../../../utils/accompanimentPricing';
 
 interface ProductModalProps {
   isOpen: boolean;
@@ -335,6 +336,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const handleSubmit = async () => {
     if (!form.nom.trim()) return;
     if (ingredientsLoading || ingredientsLoadError) return;
+    if (form.actif && isAccompanimentCategory(form.category_nom) && Number(form.prix_vente) <= 0) {
+      showToast('Renseignez un prix de vente supérieur à 0 avant d’activer cet accompagnement.', 'error');
+      return;
+    }
     const invalidIngredient = recipeIngredients.some((ingredient) => (
       !(ingredient.quantite > 0)
       || !ingredient.unite.trim()
@@ -370,6 +375,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         Object.assign(payload, {
           prix_vente: Number(form.prix_vente),
           category_nom: form.category_nom.trim(),
+          actif: form.actif,
           afficher_dans_bar: form.afficher_dans_bar,
           envoyer_en_cuisine: isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
         });
@@ -441,6 +447,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <Input
               label="Catégorie"
               value={form.category_nom}
+              list="restaurant-product-category-suggestions"
               onChange={(event) => {
                 const category_nom = event.target.value;
                 setForm({
@@ -451,6 +458,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               }}
               placeholder="Ex: Pizza"
             />
+            <datalist id="restaurant-product-category-suggestions">
+              <option value="Accompagnements" />
+            </datalist>
           </div>
         )}
 
@@ -476,9 +486,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <Input
               label="Catégorie (facultatif)"
               value={form.category_nom}
+              list="restaurant-product-category-suggestions"
               onChange={(event) => setForm({ ...form, category_nom: event.target.value })}
               placeholder="Ex: Pizza"
             />
+            <datalist id="restaurant-product-category-suggestions">
+              <option value="Accompagnements" />
+            </datalist>
           </>
         )}
 
@@ -727,8 +741,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         </section>
 
 
-        {!editingProduct && (
-          <div className="flex items-center gap-3 pt-1">
+        <div className="flex items-center gap-3 pt-1">
             <input
               type="checkbox"
               checked={form.actif}
@@ -736,8 +749,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               className="w-4 h-4 rounded border-base bg-surface-2 text-accent focus:ring-accent/20"
             />
             <label className="text-secondary text-sm">Produit actif (disponible à la vente)</label>
-          </div>
-        )}
+        </div>
 
         <label className="flex items-center gap-3 pt-1 text-sm text-secondary">
           <input

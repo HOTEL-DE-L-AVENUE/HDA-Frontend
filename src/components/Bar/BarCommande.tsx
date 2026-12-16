@@ -14,6 +14,7 @@ import { BarOrderPaymentModal, type BarPaymentAllocation } from './BarOrderPayme
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
 import { isVipRestaurantTable, normalizeVipTableLabel } from '../../utils/restaurantTables';
 import { normalizeBarTables } from '../../utils/barTables';
+import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory } from '../../utils/accompanimentPricing';
 import { onRealtimeChange } from '../../services/realtime.service';
 import './BarCommande.css';
 
@@ -42,6 +43,10 @@ const statusClasses: Record<string, { label: string; variant: string }> = {
 };
 
 const getProductKey = (sourceModule: string, productId: number) => `${sourceModule}:${productId}`;
+const isClosedBarOrder = (status: string) =>
+  ['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(
+    String(status).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  );
 
 type OrderLocationOption = {
   kind: 'table' | 'special';
@@ -86,6 +91,20 @@ const BAR_ORDER_EDIT_STATUS_LABELS: Record<string, BarCommande['statut']> = {
   EN_PREPARATION: 'En préparation',
   PRETE: 'Prête',
   SERVIE: 'Servie',
+};
+
+const BAR_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string }> = {
+  hotesse: { label: 'Hôtesse', tile: 'border-emerald-600 bg-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/50' },
+  caisse: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  caissier: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  barman: { label: 'Barman', tile: 'border-violet-600 bg-violet-500/40 hover:border-violet-500 hover:bg-violet-500/50' },
+  water: { label: 'Water', tile: 'border-cyan-600 bg-cyan-500/40 hover:border-cyan-500 hover:bg-cyan-500/50' },
+  manager: { label: 'Manager', tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50' },
+  admin: { label: 'Administrateur', tile: 'border-slate-500 bg-slate-400/40 hover:border-slate-400 hover:bg-slate-400/50' },
+};
+const DEFAULT_BAR_STAFF_STYLE = {
+  label: 'Personnel',
+  tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50',
 };
 
 function getBarOrderDraftKey(userId: number | string | undefined, location: OrderLocationOption | null) {
@@ -147,12 +166,12 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsHostess = isHostess(currentUser);
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsCashier = isCashier(currentUser);
-  const userIsServer = currentUser?.role?.toLowerCase() === 'serveur';
-  const isOrderOwnerRole = userIsHostess || userIsServer;
-  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser) || userIsHostess || userIsServer || userIsCashier;
-  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || userIsServer;
-  const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
-  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsServer;
+  const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
+  const isOrderOwnerRole = userIsHostess;
+  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || isBarman(currentUser) || userIsHostess || userIsCashier;
+  const canServeOrder = isAdmin(currentUser) || isManager(currentUser) || isBarman(currentUser);
+  const canMarkReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
+  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
   const canCancelOrder = (commande: BarCommande) => {
@@ -188,6 +207,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
   useEffect(() => {
     setLocalCommandes(commandes);
+    void loadTables();
   }, [commandes]);
 
   const [client, setClient] = useState('');
@@ -201,6 +221,12 @@ export const BarCommandeView: React.FC<Props> = ({
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
   const [moyenPaiement, setMoyenPaiement] = useState<NonNullable<BarCommande['moyen_paiement']>>('ESPECES');
   const [tables, setTables] = useState<BarTable[]>([]);
+  const [occupiedTableOwners, setOccupiedTableOwners] = useState<Record<number, { name: string; role: string; createdBy: number | null }>>({});
+  const [showCreateTableForm, setShowCreateTableForm] = useState(false);
+  const [newTableNumber, setNewTableNumber] = useState('T17');
+  const [newTableCapacity, setNewTableCapacity] = useState('4');
+  const [isCreatingTable, setIsCreatingTable] = useState(false);
+  const [createTableError, setCreateTableError] = useState('');
   const [isRefreshingTables, setIsRefreshingTables] = useState(false);
   const [tableRefreshFailed, setTableRefreshFailed] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -209,6 +235,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const draftKey = getBarOrderDraftKey(currentUserId, selectedLocation);
   const [occupiedTableDetails, setOccupiedTableDetails] = useState<OccupiedBarTableDetails | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
+  const [detailsOrder, setDetailsOrder] = useState<BarCommande | null>(null);
   const [isAppendingToActiveOrder, setIsAppendingToActiveOrder] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -372,13 +399,39 @@ export const BarCommandeView: React.FC<Props> = ({
     try {
       const data = await barService.getBarTables();
       const tablesList = Array.isArray(data) ? data : (data as { data?: BarTable[] }).data ?? [];
-      setTables(normalizeBarTables(tablesList));
+      const normalizedTables = normalizeBarTables(tablesList);
+      setTables(normalizedTables);
       setTableRefreshFailed(false);
-      return true;
+      return normalizedTables;
     } catch (error) {
       console.error('Erreur chargement tables bar:', error);
       setTableRefreshFailed(true);
-      return false;
+      return null;
+    }
+  };
+
+  const handleCreateBarTable = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const numero = newTableNumber.trim();
+    const capacite = Number(newTableCapacity);
+    if (!numero || !Number.isInteger(capacite) || capacite < 1) {
+      setCreateTableError('Saisissez un numéro et une capacité entière supérieure à zéro.');
+      return;
+    }
+    if (tables.some((tableItem) => String(tableItem.numero).trim().toLowerCase() === numero.toLowerCase())) {
+      setCreateTableError('Ce numéro de table existe déjà.');
+      return;
+    }
+    setIsCreatingTable(true);
+    setCreateTableError('');
+    try {
+      await barService.createBarTable({ numero, capacite });
+      await loadTables();
+      setShowCreateTableForm(false);
+    } catch (error) {
+      setCreateTableError(error instanceof Error ? error.message : 'Impossible de créer cette table.');
+    } finally {
+      setIsCreatingTable(false);
     }
   };
 
@@ -393,6 +446,31 @@ export const BarCommandeView: React.FC<Props> = ({
       unsubscribeRealtime();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLocationSelectionOpen) return;
+    const occupiedTables = tables.filter((tableItem) => ['OCCUPEE', 'EN_COURS'].includes(String(tableItem.statut).toUpperCase()));
+    if (!occupiedTables.length) {
+      setOccupiedTableOwners({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(occupiedTables.map(async (tableItem) => {
+      try {
+        const order = await barService.getBarActiveOrderByTable(tableItem.id);
+        const name = [order?.creator_prenom, order?.creator_nom].filter(Boolean).join(' ').trim();
+        return [tableItem.id, name ? { name, role: order?.creator_role || '', createdBy: Number(order?.created_by) || null } : null] as const;
+      } catch {
+        return [tableItem.id, null] as const;
+      }
+    })).then((owners) => {
+      if (cancelled) return;
+      const nextOwners: Record<number, { name: string; role: string; createdBy: number | null }> = {};
+      owners.forEach(([tableId, owner]) => { if (owner) nextOwners[tableId] = owner; });
+      setOccupiedTableOwners(nextOwners);
+    });
+    return () => { cancelled = true; };
+  }, [isLocationSelectionOpen, tables]);
 
   const resetModal = () => {
     setClient('');
@@ -505,7 +583,7 @@ export const BarCommandeView: React.FC<Props> = ({
     void loadClients();
   };
 
-  const handleSelectLocation = (location: OrderLocationOption) => {
+  const handleSelectLocation = (location: OrderLocationOption, forceNewOrder = false) => {
     if (!isEditingOrder && draftKey && !persistDraft(draftKey, makeDraft())) return;
     setSelectedLocation(location);
     setTable(String(location.tableId));
@@ -530,9 +608,9 @@ export const BarCommandeView: React.FC<Props> = ({
     const hasAccessibleActiveOrder = localCommandes.some((commande) => (
       Number(commande.table) === Number(location.tableId)
       && canAccessActiveOrder(commande)
-      && !['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(String(commande.statut).toUpperCase())
+      && !isClosedBarOrder(commande.statut)
     ));
-    setIsAppendingToActiveOrder(!isEditingOrder && location.kind === 'table'
+    setIsAppendingToActiveOrder(!forceNewOrder && !isEditingOrder && location.kind === 'table'
       && (['OCCUPEE', 'EN_COURS'].includes(String(tableStatus || '').toUpperCase()) || hasAccessibleActiveOrder));
     setIsLocationSelectionOpen(false);
     setIsModalOpen(true);
@@ -555,12 +633,18 @@ export const BarCommandeView: React.FC<Props> = ({
     try {
       const order = await barService.getBarActiveOrderByTable(location.tableId);
       if (!order) {
+        const refreshedTables = await loadTables();
+        const refreshedTable = refreshedTables?.find((tableItem) => Number(tableItem.id) === Number(location.tableId));
+        if (refreshedTable && !['OCCUPEE', 'EN_COURS'].includes(String(refreshedTable.statut).toUpperCase())) {
+          setOccupiedTableDetails(null);
+          handleSelectLocation(location, true);
+          return;
+        }
         setOccupiedTableDetails({
           tableLabel: location.label,
           isLoading: false,
           error: 'Aucune commande active n’est associée à cette table. Actualisez son état puis réessayez.',
         });
-        void loadTables();
         return;
       }
       if (Number(order.table_id) !== Number(location.tableId)) {
@@ -594,6 +678,9 @@ export const BarCommandeView: React.FC<Props> = ({
             nom: item.nom || item.product_nom,
             quantite: Number(item.quantite) || 1,
             prix: Number(item.prix) || 0,
+            prix_catalogue: Number(item.prix_catalogue ?? item.prix) || 0,
+            categorie: item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie,
+            offert: Number(item.prix) === 0 && isAccompanimentCategory(item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie),
           })),
         };
         handleOpenEditModal(editableOrder);
@@ -701,40 +788,44 @@ export const BarCommandeView: React.FC<Props> = ({
     const sourceModule = cocktail.source_module || 'BAR';
     const productId = cocktail.restaurant_product_id ?? cocktail.id;
     setSelectedItems((prev) => {
+      const isAccompaniment = isAccompanimentCategory(cocktail.categorie);
+      const offert = isAccompaniment && hasOrderedNonAccompaniment(prev);
       const existing = prev.find((item) => item.nom === cocktail.nom
         && (item.source_module || 'BAR') === sourceModule
-        && Number(item.product_id) === productId);
+        && Number(item.product_id) === productId
+        && (!isAccompaniment || Boolean((item as typeof item & { offert?: boolean }).offert) === offert));
       if (existing) {
-        return prev.map((item) =>
-          item === existing ? { ...item, quantite: item.quantite + 1, prix: cocktail.prix } : item
-        );
+        return applyAccompanimentPricing(prev.map((item) =>
+          item === existing ? { ...item, quantite: item.quantite + 1 } : item
+        ));
       }
-      return [...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, prix: cocktail.prix }];
+      const price = Number(cocktail.prix) || 0;
+      return applyAccompanimentPricing([...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: cocktail.categorie, offert }]);
     });
   };
 
   const handleUpdateItemQuantity = (index: number, delta: number) => {
-    setSelectedItems((prev) =>
+    setSelectedItems((prev) => applyAccompanimentPricing(
       prev.flatMap((item, itemIndex) => {
         if (itemIndex !== index) return [item];
         const nextQuantity = item.quantite + delta;
         return nextQuantity > 0 ? [{ ...item, quantite: nextQuantity }] : [];
       })
-    );
+    ));
   };
 
   const handleSetItemQuantity = (index: number, value: number) => {
-    setSelectedItems((prev) =>
+    setSelectedItems((prev) => applyAccompanimentPricing(
       prev.flatMap((item, itemIndex) => {
         if (itemIndex !== index) return [item];
         const nextQuantity = Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
         return [{ ...item, quantite: nextQuantity }];
       })
-    );
+    ));
   };
 
   const handleRemoveItem = (index: number) => {
-    setSelectedItems((prev) => prev.filter((_, itemIndex) => itemIndex !== index));
+    setSelectedItems((prev) => applyAccompanimentPricing(prev.filter((_, itemIndex) => itemIndex !== index)));
   };
 
   const isPokerLocation = selectedLocation?.label === 'Pocker gratuit' || selectedLocation?.label?.toUpperCase().includes('POKER') || selectedLocation?.label?.toUpperCase().includes('POCKER');
@@ -895,7 +986,17 @@ export const BarCommandeView: React.FC<Props> = ({
       return null;
     }).find(Boolean);
     if (stockIssue) {
-      setFeedback({ type: 'error', message: stockIssue });
+      const rejectedItem = selectedItems.find((item) => stockIssue.toLocaleLowerCase('fr-FR').includes(item.nom.toLocaleLowerCase('fr-FR')));
+      if (rejectedItem) {
+        const rejectedKey = getProductKey(rejectedItem.source_module || 'BAR', Number(rejectedItem.product_id || 0));
+        setSelectedItems((items) => items.filter((item) => getProductKey(item.source_module || 'BAR', Number(item.product_id || 0)) !== rejectedKey));
+      }
+      if (!isEditingOrder && !isAppendingToActiveOrder) {
+        if (draftKey) {
+          try { localStorage.removeItem(draftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
+        }
+      }
+      setFeedback({ type: 'error', message: `${stockIssue} Article retiré du ticket ; les autres articles sont conservés.` });
       return;
     }
 
@@ -945,12 +1046,29 @@ export const BarCommandeView: React.FC<Props> = ({
     } catch (error) {
       console.error('Erreur commande bar:', error);
       const apiError = error as { response?: { data?: { error?: { message?: string } } }; message?: string };
+      const errorMessage = apiError.response?.data?.error?.message || apiError.message || '';
+      const stockRejected = /stock(?:\s+cuisine)?\s+(insuffisant|introuvable)/i.test(errorMessage);
+      const unavailableId = errorMessage.match(/(?:produit|boisson)\s+#(\d+)/i)?.[1];
+      const unavailableName = errorMessage.match(/stock\s+insuffisant\s+pour\s+(.+?)(?:\.\s*Disponible|\s*:\s*\d|\.$|$)/i)?.[1]?.trim().replace(/[«»"']/g, '');
+      const rejectedItem = selectedItems.find((item) => (
+        (unavailableId && [item.product_id, item.source_product_id].some((id) => String(id) === unavailableId))
+        || (unavailableName && item.nom.toLocaleLowerCase('fr-FR').includes(unavailableName.toLocaleLowerCase('fr-FR')))
+      ));
+      if (stockRejected && rejectedItem) {
+        if (!isEditingOrder && !isAppendingToActiveOrder && draftKey) {
+          try { localStorage.removeItem(draftKey); } catch { /* Le ticket refusé reste vide en mémoire. */ }
+        }
+        const rejectedKey = getProductKey(rejectedItem.source_module || 'BAR', Number(rejectedItem.product_id || rejectedItem.source_product_id || 0));
+        setSelectedItems((items) => items.filter((item) => getProductKey(item.source_module || 'BAR', Number(item.product_id || item.source_product_id || 0)) !== rejectedKey));
+        setFeedback({ type: 'error', message: `${errorMessage} Article retiré du ticket ; les autres articles sont conservés.` });
+        return;
+      }
       const fallbackMessage = isEditingOrder
         ? "La commande n'a pas pu être modifiée. Vérifiez les données puis réessayez."
         : isAppendingToActiveOrder
           ? "Les articles n'ont pas pu être ajoutés au ticket actif. Vérifiez la commande puis réessayez."
         : "La commande n'a pas pu être créée. Vérifiez les données puis réessayez.";
-      setFeedback({ type: 'error', message: apiError.response?.data?.error?.message || apiError.message || fallbackMessage });
+      setFeedback({ type: 'error', message: errorMessage || fallbackMessage });
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -1143,7 +1261,7 @@ export const BarCommandeView: React.FC<Props> = ({
       key: 'items',
       label: 'Articles',
       render: (commande: BarCommande) => (
-        <div>
+        <button type="button" onClick={() => setDetailsOrder(commande)} aria-label={`Afficher les articles de la commande ${commande.id}`} className="block w-full cursor-pointer rounded-md text-left hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
           {commande.items.length === 0 ? (
             <span className="text-sm text-slate-500">—</span>
           ) : (
@@ -1156,7 +1274,7 @@ export const BarCommandeView: React.FC<Props> = ({
               {commande.items.length > 2 && <p className="text-xs text-slate-500">+{commande.items.length - 2} autres</p>}
             </>
           )}
-        </div>
+        </button>
       ),
     },
     {
@@ -1191,9 +1309,11 @@ export const BarCommandeView: React.FC<Props> = ({
       label: 'Actions',
       render: (commande: BarCommande) => {
         const isUpdating = updatingId === commande.id;
+        const isOnOccupiedTable = Number(commande.table) > 0 && !['Encaissée', 'Annulée'].includes(commande.statut);
+        const canManageOccupiedTable = userIsAdmin || !isOnOccupiedTable || ownsOrder(commande);
         return (
           <>
-            {canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
+            {canManageOccupiedTable && canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -1204,7 +1324,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 aria-label={`Modifier la commande ${commande.id}`}
               />
             )}
-            {canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête'].includes(commande.statut) && (
+            {canManageOccupiedTable && canModifyCommande && !userIsCashier && ['En attente', 'En préparation', 'Prête'].includes(commande.statut) && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -1263,7 +1383,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Servir'}
               </Button>
             )}
-            {canEncaisser && (commande.statut === 'Servie' || userIsCashier && commande.statut === 'En préparation') && !isChambreOrder(commande) && (
+            {canEncaisser && commande.statut === 'Servie' && !isChambreOrder(commande) && (
               <Button
                 type="button"
                 size="sm"
@@ -1290,8 +1410,8 @@ export const BarCommandeView: React.FC<Props> = ({
     },
   ];
 
-  const displayedCommandes = localCommandes.filter((commande) => commande.statut !== 'Encaissée');
-  const activeCommandes = displayedCommandes.filter((commande) => commande.statut !== 'Annulée');
+  const displayedCommandes = localCommandes.filter((commande) => !['Encaissée', 'Annulée'].includes(commande.statut));
+  const activeCommandes = displayedCommandes;
   const filteredCommandes = displayedCommandes.filter((commande) => {
     const query = commandeSearchTerm.trim().toLocaleLowerCase('fr-FR');
     if (!query) return true;
@@ -1319,7 +1439,7 @@ export const BarCommandeView: React.FC<Props> = ({
     const [category, subcategory] = (cocktail.categorie || 'Autres').split(/\s*(?:>|\/|\|)\s*/).map((part) => part.trim());
     return { category: category || 'Autres', subcategory: subcategory || '' };
   };
-  const menuCategories = ['Toutes', ...Array.from(new Set(cocktails.map((cocktail) => menuParts(cocktail).category)))];
+  const menuCategories = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => menuParts(cocktail).category), 'Accompagnements']))];
   const menuSubcategories = ['Toutes', ...Array.from(new Set(cocktails.filter((cocktail) => menuCategory === 'Toutes' || menuParts(cocktail).category === menuCategory).map((cocktail) => menuParts(cocktail).subcategory).filter(Boolean)))];
   const menuItems = filteredCocktails.filter((cocktail) => {
     const parts = menuParts(cocktail);
@@ -1408,7 +1528,7 @@ export const BarCommandeView: React.FC<Props> = ({
               const activeTableOrder = location.kind === 'table'
                 ? localCommandes.find((commande) => (
                   Number(commande.table) === Number(location.tableId)
-                  && !['ENCAISSEE', 'CLOTUREE', 'ANNULEE'].includes(String(commande.statut).toUpperCase())
+                  && !isClosedBarOrder(commande.statut)
                 ))
                 : undefined;
               const isOwnedActiveOrder = activeTableOrder !== undefined
@@ -1417,8 +1537,16 @@ export const BarCommandeView: React.FC<Props> = ({
                 && ownsOrder(activeTableOrder);
               const isOccupied = location.kind === 'table'
                 && (['OCCUPEE', 'EN_COURS'].includes(status) || Boolean(activeTableOrder));
+              const tableOwner = location.kind === 'table' ? occupiedTableOwners[location.tableId] : undefined;
+              const ownsOccupiedOrder = Boolean((activeTableOrder && ownsOrder(activeTableOrder)) || (tableOwner?.createdBy && Number(tableOwner.createdBy) === Number(currentUserId)));
+              const canAccessOccupiedTable = userIsAdmin || ownsOccupiedOrder;
+              const creatorRole = String(activeTableOrder?.creator_role || tableOwner?.role || '').toLowerCase();
+              const creatorStyle = BAR_STAFF_ROLE_STYLES[creatorRole] || DEFAULT_BAR_STAFF_STYLE;
+              const creatorName = [activeTableOrder?.creator_prenom, activeTableOrder?.creator_nom].filter(Boolean).join(' ').trim() || tableOwner?.name || '';
               const isCurrentOrderTable = location.kind === 'table' && Number(location.tableId) === Number(editingOrderTableId);
-              const isUnavailable = status === 'HORS_SERVICE' || (isOccupied && !isCurrentOrderTable && isEditingOrder);
+              const isUnavailable = status === 'HORS_SERVICE'
+                || (isOccupied && !canAccessOccupiedTable)
+                || (isOccupied && !isCurrentOrderTable && isEditingOrder);
               const statusLabel = isOwnedActiveOrder && !isEditingOrder
                 ? 'Ajouter au ticket'
                 : isCurrentOrderTable
@@ -1435,6 +1563,7 @@ export const BarCommandeView: React.FC<Props> = ({
                   key={location.kind === 'table' ? location.tableId : location.label}
                   type="button"
                   disabled={isRefreshingTables || tableRefreshFailed || isUnavailable}
+                  title={isOccupied && !canAccessOccupiedTable ? 'Table occupée : accès réservé au responsable ou à l’administrateur' : undefined}
                   onClick={() => {
                     if (isOccupied && location.kind === 'table' && !isEditingOrder) {
                       void handleShowOccupiedTable(location);
@@ -1442,15 +1571,44 @@ export const BarCommandeView: React.FC<Props> = ({
                     }
                     handleSelectLocation(location);
                   }}
-                  aria-label={location.kind === 'table' ? `${location.label}, ${statusLabel}` : location.label}
-                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isUnavailable ? 'cursor-not-allowed border-red-500/30 bg-red-500/10 text-red-400' : isOwnedActiveOrder && !isEditingOrder ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 text-violet-300 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}
+                  aria-label={location.kind === 'table' ? `${location.label}, ${statusLabel}${isOccupied && creatorName ? `, occupée par ${creatorName}${creatorRole ? `, ${creatorStyle.label}` : ''}` : ''}` : location.label}
+                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold text-primary transition ${isOccupied ? creatorStyle.tile : isUnavailable ? 'border-red-500/30 bg-red-500/10' : status === 'RESERVEE' ? 'border-violet-500/40 bg-violet-500/10 hover:border-violet-400' : location.kind === 'table' ? 'border-base bg-surface-2 hover:border-accent hover:bg-accent/10' : 'border-amber-500/40 bg-amber-500/10'} ${isUnavailable ? 'cursor-not-allowed opacity-60' : ''}`}
                 >
                   <span>{location.label}</span>
                   {location.kind === 'table' && <span className="mt-1 block text-[10px]">{statusLabel}</span>}
+                  {isOccupied && <span className="mt-1 max-w-full truncate text-[9px] font-medium text-primary">{creatorName || 'Responsable non identifié'}{creatorRole ? ` · ${creatorStyle.label}` : ''}</span>}
                 </button>
               );
             })}
+            {userIsAdmin && <button type="button" onClick={() => {
+              const nextNumber = Math.max(16, ...tables.map((tableItem) => Number(String(tableItem.numero).replace(/^TB?/i, '')) || 0)) + 1;
+              setNewTableNumber(`T${nextNumber}`);
+              setNewTableCapacity('4');
+              setCreateTableError('');
+              setShowCreateTableForm((visible) => !visible);
+            }} className="flex min-h-16 flex-col items-center justify-center rounded-lg border border-dashed border-accent/50 bg-accent/5 px-2 py-2 text-center text-xs font-semibold text-accent transition hover:bg-accent/10">
+              <Plus size={18} /><span className="mt-1">Créer une table</span>
+            </button>}
           </div>
+          {!userIsAdmin && (
+            <p className="text-xs text-muted">Une table occupée est accessible à son responsable et à l’administrateur.</p>
+          )}
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted" aria-label="Légende des couleurs du personnel">
+            {[
+              ['Hôtesse', 'bg-emerald-400'], ['Caissier', 'bg-red-400'],
+              ['Barman', 'bg-violet-400'], ['Water', 'bg-cyan-400'], ['Manager', 'bg-amber-400'],
+              ['Admin', 'bg-slate-400'],
+            ].map(([label, colorClass]) => (
+              <span key={label} className="inline-flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${colorClass}`} />{label}</span>
+            ))}
+          </div>
+          {showCreateTableForm && userIsAdmin && <form onSubmit={(event) => void handleCreateBarTable(event)} className="grid grid-cols-1 gap-3 rounded-lg border border-accent/30 bg-surface-2 p-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+            <label className="block text-xs text-secondary">Numéro de table<input autoFocus value={newTableNumber} onChange={(event) => setNewTableNumber(event.target.value)} maxLength={30} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" placeholder="T17" /></label>
+            <label className="block text-xs text-secondary">Nombre de places<input type="number" min="1" step="1" value={newTableCapacity} onChange={(event) => setNewTableCapacity(event.target.value)} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" /></label>
+            <Button type="submit" size="sm" disabled={isCreatingTable}>{isCreatingTable ? 'Création…' : 'Enregistrer'}</Button>
+            <Button type="button" variant="secondary" size="sm" disabled={isCreatingTable} onClick={() => setShowCreateTableForm(false)}>Annuler</Button>
+            {createTableError && <p role="alert" className="text-xs text-red-400 sm:col-span-4">{createTableError}</p>}
+          </form>}
           <Button variant="danger" size="sm" type="button" onClick={handleCancelLocationSelection} className="w-auto self-end rounded-md px-3 py-1.5">
             Annuler
           </Button>
@@ -1470,7 +1628,7 @@ export const BarCommandeView: React.FC<Props> = ({
             {occupiedTableDetails.creatorName && (
               <>
                 <div className="rounded-lg border border-base bg-surface-2 p-3">
-                  <p className="text-xs text-muted">Serveur</p>
+                  <p className="text-xs text-muted">Responsable</p>
                   <p className="mt-1 font-semibold text-primary">{occupiedTableDetails.creatorName}</p>
                 </div>
                 {occupiedTableDetails.status && (
@@ -1704,7 +1862,7 @@ export const BarCommandeView: React.FC<Props> = ({
               <div className="bar-order-ticket-items space-y-2">
                 {selectedItems.map((item, index) => (
                   <div key={`${item.nom}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base bg-surface-2 px-3 py-2 text-xs">
-                    <span className="min-w-0 flex-1 truncate text-secondary">{item.nom}</span>
+                    <span className="min-w-0 flex-1 truncate text-secondary">{item.nom}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-400">({item.prix === 0 ? 'offert avec le plat' : 'payant seul'})</span> : null}</span>
                     <div className="flex items-center gap-2">
                       {canAdjustTicketQuantity ? (
                         <div className="flex items-center gap-1 rounded-lg border border-base bg-surface px-2 py-1">
@@ -1784,6 +1942,7 @@ export const BarCommandeView: React.FC<Props> = ({
                     return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} className={`bar-order-product ${unavailable ? 'is-unavailable' : ''}`}>
                       <span className="bar-order-product-info">
                         <span className="bar-order-product-name">{cocktail.nom}</span>
+                        {isAccompanimentCategory(cocktail.categorie) && <span className="bar-order-product-stock">Accompagnement · offert avec un plat, payant seul</span>}
                         {!isRestaurantMenuItem && !isSpecialBillardItem && <span className="bar-order-product-stock">{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>}
                         <span className="bar-order-product-price">{formatCurrency(cocktail.prix)}</span>
                       </span>
@@ -1819,6 +1978,21 @@ export const BarCommandeView: React.FC<Props> = ({
         onClose={() => setPaymentOrder(null)}
         onConfirm={handleConfirmPayment}
       />
+
+      <Modal isOpen={detailsOrder !== null} onClose={() => setDetailsOrder(null)} title={`Commande #${detailsOrder?.id ?? ''} · Détail des articles`} size="md">
+        <div className="space-y-3">
+          {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => (
+            <div key={`${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
+              <p className="min-w-0 font-medium text-primary">{item.nom}</p>
+              <div className="shrink-0 text-right">
+                <p className="text-sm text-secondary">× {item.quantite}</p>
+                <p className="font-semibold text-primary">{formatCurrency(Number(item.prix) * Number(item.quantite))}</p>
+              </div>
+            </div>
+          )) : <p className="text-sm text-secondary">Aucun article dans cette commande.</p>}
+          {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.total)}</span></div>}
+        </div>
+      </Modal>
 
       <Modal isOpen={pendingDeleteOrder !== null} onClose={() => setPendingDeleteOrder(null)} title="Confirmer la suppression" size="sm">
         <div className="space-y-5">

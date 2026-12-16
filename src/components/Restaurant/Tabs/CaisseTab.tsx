@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CaisseManager } from '../../StockManager';
 import { RestaurantPaymentModal, type RestaurantPaymentAllocation } from '../Modals/RestaurantPaymentModal';
+import { Button, Modal, Select } from '../../UI';
+import { formatCurrency } from '../../../utils/data';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
 import * as restaurantService from '../../../services/restaurantService';
 import AuthService from '../../../services/authService';
-import { isAdmin, isManager } from '../../../utils/permissions';
+import { isAdmin, isCashier, isManager } from '../../../utils/permissions';
+import type { RestaurantHistoryPayment } from '../../../types/restaurant';
 
 interface CaisseTabProps {
   orders?: any[];
@@ -19,9 +22,66 @@ interface CaisseTabProps {
 
 export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onCloseAllOrders, onRefresh, onInvoice }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
+  const [correctionOrderId, setCorrectionOrderId] = useState<number | null>(null);
+  const [orderPayments, setOrderPayments] = useState<RestaurantHistoryPayment[]>([]);
+  const [selectedPaymentId, setSelectedPaymentId] = useState<number | null>(null);
+  const [correctionMethod, setCorrectionMethod] = useState('ESPECES');
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const [isLoadingPayments, setIsLoadingPayments] = useState(false);
+  const [isCorrecting, setIsCorrecting] = useState(false);
   const [hiddenOrderIds, setHiddenOrderIds] = useState<number[]>([]);
   const currentUser = AuthService.getCurrentUser();
   const canDeleteSales = isAdmin(currentUser) || isManager(currentUser);
+  const canCorrectPayments = isAdmin(currentUser) || isCashier(currentUser);
+
+  const openPaymentCorrection = async (orderId: number) => {
+    setIsLoadingPayments(true);
+    setCorrectionError(null);
+    setOrderPayments([]);
+    setSelectedPaymentId(null);
+    try {
+      const order = orders.find((item) => Number(item.id) === orderId);
+      const start = order?.created_at ? new Date(order.created_at) : new Date();
+      const dateFrom = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+      const now = new Date();
+      const dateTo = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const response = await restaurantService.getHistoryTotal(dateFrom, dateTo);
+      if (!response.success) throw new Error(response.message || 'Impossible de charger les paiements.');
+      const editable = (response.data?.paid_orders || []).filter((payment) => Number(payment.order_id) === orderId && payment.can_correct);
+      if (!editable.length) throw new Error('Aucun paiement actif ne peut être modifié pour cette commande.');
+      setOrderPayments(editable);
+      setSelectedPaymentId(editable[0].payment_id);
+      setCorrectionMethod(editable[0].moyen_paiement || 'ESPECES');
+      setCorrectionReason('');
+      setCorrectionOrderId(orderId);
+    } catch (loadError) {
+      setCorrectionError(loadError instanceof Error ? loadError.message : 'Impossible de charger les paiements.');
+      setCorrectionOrderId(orderId);
+    } finally {
+      setIsLoadingPayments(false);
+    }
+  };
+
+  const selectedPayment = orderPayments.find((payment) => payment.payment_id === selectedPaymentId) || null;
+  const submitPaymentCorrection = async () => {
+    if (!selectedPayment || !correctionReason.trim()) return;
+    setIsCorrecting(true);
+    setCorrectionError(null);
+    try {
+      const response = await restaurantService.correctPayment(selectedPayment.payment_id, {
+        moyen_paiement: correctionMethod,
+        motif: correctionReason,
+      });
+      if (!response.success) throw new Error(response.message || 'La correction n’a pas été confirmée.');
+      setCorrectionOrderId(null);
+      await onRefresh?.();
+    } catch (error: any) {
+      setCorrectionError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'La correction n’a pas pu être enregistrée.');
+    } finally {
+      setIsCorrecting(false);
+    }
+  };
 
   useEffect(() => {
     void restaurantService.getHiddenRestaurantOrderIds().then(setHiddenOrderIds).catch((error) => {
@@ -73,6 +133,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
     statut: order.statut,
     created_at: order.created_at,
     moyen_paiement: order.moyen_paiement,
+    payments: order.payments,
     items: (order.items || []).map((item: any) => ({
       nom: item.product_nom || item.product?.nom || `Article #${item.product_id}`,
       quantite: item.quantite,
@@ -90,6 +151,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         gradient="from-accent to-accent-2"
         allOrders={allOrders}
         onHideOrder={canDeleteSales ? hideOrder : undefined}
+        onCorrectOrderPayment={canCorrectPayments ? openPaymentCorrection : undefined}
         pendingOrders={orders.filter((order) => order.statut === 'SERVIE').map((order) => ({
           id: Number(order.id),
           client: getOrderClientName(order),
@@ -114,6 +176,25 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         onClose={() => setPaymentOrderId(null)}
         onConfirm={async (orderId, payments) => { await onPayment?.(orderId, payments); }}
       />
+      <Modal isOpen={correctionOrderId !== null} onClose={() => { if (!isCorrecting && !isLoadingPayments) setCorrectionOrderId(null); }} title={`Modifier le mode de paiement — commande #${correctionOrderId ?? ''}`} size="sm">
+        <div className="space-y-4">
+          {isLoadingPayments ? <p className="text-sm text-secondary">Chargement des paiements...</p> : orderPayments.length > 1 && (
+            <Select label="Paiement à corriger" value={String(selectedPaymentId ?? '')} onChange={(event) => {
+              const payment = orderPayments.find((item) => item.payment_id === Number(event.target.value));
+              setSelectedPaymentId(payment?.payment_id ?? null);
+              setCorrectionMethod(payment?.moyen_paiement || 'ESPECES');
+            }} options={orderPayments.map((payment) => ({ value: String(payment.payment_id), label: `#${payment.payment_id} · ${formatCurrency(payment.montant)} · ${payment.moyen_paiement || 'Mode inconnu'}` }))} />
+          )}
+          {selectedPayment && <p className="text-sm text-secondary">Montant conservé : {formatCurrency(selectedPayment.montant)}.</p>}
+          {selectedPayment && <Select label="Mode de paiement correct" value={correctionMethod} onChange={(event) => setCorrectionMethod(event.target.value)} options={[
+            { value: 'ESPECES', label: 'Espèces' }, { value: 'TPE', label: 'TPE' }, { value: 'MVOLA', label: 'MVola' },
+            { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'GRATUIT', label: 'Gratuit' },
+          ]} />}
+          {selectedPayment && <label className="block text-xs text-secondary"><span className="mb-1 block font-medium">Motif obligatoire</span><textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} maxLength={500} rows={3} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>}
+          {correctionError && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{correctionError}</p>}
+          {!isLoadingPayments && <div className="flex gap-3"><Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setCorrectionOrderId(null)} className="flex-1">Annuler</Button><Button type="button" disabled={isCorrecting || !selectedPayment || !correctionReason.trim() || correctionMethod === selectedPayment.moyen_paiement} onClick={() => void submitPaymentCorrection()} className="flex-1">{isCorrecting ? 'Enregistrement...' : 'Confirmer'}</Button></div>}
+        </div>
+      </Modal>
     </div>
   );
 };

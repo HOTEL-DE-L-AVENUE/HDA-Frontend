@@ -48,6 +48,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   onMoveOrder
 }) => {
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
+  const [detailsOrder, setDetailsOrder] = useState<Order | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [tableFilter, setTableFilter] = useState('');
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
@@ -56,6 +57,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
   const canServeOrder = canServeRestaurantOrder(currentUser);
+  const canMarkOrderReady = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
   const canPrintOrderTicket = role !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
@@ -86,6 +88,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       ? `${getRestaurantTableLabel(tableNumber)}${isVipRestaurantTable(tableNumber) ? ' · VIP' : ''}`
       : order.table_id || 'N/A';
   };
+  const hasPendingKitchenItems = (order: Order) => (order.items || []).some((item) =>
+    Boolean(Number(item.envoyer_en_cuisine)) && item.statut_cuisine !== 'PRETE'
+  );
   const handlePrintOrder = (order: Order) => {
     printOrderTicket({
       module: 'RESTAURANT',
@@ -116,7 +121,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       );
     }},
     { key: 'items', label: 'Articles', render: (order: Order) => (
-      <div>
+      <button type="button" onClick={() => setDetailsOrder(order)} aria-label={`Afficher les articles de la commande ${order.id}`} className="block w-full cursor-pointer text-left rounded-md hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
         {!order.items || order.items.length === 0 ? (
           <span className="text-muted text-sm">—</span>
         ) : (
@@ -135,7 +140,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
             📝 {order.notes}
           </p>
         )}
-      </div>
+      </button>
     )},
     { key: 'montant', label: 'Montant', render: (order: Order) => (
       <span className="text-accent font-bold">{formatCurrency(order.montant_total)}</span>
@@ -163,6 +168,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
         {canStartOrder && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
+        )}
+        {canMarkOrderReady && order.statut === 'EN_COURS' && (isAdmin(currentUser) || !hasPendingKitchenItems(order)) && (
+          <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'PRETE')}>Marquer prête</Button>
         )}
         {canServeOrder && order.statut === 'PRETE' && (
           <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'SERVIE')}>Servir</Button>
@@ -205,7 +213,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
   // Tri des commandes : les plus récentes (plus grandes dates/IDs) en premier
   const activeOrders = orders.filter((order) => {
-    if (['PAYE', 'PAYEE'].includes(order.statut)) return false;
+    if (['PAYE', 'PAYEE', 'ANNULEE'].includes(String(order.statut).toUpperCase())) return false;
     return !tableFilter || String(order.table_id ?? order.table?.id ?? 0) === tableFilter;
   });
   const sortedOrders = [...activeOrders].sort((a, b) => {
@@ -241,6 +249,28 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       <div className="overflow-x-auto">
         <DataTable data={data} columns={columns as any} />
       </div>
+
+      <Modal isOpen={detailsOrder !== null} onClose={() => setDetailsOrder(null)} title={`Commande #${detailsOrder?.id ?? ''} · Détail des articles`} size="md">
+        <div className="space-y-3">
+          {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => {
+            const name = item.product_nom || item.product?.nom || products.find((product) => product.id === item.product_id)?.nom || `Article #${item.product_id}`;
+            return (
+              <div key={item.id ?? `${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="font-medium text-primary">{name}</p>
+                  {item.cuisson && <p className="mt-1 text-xs text-secondary">Cuisson : {item.cuisson}</p>}
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm text-secondary">× {item.quantite}</p>
+                  <p className="font-semibold text-primary">{formatCurrency(Number(item.prix_unitaire) * Number(item.quantite))}</p>
+                </div>
+              </div>
+            );
+          }) : <p className="text-sm text-secondary">Aucun article dans cette commande.</p>}
+          {detailsOrder?.notes && <p className="rounded-lg bg-surface-2 p-3 text-sm italic text-secondary">Note : {detailsOrder.notes}</p>}
+          {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>}
+        </div>
+      </Modal>
 
       <Modal isOpen={movingOrder !== null} onClose={() => setMovingOrder(null)} title="Changer l'emplacement" size="sm">
         <div className="grid grid-cols-3 gap-2">

@@ -482,6 +482,13 @@ interface CaisseManagerProps {
     total: number;
     statut?: string;
     moyen_paiement?: string;
+    payments?: Array<{
+      id?: number;
+      moyen_paiement: string;
+      montant: number;
+      is_reversed?: boolean;
+      reversal_of_payment_id?: number | null;
+    }>;
     montant_paye?: number;
     solde_restant?: number;
     created_at?: string;
@@ -493,6 +500,7 @@ interface CaisseManagerProps {
   onRefresh?: () => Promise<void> | void;
   onCreateBarOrder?: () => void;
   onHideOrder?: (orderId: number) => Promise<void> | void;
+  onCorrectOrderPayment?: (orderId: number) => Promise<void> | void;
   onHideHotelSale?: (transaction: { reference_id: number | null; ref_flux_global: string | null }) => Promise<void> | void;
 }
 
@@ -536,7 +544,7 @@ const isServedOrder = (order: { statut?: string }) => (order.statut || '')
   .trim()
   .toUpperCase() === 'SERVIE';
 
-export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onHideHotelSale }) => {
+export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
   const [showModal, setShowModal] = useState(false);
   const [orderToHide, setOrderToHide] = useState<number | null>(null);
@@ -567,6 +575,26 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const nextUnpaidOrder = unpaidOrders[0];
   const nextUnpaidOrderCanBePaid = nextUnpaidOrder ? isServedOrder(nextUnpaidOrder) : false;
   const paymentOrder = allOrders.find((order) => order.id === paymentOrderId) ?? null;
+  const getOrderPaymentDetails = (order: NonNullable<CaisseManagerProps['allOrders']>[number]) => {
+    const labels: Record<string, string> = {
+      ESPECES: 'Espèces', CREDIT: 'Crédit', TPE: 'TPE',
+      ORANGE_MONEY: 'Orange Money', MVOLA: 'MVola', GRATUIT: 'Gratuit',
+    };
+    const totals = new Map<string, number>();
+    (order.payments || [])
+      .filter((payment) => Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id)
+      .forEach((payment) => {
+        const method = String(payment.moyen_paiement || '').toUpperCase();
+        if (method) totals.set(method, (totals.get(method) || 0) + Number(payment.montant));
+      });
+    if (totals.size) {
+      return [...totals.entries()]
+        .map(([method, amount]) => `${labels[method] || method} ${formatCurrency(amount)}`)
+        .join(' · ');
+    }
+    const legacyMethod = String(order.moyen_paiement || '').toUpperCase();
+    return legacyMethod && legacyMethod !== 'MIXTE' ? labels[legacyMethod] || order.moyen_paiement : '';
+  };
   // const isHebergement = module === 'hebergement'; // COMMENTED OUT
   const isHebergement = false; // Disabled
   const isHotel = module === 'hotel';
@@ -1456,6 +1484,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                       Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : isBar ? 'Client : ' : ''}{order.client || 'Client anonyme'}
                     </p>
                     <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : 'Vente Restaurant'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
+                    {isPaidOrder(order) && getOrderPaymentDetails(order) && <p className="mt-1 text-xs text-slate-400">Paiement : {getOrderPaymentDetails(order)}</p>}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -1468,6 +1497,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                   >
                     <Printer size={14} />
                   </button>
+                  {isRestaurant && onCorrectOrderPayment && isPaidOrder(order) && (
+                    <button type="button" onClick={() => void onCorrectOrderPayment(order.id)} className="text-xs text-accent hover:underline">
+                      Modifier le mode de paiement
+                    </button>
+                  )}
                   {isRestaurant && onHideOrder && isPaidOrder(order) && (
                     <button type="button" onClick={() => setOrderToHide(order.id)} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer des historiques liés" aria-label={`Supprimer la commande ${order.id} des historiques liés`}>
                       <Trash2 size={14} />

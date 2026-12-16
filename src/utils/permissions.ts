@@ -171,7 +171,7 @@ export function isCashier(userOrRole?: { role?: string } | string | null): boole
 
 export function canStartRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
-  return ['admin', 'manager', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+  return ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
 }
 
 export function canServeRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {

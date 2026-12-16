@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useHDA } from '../context/HDAContext';
 import { formatCurrency, formatDate } from '../utils/data';
 import { openPrintWindow, printOrderInvoice } from '../utils/thermalPrint';
-import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2 } from 'lucide-react';
+import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2, Plus } from 'lucide-react';
 
 // Composants du module Restaurant
 import { RestaurantHeader } from '../components/Restaurant/Entete/RestaurantHeader';
@@ -49,7 +49,19 @@ const RESTAURANT_ORDER_STATUS_LABELS: Record<string, string> = {
   PRETE: 'Prête',
   SERVIE: 'Servie',
 };
-
+const RESTAURANT_STAFF_ROLE_STYLES: Record<string, { label: string; tile: string }> = {
+  hotesse: { label: 'Hôtesse', tile: 'border-emerald-600 bg-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/50' },
+  serveur: { label: 'Serveur', tile: 'border-emerald-600 bg-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/50' },
+  caisse: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  caissier: { label: 'Caissier', tile: 'border-red-600 bg-red-500/40 hover:border-red-500 hover:bg-red-500/50' },
+  cuisine: { label: 'Cuisine', tile: 'border-orange-600 bg-orange-500/40 hover:border-orange-500 hover:bg-orange-500/50' },
+  manager: { label: 'Manager', tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50' },
+  admin: { label: 'Administrateur', tile: 'border-slate-500 bg-slate-400/40 hover:border-slate-400 hover:bg-slate-400/50' },
+};
+const DEFAULT_RESTAURANT_STAFF_STYLE = {
+  label: 'Personnel',
+  tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50',
+};
 interface OccupiedTableOrderDetails {
   tableLabel: string;
   creatorName: string | null;
@@ -86,8 +98,12 @@ const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaura
   const vipTables = apiTables.filter((table) =>
     isVipRestaurantTable(table.numero) && !standardTableIds.has(Number(table.id))
   ).map((table) => ({ ...table, id: Number(table.id) }));
+  const customTables = apiTables.filter((table) => {
+    const normalized = Number(normalizeTableNumber(table.numero));
+    return !isVipRestaurantTable(table.numero) && !(Number.isInteger(normalized) && normalized >= 1 && normalized <= RESTAURANT_TABLE_COUNT);
+  }).map((table) => ({ ...table, id: Number(table.id) }));
 
-  return [...standardTables, ...vipTables].sort(compareRestaurantTables);
+  return [...standardTables, ...vipTables, ...customTables].sort(compareRestaurantTables);
 };
 
 export const RestaurantPage: React.FC = () => {
@@ -106,6 +122,11 @@ export const RestaurantPage: React.FC = () => {
 
   // Données réelles (tables)
   const [tables, setTables] = useState<TableRestaurant[]>([]);
+  const [showCreateTableForm, setShowCreateTableForm] = useState(false);
+  const [newTableNumber, setNewTableNumber] = useState('T17');
+  const [newTableCapacity, setNewTableCapacity] = useState('4');
+  const [isCreatingTable, setIsCreatingTable] = useState(false);
+  const [createTableError, setCreateTableError] = useState('');
 
   // Données mockées (produits, commandes, clients) – à migrer plus tard
   const [products, setProducts] = useState<Product[]>([]);
@@ -148,6 +169,7 @@ export const RestaurantPage: React.FC = () => {
   const [tableOrderError, setTableOrderError] = useState<string | null>(null);
   const [tableOrderNotice, setTableOrderNotice] = useState<string | null>(null);
   const [occupiedTableOrderDetails, setOccupiedTableOrderDetails] = useState<OccupiedTableOrderDetails | null>(null);
+  const [occupiedTableOwners, setOccupiedTableOwners] = useState<Record<number, { name: string; role: string }>>({});
   const [showProductModal, setShowProductModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [pendingDeleteProduct, setPendingDeleteProduct] = useState<Product | null>(null);
@@ -190,13 +212,48 @@ export const RestaurantPage: React.FC = () => {
     }
   }, []);
 
+  useEffect(() => {
+    if (!showOrderLocationModal) return;
+    const occupiedTables = tables.filter((table) =>
+      ['OCCUPEE', 'EN_COURS'].includes(String(table.statut).toUpperCase())
+      || orders.some((order) => Number(order.table_id || order.table?.id) === Number(table.id)
+        && ACTIVE_RESTAURANT_ORDER_STATUSES.has(String(order.statut).toUpperCase()))
+    );
+    if (!occupiedTables.length) {
+      setOccupiedTableOwners({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(occupiedTables.map(async (table) => {
+      try {
+        const response = await restaurantService.getActiveOrderByTable(table.id);
+        const order = response.data;
+        const name = order && 'creator_prenom' in order
+          ? [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim()
+          : order && 'creator_name' in order ? String(order.creator_name || '').trim() : '';
+        const role = order && 'creator_role' in order ? String(order.creator_role || '') : '';
+        return [table.id, name ? { name, role } : null] as const;
+      } catch {
+        return [table.id, null] as const;
+      }
+    })).then((owners) => {
+      if (cancelled) return;
+      const next: Record<number, { name: string; role: string }> = {};
+      owners.forEach(([tableId, owner]) => { if (owner) next[tableId] = owner; });
+      setOccupiedTableOwners(next);
+    });
+    return () => { cancelled = true; };
+  }, [showOrderLocationModal, tables, orders]);
+
   const refreshRestaurantCatalog = useCallback(async () => {
     const requestVersion = ++catalogRequestVersion.current;
     const stockRequest = userIsServer || userIsCashier
       ? Promise.resolve([])
       : restaurantService.getStocks();
     const [productsRes, categoriesRes, stockRes, barProducts, alcoholProducts] = await Promise.all([
-      restaurantService.getProducts({ actif: true }),
+      // Charger aussi les produits inactifs pour qu'ils restent visibles dans la gestion du menu.
+      // Les écrans de commande filtrent eux-mêmes les produits actifs.
+      restaurantService.getProducts(),
       restaurantService.getCategories(),
       stockRequest,
       barService.getBarProducts(),
@@ -294,6 +351,32 @@ export const RestaurantPage: React.FC = () => {
     setOrderLocationRefreshFailed(false);
     setShowOrderLocationModal(true);
     void refreshOrderLocations();
+  };
+
+  const handleCreateRestaurantTable = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const numero = newTableNumber.trim();
+    const capacite = Number(newTableCapacity);
+    if (!numero || !Number.isInteger(capacite) || capacite < 1) {
+      setCreateTableError('Saisissez un numéro et une capacité entière supérieure à zéro.');
+      return;
+    }
+    if (tables.some((tableItem) => String(tableItem.numero).trim().toLowerCase() === numero.toLowerCase())) {
+      setCreateTableError('Ce numéro de table existe déjà.');
+      return;
+    }
+    setIsCreatingTable(true);
+    setCreateTableError('');
+    try {
+      await restaurantService.createTable({ numero, capacite, statut: 'LIBRE' });
+      await fetchTables();
+      setShowCreateTableForm(false);
+      setTableOrderNotice(`La table ${numero} a été créée.`);
+    } catch (error) {
+      setCreateTableError(error instanceof Error ? error.message : 'Impossible de créer cette table.');
+    } finally {
+      setIsCreatingTable(false);
+    }
   };
 
   const handleShowOccupiedTable = async (restaurantTable: TableRestaurant) => {
@@ -1069,6 +1152,10 @@ export const RestaurantPage: React.FC = () => {
               const isFree = normalizedTableStatus === 'LIBRE';
               const isOccupied = normalizedTableStatus === 'OCCUPEE'
                 || Boolean(activeTableOrder);
+              const tableOwner = occupiedTableOwners[restaurantTable.id];
+              const creatorRole = String(activeTableOrder?.creator_role || tableOwner?.role || '').toLowerCase();
+              const creatorStyle = RESTAURANT_STAFF_ROLE_STYLES[creatorRole] || DEFAULT_RESTAURANT_STAFF_STYLE;
+              const creatorName = [activeTableOrder?.creator_prenom, activeTableOrder?.creator_nom].filter(Boolean).join(' ').trim() || tableOwner?.name || '';
               const isUnavailable = normalizedTableStatus === 'HORS_SERVICE'
                 || (userIsServer && !isOwnedActiveOrder && !isOccupied && !isFree);
               const statusLabel = isOwnedActiveOrder
@@ -1092,15 +1179,25 @@ export const RestaurantPage: React.FC = () => {
                   }
                   void handleSelectOrderLocation(restaurantTable.id);
                 }}
-                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}, ${statusLabel}${isOccupied && userIsServer && !isOwnedActiveOrder ? ', cliquer pour voir le serveur' : ''}`}
-                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition ${isOwnedActiveOrder ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-500/20' : isOccupied ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20' : vipTable ? 'border-violet-400/40 bg-violet-400/10 text-violet-200 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 text-primary hover:border-accent hover:bg-accent/10'} ${isOccupied ? 'ring-1 ring-amber-400/40' : ''} ${isUnavailable ? 'cursor-not-allowed opacity-75' : ''}`}
+                aria-label={`Table ${getRestaurantTableLabel(restaurantTable.numero)}${vipTable ? ', VIP' : ''}, ${statusLabel}${isOccupied && creatorName ? `, occupée par ${creatorName}${creatorRole ? `, ${creatorStyle.label}` : ''}` : ''}`}
+                className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold text-primary transition ${isOccupied ? creatorStyle.tile : isOwnedActiveOrder ? 'border-emerald-600 bg-emerald-500/30 hover:border-emerald-500 hover:bg-emerald-500/40' : vipTable ? 'border-violet-400/40 bg-violet-400/10 hover:border-violet-300 hover:bg-violet-400/20' : 'border-base bg-surface-2 hover:border-accent hover:bg-accent/10'} ${isUnavailable ? 'cursor-not-allowed opacity-75' : ''}`}
               >
                 <span>{getRestaurantTableLabel(restaurantTable.numero)}</span>
                 {vipTable && <span className="mt-1 rounded-full bg-violet-300/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wide">VIP</span>}
                 <span className="mt-1 block text-[10px]">{statusLabel}</span>
+                {isOccupied && <span className="mt-1 block max-w-full truncate text-[9px] font-medium text-primary">{creatorName || 'Responsable non identifié'}{creatorRole ? ` · ${creatorStyle.label}` : ''}</span>}
               </button>
               );
             })}
+            {userIsAdmin && <button type="button" onClick={() => {
+              const nextNumber = Math.max(RESTAURANT_TABLE_COUNT, ...tables.map((tableItem) => Number(normalizeTableNumber(tableItem.numero)) || 0)) + 1;
+              setNewTableNumber(`T${nextNumber}`);
+              setNewTableCapacity('4');
+              setCreateTableError('');
+              setShowCreateTableForm((visible) => !visible);
+            }} className="flex min-h-16 flex-col items-center justify-center rounded-lg border border-dashed border-accent/50 bg-accent/5 px-2 py-2 text-center text-xs font-semibold text-accent transition hover:bg-accent/10">
+              <Plus size={18} /><span className="mt-1">Créer une table</span>
+            </button>}
             {tables.length === 0 && <p className="col-span-4 py-6 text-center text-xs text-muted">Aucune table disponible.</p>}
             {['Gratuit', 'Pocker gratuit', 'Chambre'].map((label) => (
               <button
@@ -1115,6 +1212,13 @@ export const RestaurantPage: React.FC = () => {
             ))}
           </div>
           {isLoadingTableOrder && <p role="status" className="text-sm text-secondary">Vérification de la commande en cours…</p>}
+          {showCreateTableForm && userIsAdmin && <form onSubmit={(event) => void handleCreateRestaurantTable(event)} className="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-accent/30 bg-surface-2 p-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+            <label className="block text-xs text-secondary">Numéro de table<input autoFocus value={newTableNumber} onChange={(event) => setNewTableNumber(event.target.value)} maxLength={30} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" placeholder="T17" /></label>
+            <label className="block text-xs text-secondary">Nombre de places<input type="number" min="1" step="1" value={newTableCapacity} onChange={(event) => setNewTableCapacity(event.target.value)} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-sm text-primary" /></label>
+            <Button type="submit" size="sm" disabled={isCreatingTable}>{isCreatingTable ? 'Création…' : 'Enregistrer'}</Button>
+            <Button type="button" variant="secondary" size="sm" disabled={isCreatingTable} onClick={() => setShowCreateTableForm(false)}>Annuler</Button>
+            {createTableError && <p role="alert" className="text-xs text-red-400 sm:col-span-4">{createTableError}</p>}
+          </form>}
           {orderLocationRefreshFailed && (
             <Button type="button" variant="secondary" disabled={isRefreshingOrderLocations} onClick={() => void refreshOrderLocations()}>
               Réessayer

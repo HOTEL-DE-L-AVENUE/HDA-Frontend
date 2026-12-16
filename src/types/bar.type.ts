@@ -51,6 +51,7 @@ export interface BarOrderPayment {
   correction_of_payment_id?: number | null;
   correction_reason?: string | null;
   is_reversed?: boolean;
+  can_correct?: boolean;
 }
 
 /** Solde caisse du module bar (issu de financial_transactions + module = 'bar') */
@@ -73,6 +74,9 @@ export interface BarCommandeItem {
   nom: string;
   quantite: number;
   prix: number;
+  categorie?: string;
+  prix_catalogue?: number;
+  offert?: boolean;
 }
 
 export interface BarCommande {
@@ -94,6 +98,7 @@ export interface BarCommande {
   created_by?: number | null;
   creator_nom?: string | null;
   creator_prenom?: string | null;
+  creator_role?: string | null;
   cloture_at?: string;
   items: BarCommandeItem[];
   created_at?: string;

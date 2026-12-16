@@ -195,7 +195,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                 ...cat,
                 count: menuProducts.filter(p => p.category_id === cat.id).length + allDrinks.filter((drink) => (drink.categorie || '').trim().toLowerCase() === cat.nom.trim().toLowerCase()).length,
               }))
-              .filter((cat) => cat.count > 0)
+              .filter((cat) => cat.count > 0 || cat.nom.trim().toLocaleLowerCase('fr-FR') === 'accompagnements')
               .map((cat) => {
                 const isSelected = selectedCategory === cat.id;
                 return (

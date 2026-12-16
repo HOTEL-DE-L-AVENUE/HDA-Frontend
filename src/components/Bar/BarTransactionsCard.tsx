@@ -6,7 +6,7 @@ import barService from '../../services/bar.service';
 import AuthService from '../../services/authService';
 import { printOrderReceipt } from '../../utils/thermalPrint';
 import type { BarOrderPayment, BarPaymentMethod } from '../../types/bar.type';
-import { isAdmin, isCashier, isManager } from '../../utils/permissions';
+import { isAdmin, isCashier } from '../../utils/permissions';
 import { normalizeVipTableLabel } from '../../utils/restaurantTables';
 
 interface Transaction {
@@ -18,6 +18,7 @@ interface Transaction {
   creator_nom?: string | null;
   creator_prenom?: string | null;
   moyen_paiement?: string;
+  payments?: BarOrderPayment[];
   order_total?: number;
   product_id: number;
   quantite: number;
@@ -34,6 +35,7 @@ interface OrderTransaction {
   client: string;
   creator?: string;
   paymentMethod?: string;
+  payments: BarOrderPayment[];
   total: number;
   createdAt: string;
   items: Transaction[];
@@ -57,7 +59,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
   const currentUser = AuthService.getCurrentUser();
-  const canCorrectPayment = isAdmin(currentUser) || isManager(currentUser) || isCashier(currentUser);
+  const canCorrectPayment = isAdmin(currentUser) || isCashier(currentUser);
 
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
@@ -93,6 +95,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           : [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme',
         creator: [transaction.creator_prenom, transaction.creator_nom].filter(Boolean).join(' ').trim(),
         paymentMethod: transaction.moyen_paiement,
+        payments: transaction.payments || [],
         total: 0,
         createdAt: transaction.created_at,
         items: [],
@@ -112,6 +115,23 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
     ORANGE_MONEY: 'Orange Money',
     MVOLA: 'MVola',
     GRATUIT: 'Gratuit',
+  };
+
+  const formatOrderPayments = (payments: BarOrderPayment[], fallbackMethod?: string) => {
+    const totals = new Map<string, number>();
+    payments
+      .filter((payment) => Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id)
+      .forEach((payment) => {
+        const method = String(payment.moyen_paiement || '').toUpperCase();
+        if (method) totals.set(method, (totals.get(method) || 0) + Number(payment.montant));
+      });
+    if (totals.size) {
+      return [...totals.entries()]
+        .map(([method, amount]) => `${paymentLabels[method] || method} ${formatCurrency(amount)}`)
+        .join(' · ');
+    }
+    const method = String(fallbackMethod || '').toUpperCase();
+    return method && method !== 'MIXTE' ? paymentLabels[method] || fallbackMethod || '' : '';
   };
 
   const handlePrintTransaction = (transaction: OrderTransaction) => {
@@ -136,19 +156,30 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
     });
   };
 
-  const toggleOrderPayments = async (orderId: number) => {
+  const editTransactionPaymentMethod = async (orderId: number) => {
     if (expandedOrderId === orderId) {
       setExpandedOrderId(null);
       return;
     }
-    setExpandedOrderId(orderId);
-    if (paymentsByOrder[orderId]) return;
     setLoadingPaymentsId(orderId);
+    setError(null);
     try {
       const payments = await barService.getBarOrderPayments(orderId);
       setPaymentsByOrder((current) => ({ ...current, [orderId]: payments }));
+      const editablePayments = payments.filter((payment) => payment.can_correct);
+      if (editablePayments.length === 1) {
+        const payment = editablePayments[0];
+        setPaymentToCorrect({ orderId, payment });
+        setCorrectionMethod(payment.moyen_paiement === 'ESPECES' ? 'TPE' : 'ESPECES');
+        setCorrectionReason('');
+        setCorrectionError(null);
+      } else if (editablePayments.length > 1) {
+        setExpandedOrderId(orderId);
+      } else {
+        setError('Aucun paiement actif ne peut être modifié pour cette transaction.');
+      }
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'L’historique des paiements n’a pas pu être chargé.');
+      setError(loadError instanceof Error ? loadError.message : 'Les paiements de cette transaction n’ont pas pu être chargés.');
     } finally {
       setLoadingPaymentsId(null);
     }
@@ -239,7 +270,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                   <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
                   <p className="text-xs text-slate-400">
                     Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {formatDate(transaction.createdAt)}
-                    {transaction.paymentMethod ? ` · ${paymentLabels[transaction.paymentMethod.toUpperCase()] || transaction.paymentMethod}` : ''}
+                    {formatOrderPayments(transaction.payments, transaction.paymentMethod) ? ` · ${formatOrderPayments(transaction.payments, transaction.paymentMethod)}` : ''}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
@@ -255,8 +286,8 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                 </button>
               </div>
               {canCorrectPayment && (
-                <button type="button" className="mt-2 text-xs text-accent hover:underline" onClick={() => void toggleOrderPayments(transaction.orderId)}>
-                  {expandedOrderId === transaction.orderId ? 'Masquer les paiements' : 'Voir / corriger les paiements'}
+                <button type="button" className="mt-2 text-xs text-accent hover:underline disabled:opacity-50" disabled={loadingPaymentsId === transaction.orderId} onClick={() => void editTransactionPaymentMethod(transaction.orderId)}>
+                  {loadingPaymentsId === transaction.orderId ? 'Chargement...' : expandedOrderId === transaction.orderId ? 'Masquer les paiements' : 'Modifier le mode de paiement'}
                 </button>
               )}
               {expandedOrderId === transaction.orderId && (
@@ -275,13 +306,13 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                       </span>
                       <span className="flex items-center gap-2">
                         <strong className={payment.montant < 0 ? 'text-red-400' : 'text-white'}>{formatCurrency(payment.montant)}</strong>
-                        {payment.montant > 0 && !payment.is_reversed && !payment.reversal_of_payment_id && (
+                        {payment.can_correct && (
                           <button type="button" className="rounded border border-accent/40 px-2 py-1 text-accent hover:bg-accent/10" onClick={() => {
                             setPaymentToCorrect({ orderId: transaction.orderId, payment });
                             setCorrectionMethod(payment.moyen_paiement === 'ESPECES' ? 'TPE' : 'ESPECES');
                             setCorrectionReason('');
                             setCorrectionError(null);
-                          }}>Corriger</button>
+                          }}>Modifier le mode</button>
                         )}
                       </span>
                     </div>
@@ -292,7 +323,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           ))}
         </div>
       </div>
-      <Modal isOpen={paymentToCorrect !== null} onClose={() => { if (!isCorrecting) setPaymentToCorrect(null); }} title={`Corriger le paiement #${paymentToCorrect?.payment.id ?? ''}`} size="sm">
+      <Modal isOpen={paymentToCorrect !== null} onClose={() => { if (!isCorrecting) setPaymentToCorrect(null); }} title={`Modifier le mode du paiement #${paymentToCorrect?.payment.id ?? ''}`} size="sm">
         <div className="space-y-4">
           <p className="text-sm text-secondary">L’écriture initiale sera conservée et contrepassée. Le montant sera réenregistré sous le mode choisi.</p>
           <Select label="Mode de paiement correct" value={correctionMethod} onChange={(event) => setCorrectionMethod(event.target.value as BarPaymentMethod)} options={[
