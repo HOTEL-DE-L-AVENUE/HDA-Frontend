@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Modal, Input, Select, Button } from '../../UI';
 import { useToast } from '../../../context/ToastContext';
 import * as restaurantService from '../../../services/restaurantService';
-import type { Product } from '../types';
+import type { Category, Product } from '../types';
 import { isAccompanimentCategory } from '../../../utils/accompanimentPricing';
 
 interface ProductModalProps {
@@ -12,6 +12,7 @@ interface ProductModalProps {
   onClose: () => void;
   onSubmit: (data: any) => void;
   products: Product[];
+  categories?: Category[];
   editingProduct?: Product | null;
   initialProduct?: Partial<Product> | null;
 }
@@ -75,11 +76,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onClose,
   onSubmit,
   products,
+  categories = [],
   editingProduct,
   initialProduct = null
 }) => {
   const { showToast } = useToast();
   const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [isNewCategory, setIsNewCategory] = useState(false);
   const [codePreviewError, setCodePreviewError] = useState<string | null>(null);
   const [availableIngredients, setAvailableIngredients] = useState<restaurantService.RestaurantIngredient[]>([]);
   const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredientDraft[]>([]);
@@ -109,6 +112,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setSubmissionError(null);
+    setIsNewCategory(false);
     setNewIngredientDraft(null);
     if (editingProduct) {
       setForm({
@@ -444,23 +448,19 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               min={0}
               step={1000}
             />
-            <Input
-              label="Catégorie"
-              value={form.category_nom}
-              list="restaurant-product-category-suggestions"
-              onChange={(event) => {
-                const category_nom = event.target.value;
-                setForm({
-                  ...form,
-                  category_nom,
-                  envoyer_en_cuisine: isBeverageCategory(category_nom) ? false : true,
-                });
-              }}
-              placeholder="Ex: Pizza"
-            />
-            <datalist id="restaurant-product-category-suggestions">
-              <option value="Accompagnements" />
-            </datalist>
+            <div className="space-y-2">
+              {isNewCategory ? (
+                <Input label="Nouvelle catégorie" value={form.category_nom} onChange={(event) => setForm({ ...form, category_nom: event.target.value })} placeholder="Ex: Pizza" autoFocus />
+              ) : (
+                <Select label="Catégorie" value={form.category_nom} onChange={(event) => {
+                  const category_nom = event.target.value;
+                  setForm({ ...form, category_nom, envoyer_en_cuisine: isBeverageCategory(category_nom) ? false : true });
+                }} options={[{ value: '', label: 'Sans catégorie' }, ...categories.map((category) => ({ value: category.nom, label: category.nom }))]} />
+              )}
+              <button type="button" onClick={() => { setIsNewCategory((current) => !current); setForm((current) => ({ ...current, category_nom: '' })); }} className="text-sm font-medium text-accent hover:underline">
+                {isNewCategory ? 'Choisir une catégorie existante' : '+ Nouvelle catégorie'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -483,16 +483,16 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               min={0}
               step={1000}
             />
-            <Input
-              label="Catégorie (facultatif)"
-              value={form.category_nom}
-              list="restaurant-product-category-suggestions"
-              onChange={(event) => setForm({ ...form, category_nom: event.target.value })}
-              placeholder="Ex: Pizza"
-            />
-            <datalist id="restaurant-product-category-suggestions">
-              <option value="Accompagnements" />
-            </datalist>
+            <div className="space-y-2">
+              {isNewCategory ? (
+                <Input label="Nouvelle catégorie (facultatif)" value={form.category_nom} onChange={(event) => setForm({ ...form, category_nom: event.target.value })} placeholder="Ex: Pizza" autoFocus />
+              ) : (
+                <Select label="Catégorie (facultatif)" value={form.category_nom} onChange={(event) => setForm({ ...form, category_nom: event.target.value })} options={[{ value: '', label: 'Sans catégorie' }, ...categories.map((category) => ({ value: category.nom, label: category.nom }))]} />
+              )}
+              <button type="button" onClick={() => { setIsNewCategory((current) => !current); setForm((current) => ({ ...current, category_nom: '' })); }} className="text-sm font-medium text-accent hover:underline">
+                {isNewCategory ? 'Choisir une catégorie existante' : '+ Nouvelle catégorie'}
+              </button>
+            </div>
           </>
         )}
 

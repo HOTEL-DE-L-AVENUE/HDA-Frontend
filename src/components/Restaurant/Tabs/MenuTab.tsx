@@ -342,11 +342,9 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                               <Button size="sm" variant="secondary" onClick={() => onEditProduct(p)} title="Modifier">
                                 <Edit size={14} />
                               </Button>
-                              {p.actif && (
-                                <Button size="sm" variant="danger" onClick={() => onDeleteProduct(p.id)} title="Supprimer">
-                                  <Trash2 size={14} />
-                                </Button>
-                              )}
+                              <Button size="sm" variant="danger" onClick={() => onDeleteProduct(p.id)} title="Supprimer définitivement">
+                                <Trash2 size={14} />
+                              </Button>
                             </>
                           )}
                         </div>
