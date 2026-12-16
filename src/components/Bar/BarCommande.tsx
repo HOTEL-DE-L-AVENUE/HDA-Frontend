@@ -182,6 +182,7 @@ export const BarCommandeView: React.FC<Props> = ({
         items: current.items.map((item) => item.id !== itemId ? item : {
           ...item,
           statut_traitement: statut,
+          ...(statut === 'PRETE' ? { ready_at: new Date().toISOString(), ready_by_nom: currentUser?.nom, ready_by_prenom: currentUser?.prenom } : { served_at: new Date().toISOString(), served_by_nom: currentUser?.nom, served_by_prenom: currentUser?.prenom }),
         }),
       } : current);
       setItemStatusError(null);
@@ -193,7 +194,7 @@ export const BarCommandeView: React.FC<Props> = ({
       setUpdatingItemId(null);
     }
   };
-  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser);
+  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser);
   const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
@@ -1991,6 +1992,8 @@ export const BarCommandeView: React.FC<Props> = ({
                 <p className="font-medium text-primary">{item.nom}</p>
                 {item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
                 <p className="mt-1 text-xs text-secondary">{item.statut_traitement === 'SERVIE' ? 'Servie' : item.statut_traitement === 'PRETE' ? 'Pr\u00eate' : 'En attente'}</p>
+                {item.ready_at && <p className="mt-1 text-[11px] text-muted">Prête : {formatDate(item.ready_at)} · {[item.ready_by_prenom, item.ready_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
+                {item.served_at && <p className="mt-1 text-[11px] text-muted">Servie : {formatDate(item.served_at)} · {[item.served_by_prenom, item.served_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm text-secondary">× {item.quantite}</p>
@@ -2005,6 +2008,8 @@ export const BarCommandeView: React.FC<Props> = ({
               </div>
             </div>
           )) : <p className="text-sm text-secondary">Aucun article dans cette commande.</p>}
+          {detailsOrder?.started_at && <p className="text-xs text-muted">Démarrée : {formatDate(detailsOrder.started_at)} · {[detailsOrder.started_by_prenom, detailsOrder.started_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
+          {detailsOrder?.paid_at && <p className="text-xs text-muted">Dernier encaissement : {formatDate(detailsOrder.paid_at)} · {[detailsOrder.paid_by_prenom, detailsOrder.paid_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.total)}</span></div>}
         </div>
       </Modal>

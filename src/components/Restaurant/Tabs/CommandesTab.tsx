@@ -76,7 +76,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         statut: status === 'PRETE' ? 'PRETE' : current.statut,
         items: (current.items || []).map((item) => item.id !== itemId ? item : {
           ...item,
-          ...(status === 'PRETE' ? { statut_cuisine: 'PRETE' as const } : { statut_service: 'SERVIE' as const }),
+          ...(status === 'PRETE' ? { statut_cuisine: 'PRETE' as const, ready_at: new Date().toISOString(), ready_by_nom: currentUser?.nom, ready_by_prenom: currentUser?.prenom } : { statut_service: 'SERVIE' as const, served_at: new Date().toISOString(), served_by_nom: currentUser?.nom, served_by_prenom: currentUser?.prenom }),
         }),
       } : current);
     } catch (error: any) {
@@ -278,6 +278,8 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                   {Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-bold text-red-600">AJOUT</span>}
                   {item.cuisson && <p className="mt-1 text-xs text-secondary">Cuisson : {item.cuisson}</p>}
                   <p className="mt-1 text-xs text-secondary">{item.statut_service === 'SERVIE' ? 'Servie' : item.statut_cuisine === 'PRETE' ? 'Pr\u00eate' : item.envoyer_en_cuisine ? 'En attente de pr\u00e9paration' : 'En attente de service'}</p>
+                  {item.ready_at && <p className="mt-1 text-[11px] text-muted">Prête : {formatDate(item.ready_at)} · {[item.ready_by_prenom, item.ready_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
+                  {item.served_at && <p className="mt-1 text-[11px] text-muted">Servie : {formatDate(item.served_at)} · {[item.served_by_prenom, item.served_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm text-secondary">× {item.quantite}</p>
@@ -293,6 +295,8 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               </div>
             );
           }) : <p className="text-sm text-secondary">Aucun article dans cette commande.</p>}
+          {detailsOrder?.started_at && <p className="text-xs text-muted">Démarrée : {formatDate(detailsOrder.started_at)} · {[detailsOrder.started_by_prenom, detailsOrder.started_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
+          {detailsOrder?.paid_at && <p className="text-xs text-muted">Dernier encaissement : {formatDate(detailsOrder.paid_at)} · {[detailsOrder.paid_by_prenom, detailsOrder.paid_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder?.notes && <p className="rounded-lg bg-surface-2 p-3 text-sm italic text-secondary">Note : {detailsOrder.notes}</p>}
           {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>}
         </div>
