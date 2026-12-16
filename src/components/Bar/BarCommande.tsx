@@ -14,7 +14,7 @@ import { BarOrderPaymentModal, type BarPaymentAllocation } from './BarOrderPayme
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
 import { isVipRestaurantTable, normalizeVipTableLabel } from '../../utils/restaurantTables';
 import { normalizeBarTables } from '../../utils/barTables';
-import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory } from '../../utils/accompanimentPricing';
+import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../utils/accompanimentPricing';
 import { onRealtimeChange } from '../../services/realtime.service';
 import './BarCommande.css';
 
@@ -1439,11 +1439,11 @@ export const BarCommandeView: React.FC<Props> = ({
     const [category, subcategory] = (cocktail.categorie || 'Autres').split(/\s*(?:>|\/|\|)\s*/).map((part) => part.trim());
     return { category: category || 'Autres', subcategory: subcategory || '' };
   };
-  const menuCategories = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => menuParts(cocktail).category), 'Accompagnements']))];
-  const menuSubcategories = ['Toutes', ...Array.from(new Set(cocktails.filter((cocktail) => menuCategory === 'Toutes' || menuParts(cocktail).category === menuCategory).map((cocktail) => menuParts(cocktail).subcategory).filter(Boolean)))];
+  const menuCategories = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => menuParts(cocktail).category).filter((category) => !isAccompanimentMenuCategory(category)), 'Accompagnements']))];
+  const menuSubcategories = ['Toutes', ...Array.from(new Set(cocktails.filter((cocktail) => menuCategory === 'Toutes' || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(menuParts(cocktail).category) : menuParts(cocktail).category === menuCategory)).map((cocktail) => menuParts(cocktail).subcategory).filter(Boolean)))];
   const menuItems = filteredCocktails.filter((cocktail) => {
     const parts = menuParts(cocktail);
-    return (menuCategory === 'Toutes' || parts.category === menuCategory) && (menuSubcategory === 'Toutes' || parts.subcategory === menuSubcategory);
+    return (menuCategory === 'Toutes' || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(parts.category) : parts.category === menuCategory)) && (menuSubcategory === 'Toutes' || parts.subcategory === menuSubcategory);
   });
   const editingOrderTableId = isEditingOrder
     ? commandes.find((commande) => commande.id === editingOrderId)?.table
