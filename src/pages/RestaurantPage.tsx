@@ -1087,7 +1087,7 @@ export const RestaurantPage: React.FC = () => {
               <p className="mt-1 break-words text-sm leading-relaxed text-secondary">
                 Le produit « {pendingDeleteProduct?.nom} » sera retiré du menu.
               </p>
-              <p className="mt-2 text-xs leading-relaxed text-muted">L’historique des ventes et la recette sont conservés.</p>
+              <p className="mt-2 text-xs leading-relaxed text-muted">L’article sera supprimé définitivement. Les commandes garderont son nom dans l’historique ; son stock et sa fiche recette seront retirés.</p>
             </div>
           </div>
           {deleteProductError && (
