@@ -81,8 +81,8 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
     setLoading(true);
     setError(null);
     try {
-      // Read the persisted archive, not the active order list. Closed orders
-      // disappear from /orders after cash close, but remain sales in history.
+      // Use the cashier history feed. Orders disappear from it after cash close;
+      // inventory keeps its separate stock movement record.
       const orders = await barService.getBarHistory();
       const today = getTodayDate();
       const todaysOrders = orders.filter((order) => getPaymentTimestamp(order).slice(0, 10) === today);
