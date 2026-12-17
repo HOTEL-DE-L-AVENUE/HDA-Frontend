@@ -273,7 +273,7 @@ const barService = {
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
   getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarHistoryExclusions, getBarDailyReport, saveBarDailyReport,
-  createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus, updateBarOrderItemStatus,
+  createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, mergeBarOrders, closeAllBarOrders, updateBarOrderStatus, updateBarOrderItemStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
   getProductHistory, deleteProductHistoryEntry, getMonthlySalesReport,
 };
