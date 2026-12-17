@@ -224,6 +224,8 @@ export const appendBarItemsToActiveTable = (
 export const updateBarOrder = (id: number, data: { client?: string; table?: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
   put<BarOrderResponse>(`/orders/${id}`, data);
 export const deleteBarOrder = (id: number) => remove<{ message: string }>('/orders/' + id);
+export const mergeBarOrders = (source_order_id: number, target_order_id: number) =>
+  post<{ source_order_id: number; target_order_id: number; montant_total: number; nombre_personnes: number }>('/orders/merge', { source_order_id, target_order_id });
 export const closeAllBarOrders = (order_ids: number[]) => post<{ closed_orders: number; archived: boolean }>('/orders/close-all', { order_ids });
 export const updateBarOrderStatus = (id: number, statut: BarOrderStatus, moyen_paiement?: BarPaymentMethod) =>
   put<BarOrderResponse>('/orders/' + id + '/status', { statut, moyen_paiement });

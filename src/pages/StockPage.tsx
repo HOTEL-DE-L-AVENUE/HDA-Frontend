@@ -536,6 +536,14 @@ const StockDailyFridgeInventoryModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const canRegularise = date === madagascarDate();
   useEffect(() => setLiveItems(items), [items]);
+  const availableFridgeLocations = FRIDGE_LOCATIONS.filter(location =>
+    liveItems.some(item => Number(item.location_id) === location.id && Number(item.quantite) > 0)
+  );
+  useEffect(() => {
+    if (availableFridgeLocations.length > 0 && !availableFridgeLocations.some(location => location.id === locationId)) {
+      setLocationId(availableFridgeLocations[0].id);
+    }
+  }, [availableFridgeLocations, locationId]);
   useEffect(() => {
     if (!canRegularise) setRegularise(false);
   }, [canRegularise]);
@@ -661,7 +669,7 @@ const StockDailyFridgeInventoryModal: React.FC<{
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-2">
-            {FRIDGE_LOCATIONS.map(location => (
+            {availableFridgeLocations.map(location => (
               <button key={location.id} type="button" onClick={() => setLocationId(location.id)}
                 className={`px-3 py-2 rounded-lg border text-sm ${locationId === location.id ? 'border-accent text-primary bg-accent/10' : 'border-base text-muted bg-surface-2'}`}>
                 {location.label} ({liveItems.filter(item => Number(item.location_id) === location.id).length})
@@ -1332,10 +1340,10 @@ export const StockTransfersModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const role = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
-  const canViewTransferHistory = ['super_admin', 'superadmin', 'super admin'].includes(role);
+  const role = String(AuthService.getCurrentUser()?.role || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const canViewTransferHistory = ['admin', 'super_admin', 'superadmin', 'manager', 'stock_manager'].includes(role);
   const canReview = canViewTransferHistory;
-  const canDeleteTransfer = canViewTransferHistory;
+  const canDeleteTransfer = ['admin', 'super_admin', 'superadmin'].includes(role);
   const filteredTransfers = useMemo(() => {
     const query = transferSearch.trim().toLocaleLowerCase('fr');
     if (!query) return transfers;
@@ -1989,8 +1997,8 @@ const StockCentralDeleteModal: React.FC<{
 };
 
 const StockPage: React.FC = () => {
-  const currentRole = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
-  const canManageStock = ['admin', 'manager', 'stock_manager'].includes(currentRole);
+  const currentRole = String(AuthService.getCurrentUser()?.role || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const canManageStock = ['admin', 'super_admin', 'superadmin', 'manager', 'stock_manager'].includes(currentRole);
   const [month, setMonth] = useState(currentMonth());
   const [items, setItems] = useState<StockOverviewItem[]>([]);
   const [centralDepotItems, setCentralDepotItems] = useState<CentralDepotItem[]>([]);

@@ -138,7 +138,7 @@ function App() {
                 element={
                   <ProtectedRoute
                     moduleId="bar"
-                    allowedRoles={['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine']}
+                    allowedRoles={['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine']}
                   />
                 }
               >
