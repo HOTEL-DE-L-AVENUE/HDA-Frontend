@@ -170,7 +170,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsHostess = isHostess(currentUser);
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsCashier = isCashier(currentUser);
-  const canMergeOrders = userIsCashier || ['super_admin', 'superadmin', 'super admin'].includes(String(currentUser?.role || '').trim().toLowerCase());
+  const canMergeOrders = userIsCashier || userIsAdmin;
   const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
   const isOrderOwnerRole = userIsHostess;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || isBarman(currentUser) || userIsHostess || userIsCashier;
@@ -1542,19 +1542,19 @@ export const BarCommandeView: React.FC<Props> = ({
   const selectedLocationInfo = getSelectedLocationInfo();
 
   return (
-    <div className={visible ? 'space-y-4' : 'hidden'}>
-      <div className="rounded-2xl border border-base bg-surface p-4 shadow-sm">
+    <div className={`bar-commands-view ${visible ? 'space-y-4' : 'hidden'}`}>
+      <div className="rounded-2xl border border-base bg-surface p-4 shadow-sm md:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h3 className="text-primary font-semibold">Commandes Bar</h3>
             <p className="text-sm text-slate-500">Créez une commande avec un client et une table issue de la base</p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="rounded-full border border-accent/20 bg-accent/10 px-3 py-1 text-sm text-accent">
+          <div className="flex w-full flex-wrap items-center gap-3 lg:w-auto">
+            <div className="rounded-full border border-accent/20 bg-accent/10 px-3 py-2 text-sm text-accent">
               {activeCommandes.length} commande{activeCommandes.length > 1 ? 's' : ''} active{activeCommandes.length > 1 ? 's' : ''}
             </div>
             {canCreateCommande && (
-              <Button icon={<Plus size={16} />} onClick={handleOpenModal}>
+              <Button className="min-h-12 flex-1 px-5 text-base sm:flex-none" icon={<Plus size={18} />} onClick={handleOpenModal}>
                 {BAR_COMMANDES_ACTIONS.newOrderLabel}
               </Button>
             )}
@@ -2098,7 +2098,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 {canUpdateItemStatus && detailsOrder && ['EN PREPARATION', 'PRETE'].includes(detailsOrder.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()) && item.statut_traitement !== 'SERVIE' && item.id && (
                   <div className="mt-2 flex flex-wrap justify-end gap-1">
                     {item.statut_traitement !== 'PRETE'
-                      ? (!item.requires_preparation || isAdmin(currentUser) || isBarman(currentUser)) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
+                      ? (!item.requires_preparation || isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser)) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
                       : <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'SERVIE')} disabled={updatingItemId !== null}>Servir</Button>}
                   </div>
                 )}
@@ -2134,17 +2134,17 @@ export const BarCommandeView: React.FC<Props> = ({
       </Modal>
 
       <div className="rounded-2xl overflow-hidden border border-base bg-surface">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-base px-3 py-3 sm:px-6 sm:py-4 gap-3">
+        <div className="flex flex-col items-start justify-between gap-3 border-b border-base px-4 py-4 md:px-6 xl:flex-row xl:items-center">
           <h3 className="text-primary font-semibold text-base sm:text-lg">Liste des commandes</h3>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            {canMergeOrders && <Button type="button" variant="secondary" icon={<ArrowLeftRight size={15} />} onClick={openMergeDialog} disabled={mergeSelectionIds.length !== 2 || mergingOrders}>
+          <div className="flex w-full flex-col gap-2 lg:max-w-xl xl:w-auto xl:flex-row xl:items-center">
+            {canMergeOrders && <Button type="button" variant="secondary" className="min-h-12 w-full justify-center px-4 text-base xl:w-auto" icon={<ArrowLeftRight size={18} />} onClick={openMergeDialog} disabled={mergeSelectionIds.length !== 2 || mergingOrders}>
               Fusionner ({mergeSelectionIds.length}/2)
             </Button>}
             <Input
               value={commandeSearchTerm}
               onChange={(event) => setCommandeSearchTerm(event.target.value)}
               placeholder="Rechercher client, table..."
-              className="w-full sm:max-w-xs text-xs sm:text-sm"
+              className="min-h-12 w-full text-base xl:max-w-xs"
             />
           </div>
         </div>
@@ -2160,9 +2160,9 @@ export const BarCommandeView: React.FC<Props> = ({
           </div>
         ) : (
           <>
-            <div className="block sm:hidden space-y-3 p-3">
+            <div className="bar-command-cards block space-y-3 p-3 md:space-y-4 md:p-4 xl:hidden">
               {data.map((commande) => (
-                <div key={commande.id} className="rounded-lg border border-base bg-surface-2 p-3 space-y-2 text-xs">
+                <div key={commande.id} className="bar-command-card space-y-3 rounded-xl border border-base bg-surface-2 p-4 text-sm md:p-5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2 flex-1 min-w-0">
                       {columns[0].render(commande)}
@@ -2170,19 +2170,20 @@ export const BarCommandeView: React.FC<Props> = ({
                     <span className="flex-shrink-0">{columns[3].render(commande)}</span>
                   </div>
                   <div className="text-slate-400">{columns[1].render(commande)}</div>
-                  <div className="flex items-center justify-between pt-2 border-t border-base">
-                    <div className="text-slate-400">{columns[2].render(commande)}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-base pt-3 text-sm">
+                    <div className="text-slate-500">{columns[2].render(commande)}</div>
+                    <div className="text-slate-500">Pris par : {columns[3].render(commande)}</div>
                     <div className="flex flex-col items-end gap-1">
                       {columns[4].render(commande)}
                       {columns[5].render(commande)}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1 pt-2 border-t border-base">{columns[6].render(commande)}</div>
+                  <div className="bar-command-card-actions flex flex-wrap gap-2 border-t border-base pt-3">{columns[6].render(commande)}</div>
                 </div>
               ))}
             </div>
 
-            <div className="hidden sm:block overflow-x-auto">
+            <div className="hidden overflow-x-auto xl:block">
               <table className="min-w-full text-left text-sm">
                 <thead className="bg-surface-2 text-slate-400 text-xs">
                   <tr>

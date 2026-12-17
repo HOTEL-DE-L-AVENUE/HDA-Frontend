@@ -331,6 +331,52 @@
   font-size: 13px;
 }
 
+.bar-tabs-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.bar-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.bar-tabs-scroll > [role="tab"] {
+  scroll-snap-align: start;
+}
+
+.bar-command-card-actions > button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.bar-command-card input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  touch-action: manipulation;
+}
+
+@media (min-width: 640px) and (max-width: 1279px) {
+  .bar-command-card-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  }
+
+  .bar-command-card-actions > button {
+    min-height: 48px;
+    justify-content: center;
+    font-size: 14px;
+  }
+}
+
+@media (pointer: coarse) {
+  .bar-command-card-actions > button {
+    min-height: 48px;
+  }
+}
+
 @media (max-width: 900px) {
   .bar-order-modal {
     width: calc(100vw - 16px) !important;
