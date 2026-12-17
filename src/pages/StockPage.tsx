@@ -18,7 +18,7 @@ import { onRealtimeChange } from '../services/realtime.service';
 import AuthService from '../services/authService';
 
 const MODULE_LABELS: Record<string, string> = {
-  BAR: 'Bar & Lounge',
+  BAR: 'Bar & alcools',
   RESTAURANT: 'Quintana SKY',
   HOTEL: 'Hôtel',
   HEBERGEMENT: 'Hébergement',
@@ -31,7 +31,14 @@ const MODULE_LABELS: Record<string, string> = {
 const PAGE_SIZE = 50;
 const HISTORY_PAGE_SIZE = 50;
 
-const moduleLabel = (item: StockOverviewItem) => MODULE_LABELS[item.module] || item.emplacement || item.module;
+const displayStockLabel = (label: string) => label.replace(/Bar\s*&\s*Lounge/gi, 'Bar & alcools');
+const moduleLabel = (item: StockOverviewItem) => displayStockLabel(MODULE_LABELS[item.module] || item.emplacement || item.module);
+const overviewLocationKey = (item: StockOverviewItem) => {
+  const locationId = Number(item.location_id);
+  return Number.isFinite(locationId) && locationId > 0
+    ? `location:${locationId}`
+    : `emplacement:${displayStockLabel(item.emplacement || MODULE_LABELS[item.module] || item.module)}`;
+};
 
 // Le statut vient du backend ; ce calcul ne sert que de repli pour les anciennes réponses.
 const statusOf = (item: StockOverviewItem): StockStatus => {
@@ -1141,7 +1148,7 @@ const StockHistoryModal: React.FC<{ month: string; onClose: () => void }> = ({ m
         <div className="flex flex-wrap gap-2">
           <select value={moduleFilter} onChange={e => setModuleFilter(e.target.value)} className="px-3 py-2 bg-surface-2 border border-base rounded-xl text-primary text-sm">
             <option value="tous">Tous les modules</option>
-            <option value="BAR">Bar & Lounge</option>
+            <option value="BAR">Bar & alcools</option>
             <option value="RESTAURANT">Quintana SKY</option>
             <option value="HOTEL">Hôtel</option>
             <option value="HEBERGEMENT">Hébergement</option>
@@ -2014,6 +2021,7 @@ const StockPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('tous');
+  const [locationFilter, setLocationFilter] = useState<string>('tous');
   const [categoryFilter, setCategoryFilter] = useState('toutes');
   const [statusFilter, setStatusFilter] = useState<'tous' | StockStatus>('tous');
   const [sort, setSort] = useState<'nom' | 'qte-asc' | 'qte-desc'>('nom');
@@ -2070,10 +2078,26 @@ const StockPage: React.FC = () => {
     [items]
   );
 
+  const itemsForModule = moduleFilter === 'tous' ? items : items.filter(item => item.module === moduleFilter);
+  const stockLocations = useMemo(() => {
+    const locations = new Map<string, { key: string; label: string; count: number }>();
+    for (const item of itemsForModule) {
+      const key = overviewLocationKey(item);
+      const existing = locations.get(key);
+      const locationLabel = displayStockLabel(item.emplacement || MODULE_LABELS[item.module] || `Emplacement ${item.location_id || ''}`);
+      locations.set(key, {
+        key,
+        label: existing?.label || (Number(item.location_id) > 0 ? locationLabel : `${locationLabel} (hors emplacement)`),
+        count: (existing?.count || 0) + 1,
+      });
+    }
+    return Array.from(locations.values()).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  }, [itemsForModule]);
+
   const categories = useMemo(() => {
-    const scoped = moduleFilter === 'tous' ? items : items.filter(i => i.module === moduleFilter);
+    const scoped = itemsForModule.filter(item => locationFilter === 'tous' || overviewLocationKey(item) === locationFilter);
     return Array.from(new Set(scoped.map(i => i.categorie || 'Sans catégorie'))).sort((a, b) => a.localeCompare(b, 'fr'));
-  }, [items, moduleFilter]);
+  }, [itemsForModule, locationFilter]);
 
   const filteredCentralItems = useMemo(() => {
     const term = centralSearch.trim().toLocaleLowerCase('fr');
@@ -2091,6 +2115,7 @@ const StockPage: React.FC = () => {
     const term = search.trim().toLowerCase();
     const rows = items.filter(i =>
       (moduleFilter === 'tous' || i.module === moduleFilter)
+      && (locationFilter === 'tous' || overviewLocationKey(i) === locationFilter)
       && (categoryFilter === 'toutes' || (i.categorie || 'Sans catégorie') === categoryFilter)
       && (statusFilter === 'tous' || statusOf(i) === statusFilter)
       && (!term || i.nom.toLowerCase().includes(term) || (i.code || '').toLowerCase().includes(term) || (i.categorie || '').toLowerCase().includes(term))
@@ -2100,12 +2125,12 @@ const StockPage: React.FC = () => {
       if (sort === 'qte-desc') return b.quantite - a.quantite;
       return a.nom.localeCompare(b.nom, 'fr');
     });
-  }, [items, search, moduleFilter, categoryFilter, statusFilter, sort]);
+  }, [items, search, moduleFilter, locationFilter, categoryFilter, statusFilter, sort]);
 
   // Revenir à la première page à chaque changement de filtre
-  useEffect(() => { setPage(1); }, [search, moduleFilter, categoryFilter, statusFilter, sort]);
+  useEffect(() => { setPage(1); }, [search, moduleFilter, locationFilter, categoryFilter, statusFilter, sort]);
 
-  const scopedForStats = moduleFilter === 'tous' ? items : items.filter(i => i.module === moduleFilter);
+  const scopedForStats = itemsForModule.filter(item => locationFilter === 'tous' || overviewLocationKey(item) === locationFilter);
   const stats = {
     total: scopedForStats.length,
     ok: scopedForStats.filter(i => statusOf(i) === 'ok').length,
@@ -2116,11 +2141,12 @@ const StockPage: React.FC = () => {
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const hasFilters = search || moduleFilter !== 'tous' || categoryFilter !== 'toutes' || statusFilter !== 'tous';
+  const hasFilters = search || moduleFilter !== 'tous' || locationFilter !== 'tous' || categoryFilter !== 'toutes' || statusFilter !== 'tous';
 
   const resetFilters = () => {
     setSearch('');
     setModuleFilter('tous');
+    setLocationFilter('tous');
     setCategoryFilter('toutes');
     setStatusFilter('tous');
   };
@@ -2140,12 +2166,13 @@ const StockPage: React.FC = () => {
     const scope = [
       monthLabel(month),
       moduleFilter === 'tous' ? 'Tous les modules' : (MODULE_LABELS[moduleFilter] || moduleFilter),
+      locationFilter === 'tous' ? '' : (stockLocations.find(location => location.key === locationFilter)?.label || ''),
       categoryFilter !== 'toutes' ? categoryFilter : '',
       statusFilter !== 'tous' ? STATUS_CONFIG[statusFilter].label : '',
     ].filter(Boolean).join(' · ');
     const rows = filtered.map(i => `
       <tr>
-        <td>${escapeHtml(i.nom)}<div class="sub">${escapeHtml(i.emplacement || moduleLabel(i))}</div></td>
+        <td>${escapeHtml(i.nom)}<div class="sub">${escapeHtml(displayStockLabel(i.emplacement || moduleLabel(i)))}</div></td>
         <td class="number">${escapeHtml(formatQty(i.quantite))}</td>
       </tr>`).join('');
     printThermal('État du stock', `
@@ -2314,21 +2341,46 @@ const StockPage: React.FC = () => {
       ) : <>
 
       {/* Modules */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {['tous', ...modules].map(m => {
-          const active = moduleFilter === m;
-          const count = m === 'tous' ? items.length : items.filter(i => i.module === m).length;
-          return (
-            <button
+      <div className="rounded-xl border border-base bg-surface p-3 sm:p-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted">Module</span>
+          {['tous', ...modules].map(m => {
+            const active = moduleFilter === m;
+            const count = m === 'tous' ? items.length : items.filter(i => i.module === m).length;
+            return <button
               key={m}
-              onClick={() => { setModuleFilter(m); setCategoryFilter('toutes'); }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm whitespace-nowrap border transition-all ${active ? 'bg-accent text-black border-accent font-semibold' : 'bg-surface border-base text-muted hover:text-primary'}`}
+              type="button"
+              onClick={() => { setModuleFilter(m); setLocationFilter('tous'); setCategoryFilter('toutes'); }}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${active ? 'bg-accent text-black border-accent font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
             >
               {m === 'tous' ? 'Tous les modules' : (MODULE_LABELS[m] || m)}
-              <span className={`text-xs px-1.5 rounded-md ${active ? 'bg-black/15' : 'bg-surface-2'}`}>{count}</span>
+              <span className={`rounded-md px-1.5 py-0.5 text-[10px] leading-none ${active ? 'bg-black/15' : 'bg-surface text-muted'}`}>{count}</span>
+            </button>;
+          })}
+          {stockLocations.length > 0 && <>
+            <span aria-hidden="true" className="mx-1 h-6 w-px bg-base" />
+            <button
+              type="button"
+              onClick={() => { setLocationFilter('tous'); setCategoryFilter('toutes'); }}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${locationFilter === 'tous' ? 'bg-accent/15 text-primary border-accent/50 font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
+            >
+              Tous
+              <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] leading-none text-muted">{itemsForModule.length}</span>
             </button>
-          );
-        })}
+            {stockLocations.map(location => {
+              const active = locationFilter === location.key;
+              return <button
+                key={location.key}
+                type="button"
+                onClick={() => { setLocationFilter(location.key); setCategoryFilter('toutes'); }}
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${active ? 'bg-accent/15 text-primary border-accent/50 font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
+              >
+                {location.label}
+                <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] leading-none text-muted">{location.count}</span>
+              </button>;
+            })}
+          </>}
+        </div>
       </div>
 
       {/* Indicateurs (cliquables pour filtrer par statut) */}
@@ -2452,7 +2504,7 @@ const StockPage: React.FC = () => {
                       <p className="text-muted text-xs">{item.categorie || '—'}</p>
                       {item.code && <p className="text-muted text-xs">{item.code}</p>}
                     </td>
-                    <td className="p-3 text-secondary text-xs whitespace-nowrap">{item.emplacement || moduleLabel(item)}</td>
+                    <td className="p-3 text-secondary text-xs whitespace-nowrap">{displayStockLabel(item.emplacement || moduleLabel(item))}</td>
                     <td className="p-3 text-right text-secondary text-xs">{formatQty(item.seuil_minimum)}</td>
                     <td className="p-3 text-right text-secondary text-xs hidden md:table-cell">{Number(item.seuil_maximum) > 0 ? formatQty(Number(item.seuil_maximum)) : '—'}</td>
                     <td className="p-3 text-right text-secondary text-xs hidden lg:table-cell">{item.stock_debut_mois != null ? formatQty(item.stock_debut_mois) : '—'}</td>
