@@ -201,6 +201,11 @@ export const stockService = {
     return unwrap<StockOverviewItem[]>(response) || [];
   },
 
+  async clearDepartmentStocks(): Promise<{ stocksBarSupprimes: number; stocksProduitsSupprimes: number; stocksProduitsMenusConserves: number; stocksIngredientsSupprimes: number; stocksSansDepotPrincipal: number }> {
+    const response = await api.delete('/api/stock/overview/department-stocks');
+    return unwrap(response);
+  },
+
   // Détail d'un article de la vue consolidée et ses derniers mouvements
   async getOverviewItem(cle: string, month?: string | null): Promise<StockItemDetails> {
     const response = await api.get(`/api/stock/overview/${encodeURIComponent(cle)}`, {
