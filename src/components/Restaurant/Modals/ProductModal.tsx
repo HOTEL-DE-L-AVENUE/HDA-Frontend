@@ -202,10 +202,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         if (cancelled) return;
         setAvailableIngredients(productionMode
           ? ingredientsResponse.data.filter((item) => {
-            const location = normalizeProductName(item.emplacement || '');
-            const isProductionStock = normalizeProductName(item.categorie || '') === 'production'
-              && Number(item.location_id) === 12;
-            return isProductionStock || location.includes('depot central bar') || location.includes('depot central cuisine');
+            return Number(item.location_id) === 12;
           })
           : ingredientsResponse.data);
         setUnits(unitsResponse.data);
@@ -525,7 +522,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div>
           <h3 className="text-sm font-semibold text-primary">{productionMode ? 'Ingrédients de fabrication' : 'Ingrédients du plat'}</h3>
-          <p className="text-xs text-muted">{productionMode ? 'Les ingrédients seront prélevés dans les dépôts principaux Bar et Cuisine à chaque fabrication.' : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
+          <p className="text-xs text-muted">{productionMode ? 'Seuls les articles stockés dans le dépôt Production sont proposés comme ingrédients.' : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
             </div>
             <Button
               variant="secondary"
