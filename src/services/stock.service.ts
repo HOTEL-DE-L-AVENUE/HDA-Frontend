@@ -80,6 +80,17 @@ export interface StockItemDetails {
   history: StockMovement[];
 }
 
+export interface DailyFridgeInventoryItem {
+  cle: string;
+  product_id: number;
+  location_id: number;
+  nom: string;
+  unite: string | null;
+  stock_theorique: number;
+  ventes_jour: number;
+  reste_prevu: number;
+}
+
 // Ligne d'historique consolidée (bar, stock produits, ingrédients restaurant)
 export interface StockHistoryEntry {
   module: string;
@@ -235,6 +246,11 @@ export const stockService = {
       regularise: boolean;
       movement: StockMovement | null;
     }>(response);
+  },
+
+  async getDailyFridgeInventory(date: string): Promise<DailyFridgeInventoryItem[]> {
+    const response = await api.get('/api/stock/fridge-inventory/daily', { params: { date } });
+    return unwrap<DailyFridgeInventoryItem[]>(response) || [];
   },
 
   async getInventories(filters?: { month?: string; cle?: string; limit?: number; offset?: number }): Promise<StockInventory[]> {
