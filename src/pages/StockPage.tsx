@@ -24,8 +24,8 @@ const MODULE_LABELS: Record<string, string> = {
   HEBERGEMENT: 'Hébergement',
   CASINO: 'Casino',
   STOCK: 'Dépôt central Bar',
-  FRIGO_BAR: 'Frigo Bar',
-  FRIGO_ROOFTOP: 'Frigo Rooftop',
+  FRIGO_BAR: 'Bar (frigo)',
+  FRIGO_ROOFTOP: 'Rooftop & alcools',
 };
 
 const PAGE_SIZE = 50;
