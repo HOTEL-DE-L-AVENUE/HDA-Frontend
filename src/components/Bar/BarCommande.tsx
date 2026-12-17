@@ -715,6 +715,7 @@ export const BarCommandeView: React.FC<Props> = ({
             prix_catalogue: Number(item.prix_catalogue ?? item.prix) || 0,
             categorie: item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie,
             offert: Number(item.prix) === 0 && isAccompanimentCategory(item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie),
+            tarif_accompagnement_manuel: isAccompanimentCategory(item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie),
           })),
         };
         handleOpenEditModal(editableOrder);
@@ -834,9 +835,13 @@ export const BarCommandeView: React.FC<Props> = ({
         ));
       }
       const price = Number(cocktail.prix) || 0;
-      return applyAccompanimentPricing([...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, unite_consommation: cocktail.unite_consommation || cocktail.unite || stockMap[productId]?.unite || null, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: cocktail.categorie, offert }]);
+      return applyAccompanimentPricing([...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, unite_consommation: cocktail.unite_consommation || cocktail.unite || stockMap[productId]?.unite || null, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: cocktail.categorie, offert, tarif_accompagnement_manuel: false }]);
     });
   };
+
+  const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((prev) => applyAccompanimentPricing(prev.map((item, itemIndex) => itemIndex === index
+    ? { ...item, offert: !item.offert, tarif_accompagnement_manuel: true }
+    : item)));
 
   const handleUpdateItemQuantity = (index: number, delta: number) => {
     setSelectedItems((prev) => applyAccompanimentPricing(
@@ -1980,6 +1985,7 @@ export const BarCommandeView: React.FC<Props> = ({
                         </div>
                       )}
                       <span className="shrink-0 text-accent">{formatCurrency(item.prix * item.quantite)}</span>
+                      {isAccompanimentCategory(item.categorie) && Number(item.prix_catalogue ?? item.prix) > 0 && <button type="button" onClick={() => handleToggleAccompanimentPricing(index)} className="rounded-md border border-base bg-surface px-2 py-1 text-[11px] font-semibold text-secondary hover:text-primary" aria-label={item.offert ? `Facturer ${item.nom}` : `Offrir ${item.nom}`}>{item.offert ? 'Facturer' : 'Offrir'}</button>}
                       {canDeleteTicketItem && <button type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300" aria-label={`Supprimer ${item.nom}`}><XCircle size={14} /></button>}
                     </div>
                   </div>

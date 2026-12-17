@@ -16,12 +16,14 @@ export function isAccompanimentMenuCategory(category?: string) {
   return normalize(category || '').startsWith('accompagnement');
 }
 
-/** Keep the price decision made when the accompaniment was added to the order. */
-export function applyAccompanimentPricing<T extends { categorie?: string; prix: number; prix_catalogue?: number; offert?: boolean }>(items: T[]): T[] {
+/** Price accompaniments automatically with a meal; preserve explicit charge/free choices. */
+export function applyAccompanimentPricing<T extends { categorie?: string; prix: number; prix_catalogue?: number; offert?: boolean; tarif_accompagnement_manuel?: boolean }>(items: T[]): T[] {
+  const hasMainItem = hasOrderedNonAccompaniment(items);
   return items.map((item) => {
     if (!isAccompanimentCategory(item.categorie)) return item;
     const cataloguePrice = Number(item.prix_catalogue ?? item.prix);
-    return { ...item, prix_catalogue: cataloguePrice, prix: item.offert ? 0 : cataloguePrice };
+    const offert = item.tarif_accompagnement_manuel ? Boolean(item.offert) : hasMainItem;
+    return { ...item, prix_catalogue: cataloguePrice, offert, prix: offert ? 0 : cataloguePrice };
   });
 }
 

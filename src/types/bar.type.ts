@@ -81,6 +81,7 @@ export interface BarCommandeItem {
   categorie?: string;
   prix_catalogue?: number;
   offert?: boolean;
+  tarif_accompagnement_manuel?: boolean;
   is_addition?: boolean;
   requires_preparation?: boolean | number;
   statut_traitement?: 'EN_ATTENTE' | 'PRETE' | 'SERVIE';
