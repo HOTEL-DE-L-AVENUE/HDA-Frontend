@@ -83,6 +83,7 @@ export const BarPage: React.FC = () => {
             .filter((id) => Number.isInteger(id) && id > 0)));
         })
         .catch((loadError) => console.error('Erreur chargement des ventes Bar exclues:', loadError));
+      void loadOrders();
     };
     refreshHiddenOrders();
     window.addEventListener(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT, refreshHiddenOrders);
