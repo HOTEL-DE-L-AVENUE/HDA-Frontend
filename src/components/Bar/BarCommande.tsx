@@ -1414,7 +1414,7 @@ export const BarCommandeView: React.FC<Props> = ({
       render: (commande: BarCommande) => {
         const isUpdating = updatingId === commande.id;
         const isOnOccupiedTable = Number(commande.table) > 0 && !['Encaissée', 'Annulée'].includes(commande.statut);
-        const canManageOccupiedTable = userIsAdmin || !isOnOccupiedTable || ownsOrder(commande);
+        const canManageOccupiedTable = userIsAdmin || userIsCashier || !isOnOccupiedTable || ownsOrder(commande);
         return (
           <>
             {canManageOccupiedTable && canModifyCommande && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
