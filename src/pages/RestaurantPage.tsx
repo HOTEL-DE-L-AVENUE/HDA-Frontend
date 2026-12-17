@@ -898,8 +898,11 @@ export const RestaurantPage: React.FC = () => {
 
   // ---------- Statistiques ----------
   const ordersForStats = orders.filter((order) => !hiddenRestaurantOrderIds.has(Number(order.id)));
+  const activeOrdersForList = ordersForStats.filter((order) =>
+    !['PAYE', 'PAYEE', 'ANNULEE'].includes(String(order.statut).toUpperCase())
+  );
   const stats: any[] = [
-    { label: 'Total Commandes', value: ordersForStats.length, icon: <ShoppingCart size={20} className="text-black" /> },
+    { label: 'Total Commandes', value: activeOrdersForList.length, icon: <ShoppingCart size={20} className="text-black" /> },
     { label: 'En cours de traitement', value: ordersForStats.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
     { label: 'Payées', value: ordersForStats.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').length, icon: <CheckCircle size={20} className="text-black" /> },
     { label: 'CA Journée', value: formatCurrency(ordersForStats.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').reduce((sum, o) => sum + o.montant_total, 0)), icon: <TrendingUp size={20} className="text-black" /> },
@@ -954,7 +957,7 @@ export const RestaurantPage: React.FC = () => {
       <div className="w-full">
         {activeTab === 'commandes' && (
           <CommandesTab
-            orders={orders}
+            orders={orders.filter((order) => !hiddenRestaurantOrderIds.has(Number(order.id)))}
             tables={tables}
             products={products}
             onUpdateStatus={handleUpdateOrderStatus}
