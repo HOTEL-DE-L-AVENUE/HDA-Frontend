@@ -43,6 +43,15 @@ const isSimilarName = (a: string, b: string) => {
   return [...pa.formats].some((format) => pb.formats.has(format));
 };
 
+const readOptionList = (key: string): string[] => {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
 interface Props {
   cocktails: BarProduct[];
   stockMap?: Record<number, { quantite: number; unite: string; seuil_minimum?: number }>;
@@ -96,11 +105,17 @@ export const CocktailMenu: React.FC<Props> = ({
   // Ã‰tats du formulaire d'ajout
   const [nom, setNom] = useState('');
   const [categorie, setCategorie] = useState('Alcools');
+  const [newCategorie, setNewCategorie] = useState('');
+  const [customCategories, setCustomCategories] = useState<string[]>(() => readOptionList('hda.bar.product.categories.custom'));
+  const [removedCategories, setRemovedCategories] = useState<string[]>(() => readOptionList('hda.bar.product.categories.removed'));
   const [sousCategorie, setSousCategorie] = useState('');
   const [prix, setPrix] = useState('');
   const [quantite, setQuantite] = useState('');
   const [seuilMinimum, setSeuilMinimum] = useState('5');
-  const [unite, setUnite] = useState('unitÃ©s');
+  const [unite, setUnite] = useState('unités');
+  const [newUnite, setNewUnite] = useState('');
+  const [customUnits, setCustomUnits] = useState<string[]>(() => readOptionList('hda.bar.product.units.custom'));
+  const [removedUnits, setRemovedUnits] = useState<string[]>(() => readOptionList('hda.bar.product.units.removed'));
   const [alcool, setAlcool] = useState(true);
 
   // Articles similaires dÃ©tectÃ©s avant l'ajout
@@ -114,8 +129,7 @@ export const CocktailMenu: React.FC<Props> = ({
   const [editPrix, setEditPrix] = useState('');
   const [editQuantite, setEditQuantite] = useState('');
   const [editSeuilMinimum, setEditSeuilMinimum] = useState('5');
-  const [editUnite, setEditUnite] = useState('unitÃ©s');
-  const [editUniteConsommation, setEditUniteConsommation] = useState('');
+  const [editUnite, setEditUnite] = useState('unités');
   const [editAlcool, setEditAlcool] = useState(true);
   const uniteOptions = [
     'unités', 'unité', 'bouteilles', 'bouteille', 'canettes', 'canette', 'litres', 'litre',
@@ -123,6 +137,69 @@ export const CocktailMenu: React.FC<Props> = ({
     'doses', 'dose', 'caisses', 'caisse', 'packs', 'pack', 'paquets', 'paquet',
     'sachets', 'sachet', 'boîtes', 'boîte', 'fûts', 'fût', 'kg', 'g',
   ];
+  const categoryOptions = [...new Set([
+    'Alcools', 'Spiritueux', 'Vins', 'Bières & Soft', 'Bières', 'Soft', 'Sirop',
+    'Champagne', 'Cocktails', 'Autre', 'Autres',
+    ...cocktails.map((product) => (product.categorie || '').split(/\s*(?:>|\/|\|)\s*/)[0].trim()).filter(Boolean),
+    ...customCategories,
+  ])].filter((value) => !removedCategories.some((removed) => removed.toLocaleLowerCase() === value.toLocaleLowerCase()));
+  const availableUnitOptions = [...new Set([
+    ...uniteOptions,
+    ...Object.values(stockMap || {}).map((stock) => stock.unite).filter(Boolean),
+    ...customUnits,
+  ])].filter((value) => !removedUnits.some((removed) => removed.toLocaleLowerCase() === value.toLocaleLowerCase()));
+
+  const addManagedOption = (kind: 'category' | 'unit', target: 'add' | 'edit' = 'add') => {
+    const raw = kind === 'category' ? newCategorie : newUnite;
+    const value = raw.trim();
+    if (!value) return;
+    if (kind === 'category') {
+      const next = [...new Set([...customCategories, value])];
+      const removed = removedCategories.filter((item) => item.toLocaleLowerCase() !== value.toLocaleLowerCase());
+      setCustomCategories(next);
+      setRemovedCategories(removed);
+      window.localStorage.setItem('hda.bar.product.categories.custom', JSON.stringify(next));
+      window.localStorage.setItem('hda.bar.product.categories.removed', JSON.stringify(removed));
+      if (target === 'edit') {
+        setEditCategorie(value);
+        setEditSousCategorie('');
+      } else {
+        setCategorie(value);
+        setSousCategorie('');
+      }
+      setNewCategorie('');
+    } else {
+      const next = [...new Set([...customUnits, value])];
+      const removed = removedUnits.filter((item) => item.toLocaleLowerCase() !== value.toLocaleLowerCase());
+      setCustomUnits(next);
+      setRemovedUnits(removed);
+      window.localStorage.setItem('hda.bar.product.units.custom', JSON.stringify(next));
+      window.localStorage.setItem('hda.bar.product.units.removed', JSON.stringify(removed));
+      if (target === 'edit') setEditUnite(value);
+      else setUnite(value);
+      setNewUnite('');
+    }
+  };
+
+  const removeManagedOption = (kind: 'category' | 'unit', value: string) => {
+    if (!value) return;
+    if (kind === 'category') {
+      const next = [...new Set([...removedCategories, value])];
+      setRemovedCategories(next);
+      window.localStorage.setItem('hda.bar.product.categories.removed', JSON.stringify(next));
+      if (categorie.toLocaleLowerCase() === value.toLocaleLowerCase()) {
+        setCategorie('');
+        setSousCategorie('');
+      }
+      if (editCategorie.toLocaleLowerCase() === value.toLocaleLowerCase()) setEditCategorie('');
+    } else {
+      const next = [...new Set([...removedUnits, value])];
+      setRemovedUnits(next);
+      window.localStorage.setItem('hda.bar.product.units.removed', JSON.stringify(next));
+      if (unite.toLocaleLowerCase() === value.toLocaleLowerCase()) setUnite('');
+      if (editUnite.toLocaleLowerCase() === value.toLocaleLowerCase()) setEditUnite('');
+    }
+  };
 
   const handleOpenModal = () => {
     setAddItemType('boisson');
@@ -132,7 +209,7 @@ export const CocktailMenu: React.FC<Props> = ({
     setPrix('');
     setQuantite('');
     setSeuilMinimum('5');
-    setUnite('unitÃ©s');
+    setUnite('unités');
     setAlcool(true);
     setIsModalOpen(true);
   };
@@ -273,8 +350,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
     const currentStock = stockMap?.[cocktail.id];
     setEditQuantite(currentStock ? String(currentStock.quantite) : '0');
-    setEditUnite(currentStock?.unite ?? 'unitÃ©s');
-    setEditUniteConsommation(cocktail.unite_consommation ?? currentStock?.unite ?? '');
+    setEditUnite(currentStock?.unite ?? 'unités');
     setEditSeuilMinimum(currentStock?.seuil_minimum ? String(currentStock.seuil_minimum) : '5');
 
     setIsEditModalOpen(true);
@@ -332,7 +408,7 @@ export const CocktailMenu: React.FC<Props> = ({
         alcool,
         quantite: parsedQuantite,
         seuil_minimum: parsedSeuil,
-        unite: unite.trim() || 'unitÃ©s',
+        unite: unite.trim(),
       };
 
       const created = await barService.createBarProduct(payload);
@@ -377,7 +453,6 @@ export const CocktailMenu: React.FC<Props> = ({
         quantite: Number.isNaN(parsedQuantite) ? 0 : parsedQuantite,
         seuil_minimum: Number.isNaN(parsedSeuil) ? 5 : parsedSeuil,
         unite: editUnite.trim(),
-        unite_consommation: editUniteConsommation.trim(),
       };
 
       const updated = await barService.updateBarProduct(editingProduct.id, payload);
@@ -390,7 +465,6 @@ export const CocktailMenu: React.FC<Props> = ({
           ...(typeof updated === 'object' && updated !== null ? updated : {}),
           nom: trimmedNom,
           categorie: editCategorie.trim() ? (editSousCategorie ? `${editCategorie} > ${editSousCategorie}` : editCategorie) : '',
-          unite_consommation: editUniteConsommation.trim(),
           prix: parsedPrix,
           alcool: editAlcool,
         });
@@ -433,13 +507,7 @@ export const CocktailMenu: React.FC<Props> = ({
   };
 
   const categoryNames = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => getCategoryParts(cocktail).category), 'Accompagnements']))];
-  const editCategoryOptions = [...new Set([
-    '',
-    editCategorie,
-    'Alcools', 'Spiritueux', 'Vins', 'Bières & Soft', 'Bières', 'Soft', 'Sirop',
-    'Champagne', 'Cocktails', 'Autre', 'Autres',
-    ...categoryNames.filter((category) => category !== 'Toutes'),
-  ])];
+  const editCategoryOptions = [...new Set(['', ...categoryOptions])];
   const subcategoryNames = ['Toutes', ...Array.from(new Set(
     cocktails
       .filter((cocktail) => selectedCategory === 'Toutes' || getCategoryParts(cocktail).category === selectedCategory)
@@ -554,7 +622,7 @@ export const CocktailMenu: React.FC<Props> = ({
                         <span className="text-xs font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span>
                         {!isRestaurantMenuItem && (
                           <span className={`text-[11px] font-semibold ${isOutOfStock ? 'text-white' : 'text-emerald-950'}`}>
-                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unitÃ©s'}
+                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unités'}
                           </span>
                         )}
                       </button>
@@ -564,7 +632,7 @@ export const CocktailMenu: React.FC<Props> = ({
                         <span className="text-xs font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span>
                         {!isRestaurantMenuItem && (
                           <span className={`text-[11px] font-semibold ${isOutOfStock ? 'text-white' : 'text-emerald-950'}`}>
-                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unitÃ©s'}
+                            Stock : {stock?.quantite ?? 0} {stock?.unite || 'unités'}
                           </span>
                         )}
                       </div>
@@ -616,26 +684,31 @@ export const CocktailMenu: React.FC<Props> = ({
             onChange={(e) => setNom(e.target.value)}
             placeholder="Ex: Mojito, Whisky..."
           />
-          <>
-            <Input
-              label="CatÃ©gorie"
+          <div className="space-y-2">
+            <Select
+              label="Catégorie"
               value={categorie}
               onChange={(e) => { setCategorie(e.target.value); setSousCategorie(''); }}
-              placeholder="Saisir ou rechercher une catÃ©gorie"
-              list="bar-product-categories"
+              options={[{ value: '', label: 'Aucune catégorie' }, ...categoryOptions.map((value) => ({ value, label: value }))]}
             />
-            <datalist id="bar-product-categories">
-              {categoryNames.filter((category) => category !== 'Toutes').map((category) => (
-                <option key={category} value={category} />
-              ))}
-            </datalist>
-          </>
+            {userIsAdmin && categorie && (
+              <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('category', categorie)}>
+                Supprimer cette catégorie
+              </Button>
+            )}
+            {userIsAdmin && (
+              <div className="flex gap-2">
+                <Input label="Ajouter une catégorie" value={newCategorie} onChange={(e) => setNewCategorie(e.target.value)} placeholder="Ex. Boissons fraîches" />
+                <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => addManagedOption('category')}>Ajouter</Button>
+              </div>
+            )}
+          </div>
           {getSubcategories(categorie).length > 0 && (
             <Select
-              label="Sous-catÃ©gorie"
+              label="Sous-catégorie"
               value={sousCategorie}
               onChange={(e) => setSousCategorie(e.target.value)}
-              options={[{ value: '', label: 'SÃ©lectionner une sous-catÃ©gorie' }, ...getSubcategories(categorie).map((value) => ({ value, label: value }))]}
+              options={[{ value: '', label: 'Sélectionner une sous-catégorie' }, ...getSubcategories(categorie).map((value) => ({ value, label: value }))]}
             />
           )}
           <Input
@@ -663,12 +736,25 @@ export const CocktailMenu: React.FC<Props> = ({
             />
           </div>
 
-          <Input
-            label="UnitÃ© (ex: bouteilles, portions, verres)"
-            value={unite}
-            onChange={(e) => setUnite(e.target.value)}
-            placeholder="Ex: bouteilles"
-          />
+          <div className="space-y-2">
+            <Select
+              label="Unité (ex. bouteilles, portions, verres)"
+              value={unite}
+              onChange={(e) => setUnite(e.target.value)}
+              options={[{ value: '', label: 'Aucune unité' }, ...availableUnitOptions.map((value) => ({ value, label: value }))]}
+            />
+            {userIsAdmin && unite && (
+              <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('unit', unite)}>
+                Supprimer cette unité
+              </Button>
+            )}
+            {userIsAdmin && (
+              <div className="flex gap-2">
+                <Input label="Ajouter une unité" value={newUnite} onChange={(e) => setNewUnite(e.target.value)} placeholder="Ex. bouteilles" />
+                <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => addManagedOption('unit')}>Ajouter</Button>
+              </div>
+            )}
+          </div>
 
           <Select
             label="Contient de l'alcool ?"
@@ -722,7 +808,7 @@ export const CocktailMenu: React.FC<Props> = ({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-primary">{product.nom}</p>
                     <p className="text-xs text-muted">
-                      {product.categorie || 'Sans catÃ©gorie'} Â· {formatCurrency(product.prix)}
+                      {product.categorie || 'Sans catégorie'} · {formatCurrency(product.prix)}
                       {stock ? ` Â· Stock : ${stock.quantite} ${stock.unite}` : ''}
                     </p>
                   </div>
@@ -754,18 +840,31 @@ export const CocktailMenu: React.FC<Props> = ({
             onChange={(e) => setEditNom(e.target.value)}
             placeholder="Ex: Mojito, Whisky..."
           />
-          <Select
-            label="Catégorie"
-            value={editCategorie}
-            onChange={(e) => { setEditCategorie(e.target.value); setEditSousCategorie(''); }}
-            options={editCategoryOptions.map((category) => ({ value: category, label: category || 'Aucune catégorie' }))}
-          />
+          <div className="space-y-2">
+            <Select
+              label="Catégorie"
+              value={editCategorie}
+              onChange={(e) => { setEditCategorie(e.target.value); setEditSousCategorie(''); }}
+              options={editCategoryOptions.map((category) => ({ value: category, label: category || 'Aucune catégorie' }))}
+            />
+            {userIsAdmin && editCategorie && (
+              <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('category', editCategorie)}>
+                Supprimer cette catégorie
+              </Button>
+            )}
+            {userIsAdmin && (
+              <div className="flex gap-2">
+                <Input label="Ajouter une catégorie" value={newCategorie} onChange={(e) => setNewCategorie(e.target.value)} placeholder="Ex. Boissons fraîches" />
+                <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => addManagedOption('category', 'edit')}>Ajouter</Button>
+              </div>
+            )}
+          </div>
           {getSubcategories(editCategorie).length > 0 && (
             <Select
-              label="Sous-catÃ©gorie"
+              label="Sous-catégorie"
               value={editSousCategorie}
               onChange={(e) => setEditSousCategorie(e.target.value)}
-              options={[{ value: '', label: 'SÃ©lectionner une sous-catÃ©gorie' }, ...getSubcategories(editCategorie).map((value) => ({ value, label: value }))]}
+              options={[{ value: '', label: 'Sélectionner une sous-catégorie' }, ...getSubcategories(editCategorie).map((value) => ({ value, label: value }))]}
             />
           )}
           <Input
@@ -793,29 +892,25 @@ export const CocktailMenu: React.FC<Props> = ({
             />
           </div>
 
-          <Select
-            label="Unité"
-            value={editUnite}
-            onChange={(e) => setEditUnite(e.target.value)}
-            options={[...new Set([
-              '',
-              editUnite,
-              ...uniteOptions,
-              ...Object.values(stockMap || {}).map((stock) => stock.unite).filter(Boolean),
-            ])].map((value) => ({ value, label: value || 'Aucune unité' }))}
-          />
-
-          <Select
-            label="Unité de consommation"
-            value={editUniteConsommation}
-            onChange={(e) => setEditUniteConsommation(e.target.value)}
-            options={[...new Set([
-              '',
-              editUniteConsommation,
-              ...uniteOptions,
-              ...Object.values(stockMap || {}).map((stock) => stock.unite).filter(Boolean),
-            ])].map((value) => ({ value, label: value || 'Aucune unité' }))}
-          />
+          <div className="space-y-2">
+            <Select
+              label="Unité (ex. bouteilles, portions, verres)"
+              value={editUnite}
+              onChange={(e) => setEditUnite(e.target.value)}
+              options={[{ value: '', label: 'Aucune unité' }, ...availableUnitOptions.map((value) => ({ value, label: value }))]}
+            />
+            {userIsAdmin && editUnite && (
+              <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('unit', editUnite)}>
+                Supprimer cette unité
+              </Button>
+            )}
+            {userIsAdmin && (
+              <div className="flex gap-2">
+                <Input label="Ajouter une unité" value={newUnite} onChange={(e) => setNewUnite(e.target.value)} placeholder="Ex. bouteilles" />
+                <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => addManagedOption('unit', 'edit')}>Ajouter</Button>
+              </div>
+            )}
+          </div>
 
           <Select
             label="Contient de l'alcool ?"
