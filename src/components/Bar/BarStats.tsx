@@ -7,14 +7,15 @@ interface Props {
   commandes: BarCommande[];
   stockMap: Record<number, { quantite: number; unite: string }>;
   compact?: boolean;
+  displayedOrdersCount?: number;
 }
 
-export const BarStats: React.FC<Props> = ({ commandes, stockMap, compact = false }) => {
+export const BarStats: React.FC<Props> = ({ commandes, stockMap, compact = false, displayedOrdersCount }) => {
   const paidOrders = commandes.filter((commande) => ['Payée', 'PAYE', 'PAYEE', 'Encaissée'].includes(commande.statut));
   const currentOrders = commandes.filter((commande) => ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut));
   const revenue = paidOrders.reduce((total, commande) => total + Number(commande.total || 0), 0);
   const items = [
-    { label: 'Total Commandes', value: String(commandes.length), icon: <ShoppingCart size={20} className="text-black" /> },
+    { label: 'Total Commandes', value: String(displayedOrdersCount ?? commandes.length), icon: <ShoppingCart size={20} className="text-black" /> },
     { label: 'En Cours', value: String(currentOrders.length), icon: <Clock size={20} className="text-black" /> },
     { label: 'Payées', value: String(paidOrders.length), icon: <CheckCircle size={20} className="text-black" /> },
     { label: 'CA Journée', value: formatCurrency(revenue), icon: <TrendingUp size={20} className="text-black" /> },

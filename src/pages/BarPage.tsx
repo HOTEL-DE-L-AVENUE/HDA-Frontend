@@ -474,6 +474,10 @@ export const BarPage: React.FC = () => {
   const statsOrdersById = new Map<number, BarCommande>();
   [...archivedOrders, ...commandesForStats].forEach((order) => statsOrdersById.set(Number(order.id), order));
   const statsCommandes = [...statsOrdersById.values()];
+  const displayedActiveOrderCount = filteredCommandes.filter((commande) => {
+    const normalizedStatus = commande.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    return !['ENCAISSEE', 'ANNULEE'].includes(normalizedStatus);
+  }).length;
 
   return (
     <div className="space-y-6">
@@ -488,7 +492,7 @@ export const BarPage: React.FC = () => {
 
       {!userIsBarman && !userIsHostess && (
         <div>
-          <BarStats commandes={statsCommandes} stockMap={stockMap} compact={activeTab === 'bar'} />
+          <BarStats commandes={statsCommandes} stockMap={stockMap} compact={activeTab === 'bar'} displayedOrdersCount={displayedActiveOrderCount} />
         </div>
       )}
 
