@@ -47,15 +47,20 @@ export const getProductById = (id: number) =>
 
 export interface RestaurantIngredient {
   id: number;
+  stock_key: string;
   nom: string;
   code: string | null;
   unite: string;
   prix_achat: number;
   quantite_stock?: number;
+  emplacement?: string;
+  location_id?: number | null;
+  categorie?: string | null;
 }
 
 export interface RestaurantRecipeIngredient {
   ingredient_id?: number;
+  stock_key?: string;
   quantite: number;
   nom?: string;
   unite?: string;
@@ -86,6 +91,7 @@ export const updateRestaurantIngredient = (id: number, data: {
 export const getProductRecipe = (productId: number) =>
   api.get<ApiResponse<Array<{
     ingredient_id: number;
+    stock_key: string;
     quantite: number;
     unite: string;
     ingredient_nom: string;

@@ -15,6 +15,13 @@ export const CocktailCard: React.FC<Props> = ({ cocktail, stock, onStockUpdate, 
   const [adding, setAdding] = useState(false);
   const [lastTx, setLastTx] = useState<{ quantite: number; montant: number; created_at: string } | null>(null);
   const { showToast } = useToast();
+  const ingredientSummary = (() => {
+    try {
+      const parsed = JSON.parse(cocktail.ingredients || '');
+      if (Array.isArray(parsed)) return parsed.map((item) => `${item.nom} : ${item.quantite} ${item.unite}`).join(' · ');
+    } catch { /* Anciennes fiches contenant une description simple. */ }
+    return cocktail.ingredients;
+  })();
 
   useEffect(() => {
     const fetchLastTx = async () => {
@@ -110,7 +117,7 @@ export const CocktailCard: React.FC<Props> = ({ cocktail, stock, onStockUpdate, 
         </div>
 
         <h4 className="text-primary font-semibold mb-2">{cocktail.nom}</h4>
-        <p className="text-muted text-xs mb-4 leading-relaxed">{cocktail.ingredients}</p>
+        {ingredientSummary && <p className="text-muted text-xs mb-4 leading-relaxed">{ingredientSummary}</p>}
 
    
 

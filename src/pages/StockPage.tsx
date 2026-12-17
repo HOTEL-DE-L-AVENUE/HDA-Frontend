@@ -16,6 +16,9 @@ import { Modal } from '../components/Modal';
 import { madagascarDate } from '../lib/timezone';
 import { onRealtimeChange } from '../services/realtime.service';
 import AuthService from '../services/authService';
+import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
+import * as restaurantService from '../services/restaurantService';
+import type { Product as RestaurantProduct, Category } from '../components/Restaurant/types';
 
 const MODULE_LABELS: Record<string, string> = {
   BAR: 'Bar & alcools',
@@ -1539,7 +1542,7 @@ export const StockTransfersModal: React.FC<{
             <select value={sourceId} onChange={e => {
               const nextSource = Number(e.target.value);
               setSourceId(nextSource);
-              setDestinationId(({ 1: 2, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 7, 9: 7, 10: 6, 11: 3 } as Record<number, number>)[nextSource] || 2);
+              setDestinationId(({ 1: 2, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 7, 9: 7, 10: 6, 11: 3, 12: 7 } as Record<number, number>)[nextSource] || 2);
               setItemKeys([]);
               setQuantities({});
               setItemSearch('');
@@ -1548,6 +1551,7 @@ export const StockTransfersModal: React.FC<{
                 <option value={1}>Hébergement</option><option value={2}>Quintana SKY</option><option value={3}>Bar</option><option value={10}>Frigo Bar</option><option value={11}>Frigo Rooftop</option>
                 <option value={4}>Casino</option><option value={5}>Hôtel</option><option value={8}>Cuisine RDC</option><option value={9}>Cuisine rooftop</option>
               </optgroup>
+              <optgroup label="Production"><option value={12}>Dépôt Production</option></optgroup>
               <optgroup label="Dépôts principaux"><option value={6}>Dépôt principal Bar</option><option value={7}>Dépôt principal Cuisine</option></optgroup>
             </select>
           </label>
@@ -1557,7 +1561,7 @@ export const StockTransfersModal: React.FC<{
               {[
                 { id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' },
                 { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
-                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' },
+                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' },
               ].filter(location => location.id !== sourceId).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
             </select>
           </label>
@@ -1733,7 +1737,7 @@ export const StockTransfersModal: React.FC<{
                 setEditItemKey(first ? `${first.item_type}:${first.item_id}` : '');
                 if (editDestinationId === nextSource) setEditDestinationId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].find(locationId => locationId !== nextSource) || 1);
               }} className={transferInputClass}>
-                {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
+                {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
             </label>
             <div className="relative"><label className="block"><span className="block text-xs text-secondary mb-1">Article</span>
@@ -1761,7 +1765,7 @@ export const StockTransfersModal: React.FC<{
                 {[
                   { id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' },
                   { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
-                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' },
+                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' },
                 ].filter(location => location.id !== Number(transferToEdit.source_location_id)).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
             </label>
@@ -2015,7 +2019,7 @@ const StockPage: React.FC = () => {
   const [centralDeleting, setCentralDeleting] = useState<CentralDepotItem | null>(null);
   const [centralSearch, setCentralSearch] = useState('');
   const [centralLocation, setCentralLocation] = useState<6 | 7>(6);
-  const [activeTab, setActiveTab] = useState<'all' | 'central'>('central');
+  const [activeTab, setActiveTab] = useState<'all' | 'central' | 'production'>('central');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -2037,6 +2041,17 @@ const StockPage: React.FC = () => {
   const [inventoriesOpen, setInventoriesOpen] = useState(false);
   const [dailyFridgeInventoryOpen, setDailyFridgeInventoryOpen] = useState(false);
   const [transfersOpen, setTransfersOpen] = useState(!canManageStock);
+  const [productionProducts, setProductionProducts] = useState<RestaurantProduct[]>([]);
+  const [productionCategories, setProductionCategories] = useState<Category[]>([]);
+  const [productionEditorOpen, setProductionEditorOpen] = useState(false);
+  const [productionEditing, setProductionEditing] = useState<RestaurantProduct | null>(null);
+  const [productionBatchItem, setProductionBatchItem] = useState<StockOverviewItem | null>(null);
+  const [productionBatchQuantity, setProductionBatchQuantity] = useState('1');
+  const [productionBatchSaving, setProductionBatchSaving] = useState(false);
+  const productionItems = useMemo(() => items.filter((item) => (
+    item.product_id != null && Number(item.location_id) === 12
+    && String(item.categorie || '').trim().toLocaleLowerCase() === 'production'
+  )), [items]);
 
   const load = useCallback(async () => {
     if (!canManageStock) return;
@@ -2052,6 +2067,67 @@ const StockPage: React.FC = () => {
       setLoading(false);
     }
   }, [month, canManageStock]);
+
+  useEffect(() => {
+    if (activeTab !== 'production') return;
+    let cancelled = false;
+    Promise.all([restaurantService.getProducts({ actif: true }), restaurantService.getCategories()])
+      .then(([productsResponse, categoriesResponse]) => {
+        if (cancelled) return;
+        if (productsResponse.success) setProductionProducts(productsResponse.data as RestaurantProduct[]);
+        if (categoriesResponse.success) setProductionCategories(categoriesResponse.data as Category[]);
+      })
+      .catch((error) => { if (!cancelled) toast.error(apiError(error, 'Impossible de charger les productions.')); });
+    return () => { cancelled = true; };
+  }, [activeTab]);
+
+  const saveProductionProduct = async (formData: Record<string, any>) => {
+    const { ingredients = [], category_nom, ...productData } = formData;
+    let category = productionCategories.find((item) => item.nom.trim().toLocaleLowerCase() === String(category_nom || 'Production').trim().toLocaleLowerCase());
+    if (!category) {
+      const response = await restaurantService.createCategory({ nom: 'Production' });
+      if (!response.success || !response.data) throw new Error(response.message || 'Impossible de créer la catégorie Production.');
+      category = response.data as Category;
+      setProductionCategories((current) => [...current, category as Category]);
+    }
+    if (productionEditing) {
+      const response = await restaurantService.updateProduct(productionEditing.id, {
+        ...productData, category_id: category.id, afficher_dans_bar: true, envoyer_en_cuisine: false,
+      });
+      if (!response.success) throw new Error(response.message || 'Impossible de modifier la production.');
+      const recipeResponse = await restaurantService.saveProductRecipe(productionEditing.id, ingredients);
+      if (!recipeResponse.success) throw new Error(recipeResponse.message || 'Impossible d’enregistrer la recette.');
+    } else {
+      const response = await restaurantService.createProduct({
+        ...productData, category_id: category.id, prix_achat: 0, afficher_dans_bar: true,
+        envoyer_en_cuisine: false, ingredients,
+      });
+      if (!response.success) throw new Error(response.message || 'Impossible de créer la production.');
+    }
+    setProductionEditorOpen(false);
+    setProductionEditing(null);
+    await load();
+    const productsResponse = await restaurantService.getProducts({ actif: true });
+    if (productsResponse.success) setProductionProducts(productsResponse.data as RestaurantProduct[]);
+    toast.success(productionEditing ? 'Production modifiée.' : 'Production créée.');
+  };
+
+  const submitProductionBatch = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!productionBatchItem?.product_id || productionBatchSaving) return;
+    const quantity = Number(productionBatchQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) { toast.error('Saisissez une quantité supérieure à zéro.'); return; }
+    setProductionBatchSaving(true);
+    try {
+      const result = await stockService.produceProductBatch(Number(productionBatchItem.product_id), quantity);
+      toast.success(`${formatQty(result.quantite_produite)} ${result.unite || ''} fabriqué(s). Stock disponible : ${formatQty(result.stock_disponible)} ${result.unite || ''}.`);
+      setProductionBatchItem(null);
+      setProductionBatchQuantity('1');
+      await load();
+    } catch (error) {
+      toast.error(apiError(error, 'La fabrication a échoué. Vérifiez le stock des ingrédients.'));
+    } finally { setProductionBatchSaving(false); }
+  };
 
   const clearDepartmentStocks = async () => {
     const confirmed = window.confirm(
@@ -2217,7 +2293,7 @@ const StockPage: React.FC = () => {
           <h2 className="text-primary text-2xl font-bold" style={{ fontFamily: 'Playfair Display, serif' }}>
             Stock
           </h2>
-          <p className="text-muted text-sm mt-1">{activeTab === 'central' ? 'Articles disponibles avant leur transfert vers un service' : 'Tous les articles et leur quantité restante, par module'}</p>
+          <p className="text-muted text-sm mt-1">{activeTab === 'central' ? 'Articles disponibles avant leur transfert vers un service' : activeTab === 'production' ? 'Fabrication et stock des produits finis' : 'Tous les articles et leur quantité restante, par module'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {activeTab === 'all' && <label className="flex min-w-0 items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-surface-2 border border-base">
@@ -2229,6 +2305,7 @@ const StockPage: React.FC = () => {
               className="min-w-0 w-full bg-transparent text-primary text-sm focus:outline-none"
             />
           </label>}
+          {activeTab !== 'production' && <>
           <button
             onClick={() => setCreating(true)}
             className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-black hover:bg-accent-2 transition-all font-medium"
@@ -2261,6 +2338,7 @@ const StockPage: React.FC = () => {
               <button type="button" onClick={printList} disabled={filtered.length === 0} className="w-full text-left px-3 py-2 rounded-lg text-sm text-secondary hover:bg-surface-2 disabled:opacity-50">Imprimer</button>
             </div>
           </details>
+          </>}
         </div>
       </div>
 
@@ -2270,6 +2348,9 @@ const StockPage: React.FC = () => {
         </button>
         <button type="button" onClick={() => setActiveTab('central')} className={`px-4 py-2 text-sm border-b-2 ${activeTab === 'central' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>
           Dépôts principaux <span className="ml-1 text-xs">({centralItemCount})</span>
+        </button>
+        <button type="button" onClick={() => setActiveTab('production')} className={`px-4 py-2 text-sm border-b-2 ${activeTab === 'production' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>
+          Production <span className="ml-1 text-xs">({productionItems.length})</span>
         </button>
       </div>
 
@@ -2332,6 +2413,49 @@ const StockPage: React.FC = () => {
               </tr>
             ))}</tbody>
           </table></div>
+        </div>
+      ) : activeTab === 'production' ? (
+        <div className="space-y-4">
+          <section className="flex flex-col gap-3 rounded-2xl border border-base bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div>
+              <h3 className="text-primary text-lg font-semibold">Produits fabriqués</h3>
+              <p className="mt-1 max-w-2xl text-sm text-muted">Créez une recette à partir des dépôts principaux Bar et Cuisine. Chaque fabrication prélève les ingrédients et ajoute le produit fini au stock Restaurant, disponible à la vente au Bar et au Restaurant.</p>
+            </div>
+            <button type="button" onClick={() => { setProductionEditing(null); setProductionEditorOpen(true); }} className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:brightness-105">
+              <Plus size={17} /> Nouvelle production
+            </button>
+          </section>
+
+          <div className="overflow-hidden rounded-2xl border border-base bg-surface">
+            <div className="flex items-center justify-between border-b border-base px-4 py-3">
+              <h4 className="font-semibold text-primary">Catalogue de production</h4>
+              <span className="text-sm text-muted">{productionItems.length} produit(s)</span>
+            </div>
+            {productionItems.length === 0 ? (
+              <div className="p-10 text-center">
+                <Package size={36} className="mx-auto mb-3 text-muted/50" />
+                <p className="font-medium text-primary">Aucune production créée</p>
+                <p className="mt-1 text-sm text-muted">Ajoutez un produit fini et définissez sa recette pour commencer.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-base">
+                {productionItems.map((item) => {
+                  const product = productionProducts.find((candidate) => Number(candidate.id) === Number(item.product_id));
+                  return <article key={item.cle} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-primary">{item.nom}</p>
+                      <p className="mt-1 text-sm text-muted">Stock disponible : <span className="font-semibold text-primary">{formatQty(item.quantite)} {item.unite || ''}</span>{item.prix_vente != null ? ` · ${formatMoney(item.prix_vente)}` : ''}</p>
+                      <p className="mt-1 text-xs text-muted">Vendu dans les modules Restaurant et Bar</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => { setProductionBatchItem(item); setProductionBatchQuantity('1'); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white sm:flex-none"><Plus size={16} /> Fabriquer</button>
+                      {product && <button type="button" onClick={() => { setProductionEditing(product); setProductionEditorOpen(true); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-medium text-secondary hover:text-primary sm:flex-none"><Pencil size={15} /> Recette</button>}
+                    </div>
+                  </article>;
+                })}
+              </div>
+            )}
+          </div>
         </div>
       ) : <>
 
@@ -2547,6 +2671,34 @@ const StockPage: React.FC = () => {
       </div>
 
       </>}
+
+      <ProductModal
+        isOpen={productionEditorOpen}
+        onClose={() => { setProductionEditorOpen(false); setProductionEditing(null); }}
+        onSubmit={saveProductionProduct}
+        products={productionProducts}
+        categories={productionCategories}
+        editingProduct={productionEditing}
+        initialProduct={productionEditing ? null : { category_nom: 'Production', afficher_dans_bar: true, envoyer_en_cuisine: false }}
+        productionMode
+      />
+      {productionBatchItem && <Modal isOpen onClose={() => setProductionBatchItem(null)} size="sm">
+        <form onSubmit={submitProductionBatch} className="space-y-4 p-5">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Nouvelle fabrication</p>
+            <h3 className="mt-1 text-lg font-semibold text-primary">{productionBatchItem.nom}</h3>
+            <p className="mt-1 text-sm text-muted">Les ingrédients seront retirés des dépôts principaux Bar et Cuisine.</p>
+          </div>
+          <label className="block space-y-1.5 text-sm font-medium text-secondary">
+            Quantité à fabriquer ({productionBatchItem.unite || 'unités'})
+            <input autoFocus type="number" min="0.001" step="0.001" value={productionBatchQuantity} onChange={(event) => setProductionBatchQuantity(event.target.value)} className={inputClass} />
+          </label>
+          <div className="flex gap-2 pt-1">
+            <button type="button" onClick={() => setProductionBatchItem(null)} className="min-h-11 flex-1 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-medium text-secondary">Annuler</button>
+            <button type="submit" disabled={productionBatchSaving} className="min-h-11 flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{productionBatchSaving ? 'Fabrication…' : 'Fabriquer'}</button>
+          </div>
+        </form>
+      </Modal>}
 
       <StockDetailsModal
         item={viewing}

@@ -269,6 +269,11 @@ export const stockService = {
     return unwrap<CentralDepotItem[]>(response) || [];
   },
 
+  async produceProductBatch(productId: number, quantite: number) {
+    const response = await api.post(`/api/stock/production/${productId}/batches`, { quantite });
+    return unwrap<{ product_id: number; nom: string; quantite_produite: number; stock_disponible: number; unite: string }>(response);
+  },
+
   async updateCentralDepotItem(item: CentralDepotItem, quantite: number, movement?: {
     date_operation?: string; motif?: string; reference_externe?: string; commentaire?: string;
   }) {
