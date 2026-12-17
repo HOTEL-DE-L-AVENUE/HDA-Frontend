@@ -21,13 +21,14 @@ import SettingsPage from "./pages/SettingsPage";
 import { RHPage } from "./pages/RHPage";
 import PlanningPage from "./pages/PlanningPage";
 import StockPage from "./pages/StockPage";
+import TransferRequestsPage from "./pages/TransferRequestsPage";
 import AuthService from './services/authService';
 import { RealtimeBridge } from './components/RealtimeBridge';
 
 const routeTitles: Record<string, string> = {
   '/dashboard': 'Tableau de bord', '/hotel': 'Hôtel', '/hebergement': 'Hébergement',
   '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/alcool': 'Boissons',
-  '/casino': 'Casino', '/stock': 'Stock', '/finances': 'Finances',
+  '/casino': 'Casino', '/stock': 'Stock', '/stock/transferts': 'Demandes de transfert', '/finances': 'Finances',
   '/planning': 'Planning', '/rh': 'Ressources humaines', '/clients': 'Clients',
   '/utilisateurs': 'Utilisateurs', '/profile': 'Profil', '/settings': 'Paramètres',
 };
@@ -166,8 +167,9 @@ function App() {
                 <Route path="/casino" element={<CasinoPage />} />
               </Route>
 
-              <Route element={<ProtectedRoute moduleId="stock" allowedRoles={['admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping']} />}>
+              <Route element={<ProtectedRoute moduleId="stock" allowedRoles={['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping']} />}>
                 <Route path="/stock" element={<StockPage />} />
+                <Route path="/stock/transferts" element={<TransferRequestsPage />} />
               </Route>
 
               <Route

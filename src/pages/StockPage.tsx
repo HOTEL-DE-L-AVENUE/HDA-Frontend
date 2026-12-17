@@ -571,6 +571,53 @@ const StockDailyFridgeInventoryModal: React.FC<{
       || (value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0);
   });
 
+  const printDailyInventory = () => {
+    const locationLabel = FRIDGE_LOCATIONS.find(location => location.id === locationId)?.label || 'Frigo';
+    const displayDate = date ? date.split('-').reverse().join('/') : madagascarDate().split('-').reverse().join('/');
+    const rows = fridgeItems.map((item, index) => {
+      const balance = dailyBalances[item.cle];
+      const expectedRemainder = balance?.reste_prevu ?? item.quantite;
+      const transferred = balance?.transferts_jour ?? 0;
+      return `<tr>
+        <td class="number">${index + 1}</td>
+        <td>${escapeHtml(item.nom)}<span class="unit">${escapeHtml(item.unite || 'unités')}</span></td>
+        <td class="number">${escapeHtml(formatQty(transferred))}</td>
+        <td class="number">${escapeHtml(formatQty(expectedRemainder))}</td>
+        <td></td><td></td>
+      </tr>`;
+    }).join('');
+
+    printThermal(`Inventaire ${locationLabel} - ${displayDate}`, `
+      ${thermalHeader('INVENTAIRE JOURNALIER — FRIGO', [locationLabel, `Date : ${displayDate}`])}
+      <table>
+        <thead><tr><th>N°</th><th>Désignation des articles</th><th>Transféré</th><th>Reste prévu</th><th>Reste compté</th><th>Écart</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6">Aucun article dans cet emplacement.</td></tr>'}</tbody>
+      </table>
+      <p class="signature-line">Responsable de l’inventaire : __________________________________</p>`, {
+        css: `
+          @page { size: A4 portrait; margin: 12mm; }
+          html, body { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; font-size: 10pt !important; line-height: 1.3 !important; }
+          body { padding: 0 !important; }
+          .header { text-align: left !important; border-bottom: 1px solid #555 !important; margin: 0 0 10mm !important; padding-bottom: 5mm !important; }
+          .header .logo-wrap { display: none !important; }
+          .header h1 { text-align: left !important; font-size: 18pt !important; margin: 0 0 3mm !important; }
+          .header p { font-size: 11pt !important; }
+          table { width: 100% !important; table-layout: fixed !important; margin-top: 0 !important; }
+          th, td { padding: 7px 5px !important; border: 1px solid #555 !important; font-size: 9pt !important; }
+          th { background: #eee !important; }
+          th:nth-child(1) { width: 7%; }
+          th:nth-child(2) { width: 35%; }
+          th:nth-child(3) { width: 13%; }
+          th:nth-child(4) { width: 15%; }
+          th:nth-child(5) { width: 20%; }
+          th:nth-child(6) { width: 12%; }
+          .number { text-align: right !important; }
+          .unit { display: block; font-size: 8pt; color: #555; }
+          .signature-line { margin-top: 12mm !important; font-size: 10pt !important; }
+        `,
+      });
+  };
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!complete || saving) return;
@@ -607,7 +654,7 @@ const StockDailyFridgeInventoryModal: React.FC<{
           <div>
             <p className="text-muted text-xs uppercase tracking-wide">Comptage journalier</p>
             <h3 className="text-primary text-xl font-bold">Inventaire des frigos</h3>
-            <p className="text-muted text-sm mt-1">Le stock théorique indique le stock au début de la journée. Le reste prévu se met à jour selon les mouvements et les ventes enregistrées ; corrige-le si le comptage physique diffère.</p>
+            <p className="text-muted text-sm mt-1">Le reste prévu tient compte des transferts reçus et des ventes enregistrées. L’écart compare ce reste au comptage physique.</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
         </div>
@@ -621,9 +668,14 @@ const StockDailyFridgeInventoryModal: React.FC<{
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-2 text-sm text-secondary">Date
-            <input type="date" value={date} onChange={event => setDate(event.target.value)} className={inputClass} />
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 text-sm text-secondary">Date
+              <input type="date" value={date} onChange={event => setDate(event.target.value)} className={inputClass} />
+            </label>
+            <button type="button" onClick={printDailyInventory} className="inline-flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-secondary hover:text-primary">
+              <Printer size={16} /> Imprimer
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto border border-base rounded-xl max-h-[55vh]">
@@ -632,7 +684,7 @@ const StockDailyFridgeInventoryModal: React.FC<{
               <tr>
                 <th className="text-left p-3 text-muted">N°</th>
                 <th className="text-left p-3 text-muted">Désignation des articles</th>
-                <th className="text-right p-3 text-muted">Stock théorique</th>
+                <th className="text-right p-3 text-muted">Transféré</th>
                 <th className="text-right p-3 text-muted">Reste compté</th>
                 <th className="text-right p-3 text-muted">Écart</th>
               </tr>
@@ -644,14 +696,14 @@ const StockDailyFridgeInventoryModal: React.FC<{
                 const countKey = `${date}:${item.cle}`;
                 const alreadySaved = savedKeys[countKey];
                 const balance = dailyBalances[item.cle];
-                const openingStock = balance?.stock_theorique ?? item.quantite;
+                const transferred = balance?.transferts_jour ?? 0;
                 const expectedRemainder = balance?.reste_prevu ?? item.quantite;
                 const entered = alreadySaved ? String(expectedRemainder) : (counts[countKey] ?? String(expectedRemainder));
                 const difference = alreadySaved ? 0 : entered === '' ? null : Number(entered) - expectedRemainder;
                 return <tr key={item.cle} className="border-t border-base">
                   <td className="p-3 text-muted">{index + 1}</td>
                   <td className="p-3 text-primary font-medium">{item.nom}<span className="block text-xs text-muted">{item.unite || 'unités'}</span></td>
-                  <td className="p-3 text-right text-secondary">{formatQty(openingStock)}</td>
+                  <td className="p-3 text-right text-secondary">{formatQty(transferred)}</td>
                   <td className="p-2 text-right"><input type="number" min="0" step="1" inputMode="numeric" value={entered} disabled={alreadySaved}
                     onChange={event => setCounts(current => ({ ...current, [countKey]: event.target.value }))}
                     className={`${inputClass} min-w-28 max-w-36 text-right`} aria-label={`Reste compté pour ${item.nom}`} /></td>
@@ -1246,7 +1298,7 @@ const StockInventoriesModal: React.FC<{ month: string; onClose: () => void }> = 
   );
 };
 
-const StockTransfersModal: React.FC<{
+export const StockTransfersModal: React.FC<{
   onClose: () => void;
   onSaved: () => void;
   onAddArticle: () => void;
@@ -1281,8 +1333,9 @@ const StockTransfersModal: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   const role = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
-  const canReview = ['admin', 'manager', 'stock_manager'].includes(role);
-  const canDeleteTransfer = role === 'admin';
+  const canViewTransferHistory = ['super_admin', 'superadmin', 'super admin'].includes(role);
+  const canReview = canViewTransferHistory;
+  const canDeleteTransfer = canViewTransferHistory;
   const filteredTransfers = useMemo(() => {
     const query = transferSearch.trim().toLocaleLowerCase('fr');
     if (!query) return transfers;
@@ -1457,10 +1510,10 @@ const StockTransfersModal: React.FC<{
         </div>
         <div className="flex gap-2 border-b border-base">
           <button type="button" onClick={() => setSection('transfer')} className={`px-3 py-1.5 text-xs border-b-2 ${section === 'transfer' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>Nouveau transfert</button>
-          <button type="button" onClick={() => setSection('history')} className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs border-b-2 ${section === 'history' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>
+          {canViewTransferHistory && <button type="button" onClick={() => setSection('history')} className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs border-b-2 ${section === 'history' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>
             Suivi des demandes
             <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold ${pendingTransferCount ? 'bg-warning/15 text-warning' : 'bg-surface-2 text-muted'}`}>{pendingTransferCount}</span>
-          </button>
+          </button>}
         </div>
 
         {section === 'transfer' && <>

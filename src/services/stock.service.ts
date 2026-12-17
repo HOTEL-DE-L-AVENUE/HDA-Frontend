@@ -88,6 +88,7 @@ export interface DailyFridgeInventoryItem {
   unite: string | null;
   stock_theorique: number;
   ventes_jour: number;
+  transferts_jour: number;
   reste_prevu: number;
 }
 
