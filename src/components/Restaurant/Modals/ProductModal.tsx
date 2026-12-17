@@ -772,7 +772,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button>
           <Button onClick={handleSubmit} className="flex-1" disabled={ingredientsLoading || Boolean(ingredientsLoadError) || !form.nom.trim()}>
-            {editingProduct ? 'Modifier' : initialProduct ? 'Convertir en plat' : 'Ajouter'}
+            {editingProduct ? 'Modifier' : productionMode ? 'Créer la production' : initialProduct ? 'Convertir en plat' : 'Ajouter'}
           </Button>
         </div>
       </div>

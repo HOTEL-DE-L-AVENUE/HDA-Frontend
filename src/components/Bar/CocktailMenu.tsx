@@ -121,8 +121,7 @@ export const CocktailMenu: React.FC<Props> = ({
         if (!response.success) return;
         setStockIngredients((response.data || []).filter((item) => {
           const depot = normalizeName(item.emplacement || '');
-          const isProductionStock = String(item.categorie || '').trim().toLocaleLowerCase() === 'production'
-            && Number(item.location_id) === 12;
+          const isProductionStock = Number(item.location_id) === 12;
           return isProductionStock || depot.includes('depot central bar') || depot.includes('depot central cuisine');
         }));
       })
