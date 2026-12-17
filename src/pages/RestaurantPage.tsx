@@ -863,8 +863,10 @@ export const RestaurantPage: React.FC = () => {
       setShowProductModal(false);
     } catch (error) {
       console.error('Erreur modification produit', error);
-      const apiError = error as { response?: { data?: { message?: string } } };
-      throw new Error(apiError.response?.data?.message || (error instanceof Error ? error.message : 'Impossible de modifier ce plat. Veuillez réessayer.'));
+      const apiError = error as { response?: { data?: { message?: string; error?: { message?: string } } } };
+      throw new Error(apiError.response?.data?.message
+        || apiError.response?.data?.error?.message
+        || (error instanceof Error ? error.message : 'Impossible de modifier ce plat. Veuillez réessayer.'));
     }
   };
 
