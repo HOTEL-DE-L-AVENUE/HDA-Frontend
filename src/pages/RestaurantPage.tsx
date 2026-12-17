@@ -72,6 +72,7 @@ interface OccupiedTableOrderDetails {
   items?: Array<{
     product_nom: string;
     quantite: number;
+    consommation?: string | null;
     cuisson: string | null;
     statut_cuisine: string | null;
   }>;
@@ -522,6 +523,7 @@ export const RestaurantPage: React.FC = () => {
       quantite: item.quantite,
       prix_unitaire: item.prix_unitaire ?? item.prix,
       cuisson: item.cuisson,
+      consommation: item.consommation || '',
     }));
 
     if (editingOrder) {
@@ -585,6 +587,7 @@ export const RestaurantPage: React.FC = () => {
           quantite: Number(item.quantite),
           prix_unitaire: Number(item.prix_unitaire),
           cuisson: item.cuisson,
+          consommation: item.consommation || '',
         }));
         const appendResponse = await restaurantService.updateOrder(Number(activeOrder.id), {
           client_id: activeOrder.client_id || undefined,
@@ -782,6 +785,7 @@ export const RestaurantPage: React.FC = () => {
             name: `${item.product_nom || `#${item.product_id || ''}`}${item.cuisson ? ` (${item.cuisson})` : ''}`,
             quantity: Number(item.quantite) || 0,
             unitPrice: Number(item.prix_unitaire) || 0,
+            consommation: item.consommation,
           })),
           total,
         }, printWindow);
@@ -1278,6 +1282,7 @@ export const RestaurantPage: React.FC = () => {
                       <li key={`${item.product_nom}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                         <span className="text-primary">
                           {item.product_nom}
+                          {item.consommation && <span className="block text-xs text-secondary">Consommation : {item.consommation}</span>}
                           {item.cuisson && <span className="ml-1 text-xs text-muted">· {item.cuisson}</span>}
                         </span>
                         <span className="shrink-0 font-semibold text-secondary">×{item.quantite}</span>

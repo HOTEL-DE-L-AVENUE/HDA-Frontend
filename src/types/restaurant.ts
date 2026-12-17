@@ -44,6 +44,8 @@ export interface OrderItem {
   product_nom?: string;
   product_code?: string;
   product_unite?: string;
+  unite_consommation?: string;
+  consommation?: string | null;
   cuisson?: string;
   envoyer_en_cuisine?: boolean | number;
   statut_cuisine?: 'EN_ATTENTE' | 'PRETE';
@@ -93,6 +95,7 @@ export type ActiveRestaurantOrder =
       items?: Array<{
         product_nom: string;
         quantite: number;
+        consommation?: string | null;
         cuisson: string | null;
         statut_cuisine: string | null;
       }>;

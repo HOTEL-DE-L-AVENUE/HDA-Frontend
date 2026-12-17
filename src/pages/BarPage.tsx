@@ -209,6 +209,7 @@ export const BarPage: React.FC = () => {
           nom: item.nom,
           quantite: Number(item.quantite || 0),
           prix: Number(item.prix || 0),
+          consommation: item.consommation || null,
         })),
       })));
     } catch (error) {
@@ -228,6 +229,7 @@ export const BarPage: React.FC = () => {
           prix: Number(item.prix) || 0,
           prix_unitaire: Number(item.prix) || 0,
           source_module: item.source_module || 'BAR',
+          consommation: item.consommation || '',
         }))
         .filter((item) => item.product_id > 0 && item.nom && item.quantite > 0);
 
@@ -265,6 +267,7 @@ export const BarPage: React.FC = () => {
           prix: Number(item.prix) || 0,
           prix_unitaire: Number(item.prix) || 0,
           source_module: item.source_module || 'BAR',
+          consommation: item.consommation || '',
         }))
         .filter((item) => item.product_id > 0 && item.nom && item.quantite > 0);
 
@@ -375,6 +378,7 @@ export const BarPage: React.FC = () => {
         name: item.nom,
         quantity: item.quantite,
         unitPrice: item.prix,
+        consommation: item.consommation,
       })),
       total: order.total,
     });

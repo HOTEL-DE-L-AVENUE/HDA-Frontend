@@ -57,6 +57,7 @@ export interface ThermalOrderReceipt {
     name: string;
     quantity: number;
     unitPrice: number;
+    consommation?: string | null;
   }>;
   total: number;
 }
@@ -74,6 +75,7 @@ export interface ThermalOrderInvoice {
     name: string;
     quantity: number;
     unitPrice: number;
+    consommation?: string | null;
   }>;
   total: number;
 }
@@ -131,7 +133,7 @@ const renderOrderDetail = (order: ThermalOrderTicket) => {
         <span>${escapeHtml(item.name)} ×${Number(item.quantity) || 0}</span>
         <span>${escapeHtml(formatMGA((Number(item.unitPrice) || 0) * (Number(item.quantity) || 0)))}</span>
       </div>
-      <div class="sub">PU ${escapeHtml(formatMGA(Number(item.unitPrice) || 0))}</div>
+      <div class="sub">PU ${escapeHtml(formatMGA(Number(item.unitPrice) || 0))}${item.consommation ? ` · Consommation : ${escapeHtml(item.consommation)}` : ''}</div>
     </div>`).join('');
   return `
     <p><strong>Statut :</strong> ${escapeHtml(status)}</p>
