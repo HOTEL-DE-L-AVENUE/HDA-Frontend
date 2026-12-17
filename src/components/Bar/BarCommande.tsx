@@ -1869,7 +1869,9 @@ export const BarCommandeView: React.FC<Props> = ({
               <div className="bar-order-ticket-items space-y-2">
                 {selectedItems.map((item, index) => (
                   <div key={`${item.nom}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base bg-surface-2 px-3 py-2 text-xs">
-                    <span className="min-w-0 flex-1 truncate text-secondary">{item.nom}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-400">({item.prix === 0 ? 'offert avec le plat' : 'payant seul'})</span> : null}</span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-secondary">{item.nom}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-400">({item.prix === 0 ? 'offert avec le plat' : 'payant seul'})</span> : null}</span>
+                    </div>
                     <div className="flex items-center gap-2">
                       {canAdjustTicketQuantity ? (
                         <div className="flex items-center gap-1 rounded-lg border border-base bg-surface px-2 py-1">

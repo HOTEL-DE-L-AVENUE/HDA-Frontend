@@ -24,6 +24,8 @@ const MODULE_LABELS: Record<string, string> = {
   HEBERGEMENT: 'Hébergement',
   CASINO: 'Casino',
   STOCK: 'Dépôt central Bar',
+  FRIGO_BAR: 'Frigo Bar',
+  FRIGO_ROOFTOP: 'Frigo Rooftop',
 };
 
 const PAGE_SIZE = 50;
@@ -66,7 +68,7 @@ const monthLabel = (month: string) => {
 };
 
 // Le bar et l'hôtel comptent en unités entières ; le restaurant accepte les décimales (kg, L…).
-const wholeUnitsOnly = (item: StockOverviewItem) => item.module === 'BAR' || item.module === 'HOTEL';
+const wholeUnitsOnly = (item: StockOverviewItem) => item.module === 'BAR' || item.module === 'HOTEL' || [10, 11].includes(Number(item.location_id));
 
 const inputClass = 'w-full px-4 py-2.5 bg-surface-2 border border-base rounded-xl text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition';
 const labelClass = 'block text-sm text-secondary mb-1.5';
@@ -514,6 +516,134 @@ const StockInventoryModal: React.FC<{
   );
 };
 
+const FRIDGE_LOCATIONS = [
+  { id: 10, label: 'Frigo Bar' },
+  { id: 11, label: 'Frigo Rooftop' },
+] as const;
+
+const StockDailyFridgeInventoryModal: React.FC<{
+  items: StockOverviewItem[];
+  onClose: () => void;
+  onSaved: () => void;
+}> = ({ items, onClose, onSaved }) => {
+  const [locationId, setLocationId] = useState<number>(10);
+  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({});
+  const [date, setDate] = useState(madagascarDate());
+  const [regularise, setRegularise] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const fridgeItems = items.filter(item => Number(item.location_id) === locationId)
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  const complete = fridgeItems.length > 0 && fridgeItems.every(item => {
+    const value = counts[item.cle];
+    return savedKeys[`${date}:${item.cle}`]
+      || (value !== undefined && value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0);
+  });
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!complete || saving) return;
+    setSaving(true);
+    let saved = 0;
+    try {
+      for (const item of fridgeItems) {
+        const savedKey = `${date}:${item.cle}`;
+        if (savedKeys[savedKey]) continue;
+        await stockService.createInventory(item.cle, {
+          stock_reel: Number(counts[item.cle]),
+          regularise,
+          inventory_date: date || undefined,
+          motif: FRIDGE_LOCATIONS.find(location => location.id === locationId)?.label,
+        });
+        setSavedKeys(current => ({ ...current, [savedKey]: true }));
+        saved += 1;
+      }
+      toast.success(`Inventaire ${FRIDGE_LOCATIONS.find(location => location.id === locationId)?.label} enregistré : ${fridgeItems.length} article(s)`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      toast.error(`Inventaire partiel : ${saved}/${fridgeItems.length} article(s) enregistré(s). ${apiError(err, 'Erreur lors de l’enregistrement')}`);
+      if (saved > 0) onSaved();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={() => !saving && onClose()} size="xl">
+      <form onSubmit={save} className="p-5 md:p-6 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-muted text-xs uppercase tracking-wide">Comptage journalier</p>
+            <h3 className="text-primary text-xl font-bold">Inventaire des frigos</h3>
+            <p className="text-muted text-sm mt-1">Saisis le nombre réellement présent dans chaque frigo. La feuille est générée depuis les articles affectés à l’emplacement.</p>
+          </div>
+          <button type="button" onClick={onClose} disabled={saving} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-2">
+            {FRIDGE_LOCATIONS.map(location => (
+              <button key={location.id} type="button" onClick={() => setLocationId(location.id)}
+                className={`px-3 py-2 rounded-lg border text-sm ${locationId === location.id ? 'border-accent text-primary bg-accent/10' : 'border-base text-muted bg-surface-2'}`}>
+                {location.label} ({items.filter(item => Number(item.location_id) === location.id).length})
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-secondary">Date
+            <input type="date" value={date} onChange={event => setDate(event.target.value)} className={inputClass} />
+          </label>
+        </div>
+
+        <div className="overflow-x-auto border border-base rounded-xl max-h-[55vh]">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-surface-2 z-10">
+              <tr>
+                <th className="text-left p-3 text-muted">N°</th>
+                <th className="text-left p-3 text-muted">Désignation des articles</th>
+                <th className="text-right p-3 text-muted">Stock théorique</th>
+                <th className="text-right p-3 text-muted">Reste compté</th>
+                <th className="text-right p-3 text-muted">Écart</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fridgeItems.length === 0 ? (
+                <tr><td colSpan={5} className="p-8 text-center text-muted">Aucun article dans ce frigo. Transfère d’abord les articles vers cet emplacement.</td></tr>
+              ) : fridgeItems.map((item, index) => {
+                const entered = counts[item.cle];
+                const alreadySaved = savedKeys[`${date}:${item.cle}`];
+                const difference = entered === undefined || entered === '' ? null : Number(entered) - Number(item.quantite);
+                return <tr key={item.cle} className="border-t border-base">
+                  <td className="p-3 text-muted">{index + 1}</td>
+                  <td className="p-3 text-primary font-medium">{item.nom}<span className="block text-xs text-muted">{item.unite || 'unités'}</span></td>
+                  <td className="p-3 text-right text-secondary">{formatQty(item.quantite)}</td>
+                  <td className="p-2 text-right"><input type="number" min="0" step="1" inputMode="numeric" value={entered ?? ''} disabled={alreadySaved}
+                    onChange={event => setCounts(current => ({ ...current, [item.cle]: event.target.value }))}
+                    className={`${inputClass} min-w-28 max-w-36 text-right`} aria-label={`Reste compté pour ${item.nom}`} /></td>
+                  <td className={`p-3 text-right font-semibold ${difference == null || difference === 0 ? 'text-muted' : difference > 0 ? 'text-success' : 'text-danger'}`}>
+                    {alreadySaved ? 'Enregistré' : difference == null ? '—' : difference > 0 ? `+${formatQty(difference)}` : formatQty(difference)}
+                  </td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <label className="flex items-start gap-2 text-sm text-secondary">
+          <input type="checkbox" checked={regularise} onChange={event => setRegularise(event.target.checked)} className="mt-1 accent-accent" />
+          <span>Mettre à jour le stock théorique avec le reste compté</span>
+        </label>
+        <div className="flex justify-end gap-2 border-t border-base pt-3">
+          <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-lg border border-base text-muted">Annuler</button>
+          <button type="submit" disabled={!complete || saving} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-black font-medium disabled:opacity-50">
+            {saving && <Loader size={15} className="animate-spin" />}{saving ? 'Enregistrement…' : 'Enregistrer le comptage'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
 /* ─── Modification d’un article de stock ou d’un ingrédient ─── */
 const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => void; onSaved: () => void }> = ({ item, onClose, onSaved }) => {
   const [nom, setNom] = useState('');
@@ -646,7 +776,7 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
           )}
         </label>
 
-        {whole && <p className="text-muted text-xs">Les quantités {item.module === 'BAR' ? 'du bar' : 'de l’hôtel'} s’expriment en nombres entiers.</p>}
+        {whole && <p className="text-muted text-xs">Les quantités {item.module === 'BAR' ? 'du bar' : ['FRIGO_BAR', 'FRIGO_ROOFTOP'].includes(item.module) ? 'du frigo' : 'de l’hôtel'} s’expriment en nombres entiers.</p>}
 
         <div className="flex gap-3 pt-3 border-t border-base">
           <button type="button" onClick={onClose} disabled={saving} className="flex-1 px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-muted hover:text-primary text-sm">Annuler</button>
@@ -1140,7 +1270,7 @@ const StockTransfersModal: React.FC<{
   const invalid = selectedItems.length === 0 || selectedItems.some(item => {
     const key = `${item.item_type}:${item.item_id}`;
     const quantityValue = Number(quantities[key]);
-    const wholeQuantity = [3, 5, 6].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6].includes(destinationId);
+    const wholeQuantity = [3, 5, 6, 10, 11].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6, 10, 11].includes(destinationId);
     return !Number.isFinite(quantityValue) || quantityValue <= 0 || quantityValue > Number(item.quantite)
       || (wholeQuantity && !Number.isInteger(quantityValue));
   });
@@ -1227,8 +1357,8 @@ const StockTransfersModal: React.FC<{
     if (!transferToEdit || savingEdit) return;
     const quantity = Number(editQuantity);
     const whole = transferToEdit.item_type === 'BAR_PRODUCT'
-      || [3, 5, 6].includes(Number(transferToEdit.source_location_id))
-      || [3, 5, 6].includes(editDestinationId);
+      || [3, 5, 6, 10, 11].includes(Number(transferToEdit.source_location_id))
+      || [3, 5, 6, 10, 11].includes(editDestinationId);
     if (!editItemKey || !Number.isFinite(quantity) || quantity <= 0 || (whole && !Number.isInteger(quantity))) return;
     setSavingEdit(true);
     try {
@@ -1276,13 +1406,13 @@ const StockTransfersModal: React.FC<{
             <select value={sourceId} onChange={e => {
               const nextSource = Number(e.target.value);
               setSourceId(nextSource);
-              setDestinationId(({ 1: 2, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 7, 9: 7 } as Record<number, number>)[nextSource] || 2);
+              setDestinationId(({ 1: 2, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 7, 9: 7, 10: 6, 11: 3 } as Record<number, number>)[nextSource] || 2);
               setItemKeys([]);
               setQuantities({});
               setItemSearch('');
             }} className={transferInputClass}>
               <optgroup label="Services">
-                <option value={1}>Hébergement</option><option value={2}>Quintana SKY</option><option value={3}>Bar</option>
+                <option value={1}>Hébergement</option><option value={2}>Quintana SKY</option><option value={3}>Bar</option><option value={10}>Frigo Bar</option><option value={11}>Frigo Rooftop</option>
                 <option value={4}>Casino</option><option value={5}>Hôtel</option><option value={8}>Cuisine RDC</option><option value={9}>Cuisine rooftop</option>
               </optgroup>
               <optgroup label="Dépôts principaux"><option value={6}>Dépôt principal Bar</option><option value={7}>Dépôt principal Cuisine</option></optgroup>
@@ -1294,7 +1424,7 @@ const StockTransfersModal: React.FC<{
               {[
                 { id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' },
                 { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
-                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' },
+                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' },
               ].filter(location => location.id !== sourceId).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
             </select>
           </label>
@@ -1337,10 +1467,14 @@ const StockTransfersModal: React.FC<{
             <span className="block text-xs text-secondary mb-1">4. Quantité à envoyer pour chaque article</span>
             {selectedItems.length === 0 ? <p className="rounded-lg border border-dashed border-base px-3 py-2 text-xs text-muted">Selectionnez un ou plusieurs articles dans la liste.</p> : selectedItems.map(item => {
               const key = `${item.item_type}:${item.item_id}`;
-              const whole = [3, 5, 6].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6].includes(destinationId);
+              const whole = [3, 5, 6, 10, 11].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6, 10, 11].includes(destinationId);
               return <div key={key} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_160px_auto] items-center gap-2 rounded-lg border border-base bg-surface p-2">
                 <div className="min-w-0"><p className="text-primary text-xs font-medium truncate">{item.nom}</p><p className="text-muted text-[11px]">Disponible : {formatQty(item.quantite)} {item.unite || ''}</p></div>
-                <input type="number" min={whole ? 1 : 0.01} max={Number(item.quantite)} step="any" value={quantities[key] || ''} onChange={event => setQuantities(current => ({ ...current, [key]: event.target.value }))} className={transferInputClass} placeholder={`Quantite (${item.unite || 'unites'})`} aria-label={`Quantite a transferer pour ${item.nom}`} />
+                <input type="text" inputMode={whole ? 'numeric' : 'decimal'} value={quantities[key] || ''} onChange={event => {
+                  const raw = event.target.value.replace(',', '.');
+                  const numeric = whole ? raw.replace(/\D/g, '') : raw.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+                  setQuantities(current => ({ ...current, [key]: numeric }));
+                }} maxLength={15} className={transferInputClass} placeholder={`Quantite (${item.unite || 'unites'})`} aria-label={`Quantite a transferer pour ${item.nom}`} />
                 <button type="button" onClick={() => { setItemKeys(current => current.filter(selectedKey => selectedKey !== key)); setQuantities(current => { const next = { ...current }; delete next[key]; return next; }); }} className="text-muted hover:text-danger p-1" aria-label={`Retirer ${item.nom}`}><X size={14} /></button>
               </div>;
             })}
@@ -1428,9 +1562,9 @@ const StockTransfersModal: React.FC<{
                 setEditSourceId(nextSource);
                 const first = centralItems.find(item => Number(item.depot_location_id) === nextSource && Number(item.quantite) > 0);
                 setEditItemKey(first ? `${first.item_type}:${first.item_id}` : '');
-                if (editDestinationId === nextSource) setEditDestinationId([1, 2, 3, 4, 5, 6, 7, 8, 9].find(locationId => locationId !== nextSource) || 1);
+                if (editDestinationId === nextSource) setEditDestinationId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].find(locationId => locationId !== nextSource) || 1);
               }} className={transferInputClass}>
-                {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
+                {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
             </label>
             <div className="relative"><label className="block"><span className="block text-xs text-secondary mb-1">Article</span>
@@ -1458,12 +1592,16 @@ const StockTransfersModal: React.FC<{
                 {[
                   { id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' },
                   { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
-                  { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' },
+                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' },
                 ].filter(location => location.id !== Number(transferToEdit.source_location_id)).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
             </label>
             <label className="block"><span className="block text-xs text-secondary mb-1">Quantité ({transferToEdit.unite || 'unités'})</span>
-              <input type="number" min={editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6].includes(editSourceId) || [3, 5, 6].includes(editDestinationId) ? 1 : 0.01} max={editSourceItems.find(item => `${item.item_type}:${item.item_id}` === editItemKey)?.quantite} step="any" value={editQuantity} onChange={event => setEditQuantity(event.target.value)} className={transferInputClass} />
+              <input type="text" inputMode={editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6, 10, 11].includes(editSourceId) || [3, 5, 6, 10, 11].includes(editDestinationId) ? 'numeric' : 'decimal'} value={editQuantity} onChange={event => {
+                const raw = event.target.value.replace(',', '.');
+                const whole = editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6, 10, 11].includes(editSourceId) || [3, 5, 6, 10, 11].includes(editDestinationId);
+                setEditQuantity(whole ? raw.replace(/\D/g, '') : raw.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'));
+              }} maxLength={15} className={transferInputClass} />
               <span className="text-muted text-xs">Le stock disponible sera vérifié lors de l’enregistrement.</span>
             </label>
             <label className="block"><span className="block text-xs text-secondary mb-1">Motif (facultatif)</span>
@@ -1509,7 +1647,7 @@ const StockCentralEditModal: React.FC<{
   if (!item) return null;
   const entered = Number(quantity);
   const value = mode === 'add' ? Number(item?.quantite || 0) + entered : mode === 'remove' ? Number(item?.quantite || 0) - entered : entered;
-  const whole = Number(item.depot_location_id) === 6 || item.item_type === 'BAR_PRODUCT';
+  const whole = [6, 10, 11].includes(Number(item.depot_location_id)) || item.item_type === 'BAR_PRODUCT';
   const invalid = quantity === '' || !Number.isFinite(entered) || entered < 0 || !Number.isFinite(value) || value < 0
     || (whole && (!Number.isInteger(entered) || !Number.isInteger(value)))
     || ((mode === 'add' || mode === 'remove') && entered <= 0);
@@ -1591,7 +1729,7 @@ const StockCentralArticleEditModal: React.FC<{
   }, [item, overviewItem]);
 
   if (!item) return null;
-  const whole = Number(item.depot_location_id) === 6 || item.item_type === 'BAR_PRODUCT';
+  const whole = [6, 10, 11].includes(Number(item.depot_location_id)) || item.item_type === 'BAR_PRODUCT';
   const qty = Number(quantite);
   const minimum = Number(seuil);
   const maximum = seuilMax === '' ? null : Number(seuilMax);
@@ -1707,6 +1845,7 @@ const StockPage: React.FC = () => {
   const [centralViewing, setCentralViewing] = useState<CentralDepotItem | null>(null);
   const [centralDeleting, setCentralDeleting] = useState<CentralDepotItem | null>(null);
   const [centralSearch, setCentralSearch] = useState('');
+  const [centralLocation, setCentralLocation] = useState<6 | 7>(6);
   const [activeTab, setActiveTab] = useState<'all' | 'central'>('central');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1726,6 +1865,7 @@ const StockPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inventoriesOpen, setInventoriesOpen] = useState(false);
+  const [dailyFridgeInventoryOpen, setDailyFridgeInventoryOpen] = useState(false);
   const [transfersOpen, setTransfersOpen] = useState(!canManageStock);
 
   const load = useCallback(async () => {
@@ -1743,6 +1883,24 @@ const StockPage: React.FC = () => {
     }
   }, [month, canManageStock]);
 
+  const clearDepartmentStocks = async () => {
+    const confirmed = window.confirm(
+      'Vider les stocks des services ? Les quantités seront remises dans les dépôts principaux Bar/Cuisine pour que vous puissiez ensuite les transférer. Les plats et articles resteront dans les catalogues, et les historiques seront conservés.'
+    );
+    if (!confirmed) return;
+    try {
+      const result = await stockService.clearDepartmentStocks();
+      const warning = result.stocksSansDepotPrincipal > 0
+        ? ` ${result.stocksSansDepotPrincipal} ligne(s) restent dans leur emplacement, sans dépôt principal associé.`
+        : '';
+      toast.success(`Stocks de service vidés et remis dans les dépôts principaux. Les plats restent disponibles pour les transferts.${warning}`);
+      setPage(1);
+      await load();
+    } catch (err: any) {
+      toast.error(apiError(err, 'Impossible de vider les stocks des services'));
+    }
+  };
+
   useEffect(() => { load(); }, [load]);
 
   const modules = useMemo(
@@ -1757,13 +1915,15 @@ const StockPage: React.FC = () => {
 
   const filteredCentralItems = useMemo(() => {
     const term = centralSearch.trim().toLocaleLowerCase('fr');
-    if (!term) return centralDepotItems;
-    return centralDepotItems.filter(item =>
+    return centralDepotItems.filter(item => Number(item.depot_location_id) === centralLocation).filter(item =>
+      !term ||
       item.nom.toLocaleLowerCase('fr').includes(term)
       || item.depot_nom.toLocaleLowerCase('fr').includes(term)
-              || (Number(item.depot_location_id) === 6 ? 'bar service bar' : 'cuisine quintana sky rdc rooftop').includes(term)
+      || (centralLocation === 6 ? 'bar service' : 'cuisine quintana sky rdc rooftop').includes(term)
     );
-  }, [centralDepotItems, centralSearch]);
+  }, [centralDepotItems, centralSearch, centralLocation]);
+  const selectedCentralItemCount = centralDepotItems.filter(item => Number(item.depot_location_id) === centralLocation).length;
+  const centralItemCount = centralDepotItems.filter(item => [6, 7].includes(Number(item.depot_location_id))).length;
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -1823,7 +1983,7 @@ const StockPage: React.FC = () => {
     ].filter(Boolean).join(' · ');
     const rows = filtered.map(i => `
       <tr>
-        <td>${escapeHtml(i.nom)}${moduleFilter === 'tous' ? `<div class="sub">${escapeHtml(moduleLabel(i))}</div>` : ''}</td>
+        <td>${escapeHtml(i.nom)}<div class="sub">${escapeHtml(i.emplacement || moduleLabel(i))}</div></td>
         <td class="number">${escapeHtml(formatQty(i.quantite))}</td>
       </tr>`).join('');
     printThermal('État du stock', `
@@ -1899,11 +2059,20 @@ const StockPage: React.FC = () => {
             <ArrowLeftRight size={16} />
             <span>Transférer au service</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setDailyFridgeInventoryOpen(true)}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-primary hover:border-accent text-sm transition-all"
+          >
+            <ClipboardList size={16} />
+            <span>Inventaire quotidien des frigos</span>
+          </button>
           <details className="relative">
             <summary className="list-none cursor-pointer px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-muted hover:text-primary text-sm">Autres actions</summary>
             <div className="absolute z-20 right-0 top-full mt-2 w-48 p-2 rounded-xl bg-surface border border-base shadow-xl space-y-1">
               <button type="button" onClick={() => setHistoryOpen(true)} className="w-full text-left px-3 py-2 rounded-lg text-sm text-secondary hover:bg-surface-2">Historique</button>
               <button type="button" onClick={() => setInventoriesOpen(true)} className="w-full text-left px-3 py-2 rounded-lg text-sm text-secondary hover:bg-surface-2">Inventaires</button>
+              <button type="button" onClick={clearDepartmentStocks} className="w-full text-left px-3 py-2 rounded-lg text-sm text-danger hover:bg-danger/5">Vider les stocks des services</button>
               <button type="button" onClick={load} className="w-full text-left px-3 py-2 rounded-lg text-sm text-secondary hover:bg-surface-2">Actualiser</button>
               <button type="button" onClick={printList} disabled={filtered.length === 0} className="w-full text-left px-3 py-2 rounded-lg text-sm text-secondary hover:bg-surface-2 disabled:opacity-50">Imprimer</button>
             </div>
@@ -1916,15 +2085,32 @@ const StockPage: React.FC = () => {
           Tous les articles
         </button>
         <button type="button" onClick={() => setActiveTab('central')} className={`px-4 py-2 text-sm border-b-2 ${activeTab === 'central' ? 'border-accent text-primary font-semibold' : 'border-transparent text-muted'}`}>
-          Dépôt principal <span className="ml-1 text-xs">({centralDepotItems.length})</span>
+          Dépôts principaux <span className="ml-1 text-xs">({centralItemCount})</span>
         </button>
       </div>
 
       {activeTab === 'central' ? (
         <div className="bg-surface border border-base rounded-2xl overflow-hidden">
           <div className="px-4 py-3 border-b border-base">
-            <h3 className="text-primary font-semibold">Articles disponibles avant transfert</h3>
-            <p className="text-muted text-sm mt-1">Les articles créés pour le Bar ou la Cuisine restent ici jusqu’à la validation de leur transfert.</p>
+            <h3 className="text-primary font-semibold">Dépôt principal {centralLocation === 6 ? 'Bar' : 'Cuisine'}</h3>
+            <p className="text-muted text-sm mt-1">Articles disponibles dans le dépôt principal {centralLocation === 6 ? 'du Bar' : 'de la Cuisine'} avant leur transfert vers les services.</p>
+          </div>
+          <div className="flex flex-wrap gap-2 p-3 border-b border-base">
+            {([
+              [6, 'Dépôt principal Bar'],
+              [7, 'Dépôt principal Cuisine'],
+            ] as const).map(([locationId, label]) => {
+              const selected = centralLocation === locationId;
+              const count = centralDepotItems.filter(item => Number(item.depot_location_id) === locationId).length;
+              return <button
+                key={locationId}
+                type="button"
+                onClick={() => { setCentralLocation(locationId); setCentralSearch(''); }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm whitespace-nowrap border transition-all ${selected ? 'bg-accent text-black border-accent font-semibold' : 'bg-surface border-base text-muted hover:text-primary'}`}
+              >
+                {label}<span className={`text-xs px-1.5 rounded-md ${selected ? 'bg-black/15' : 'bg-surface-2'}`}>{count}</span>
+              </button>;
+            })}
           </div>
           <div className="p-3 border-b border-base">
             <div className="relative max-w-xl">
@@ -1934,17 +2120,17 @@ const StockPage: React.FC = () => {
                 value={centralSearch}
                 onChange={e => setCentralSearch(e.target.value)}
                 placeholder="Rechercher un article ou un dépôt…"
-                aria-label="Rechercher dans le dépôt principal"
+                aria-label={`Rechercher dans le dépôt principal ${centralLocation === 6 ? 'Bar' : 'Cuisine'}`}
                 className="w-full pl-10 pr-4 py-2.5 bg-surface-2 border border-base rounded-xl text-primary placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent/50"
               />
             </div>
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="bg-surface-2 text-muted text-xs"><tr>
-              <th className="p-3 text-left">DÉPÔT CENTRAL</th><th className="p-3 text-left">ARTICLE</th>
+              <th className="p-3 text-left">DÉPÔT PRINCIPAL {centralLocation === 6 ? 'BAR' : 'CUISINE'}</th><th className="p-3 text-left">ARTICLE</th>
               <th className="p-3 text-left">DESTINATION</th><th className="p-3 text-right">QUANTITÉ DISPONIBLE</th><th className="p-3 text-right">ACTIONS</th>
             </tr></thead>
-            <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-muted">{centralDepotItems.length === 0 ? 'Aucun article dans le dépôt principal.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
+            <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-muted">{selectedCentralItemCount === 0 ? 'Aucun article dans ce dépôt principal.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
               <tr key={`${item.item_type}:${item.item_id}:${item.depot_location_id}`} className="border-t border-base">
                 <td className="p-3 text-secondary">{item.depot_nom}</td><td className="p-3 text-primary font-medium">{item.nom}</td>
                 <td className="p-3 text-secondary">{item.depot_nom || (Number(item.depot_location_id) === 6 ? 'Service Bar' : 'Quintana SKY')}</td>
@@ -2067,6 +2253,7 @@ const StockPage: React.FC = () => {
             <thead>
               <tr className="border-b border-base bg-surface-2">
                 <th className="text-left p-3 text-muted font-medium text-xs">ARTICLES</th>
+                <th className="text-left p-3 text-muted font-medium text-xs">EMPLACEMENT</th>
                 <th className="text-right p-3 text-muted font-medium text-xs">STOCK MINIMUM</th>
                 <th className="text-right p-3 text-muted font-medium text-xs hidden md:table-cell">STOCK MAXIMUM</th>
                 <th className="text-right p-3 text-muted font-medium text-xs hidden lg:table-cell">STOCK reel</th>
@@ -2083,7 +2270,7 @@ const StockPage: React.FC = () => {
             <tbody>
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="text-center py-12">
+                  <td colSpan={13} className="text-center py-12">
                     <div className="flex flex-col items-center gap-3">
                       <Package size={48} className="text-muted/30" />
                       <p className="text-muted">Aucun article ne correspond aux filtres.</p>
@@ -2103,6 +2290,7 @@ const StockPage: React.FC = () => {
                       <p className="text-muted text-xs">{item.categorie || '—'}</p>
                       {item.code && <p className="text-muted text-xs">{item.code}</p>}
                     </td>
+                    <td className="p-3 text-secondary text-xs whitespace-nowrap">{item.emplacement || moduleLabel(item)}</td>
                     <td className="p-3 text-right text-secondary text-xs">{formatQty(item.seuil_minimum)}</td>
                     <td className="p-3 text-right text-secondary text-xs hidden md:table-cell">{Number(item.seuil_maximum) > 0 ? formatQty(Number(item.seuil_maximum)) : '—'}</td>
                     <td className="p-3 text-right text-secondary text-xs hidden lg:table-cell">{item.stock_debut_mois != null ? formatQty(item.stock_debut_mois) : '—'}</td>
@@ -2211,6 +2399,11 @@ const StockPage: React.FC = () => {
         onClose={() => setInventory(null)}
         onSaved={afterAction}
       />
+      {dailyFridgeInventoryOpen && <StockDailyFridgeInventoryModal
+        items={items}
+        onClose={() => setDailyFridgeInventoryOpen(false)}
+        onSaved={load}
+      />}
       <StockEditModal
         item={editing}
         onClose={() => setEditing(null)}
