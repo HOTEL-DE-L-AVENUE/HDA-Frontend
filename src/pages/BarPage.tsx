@@ -425,7 +425,10 @@ export const BarPage: React.FC = () => {
         })));
       const normalizeCategory = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
       setRestaurantMenuProducts(restaurantProducts
-        .filter((product) => Number(product.actif) === 1 && ['pizza', 'carte selectionner', 'carte selectionnee', 'accompagnements'].includes(normalizeCategory(product.category_nom || '')))
+        .filter((product) => Number(product.actif) === 1 && (
+          Number(product.afficher_dans_bar) === 1
+          || ['pizza', 'carte selectionner', 'carte selectionnee', 'accompagnements'].includes(normalizeCategory(product.category_nom || ''))
+        ))
         .map((product) => ({
           id: -Number(product.id),
           restaurant_product_id: Number(product.id),
