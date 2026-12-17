@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  stockService, StockOverviewItem, StockItemDetails, StockStatus, StockHistoryEntry,
+  stockService, StockOverviewItem, StockItemDetails, DailyFridgeInventoryItem, StockStatus, StockHistoryEntry,
   StockInventory, StockModule, StockMovement, StockTransfer, CentralDepotItem,
 } from '../services/stock.service';
 import { escapeHtml, printThermal, thermalHeader } from '../utils/thermalPrint';
@@ -527,17 +527,48 @@ const StockDailyFridgeInventoryModal: React.FC<{
   onSaved: () => void;
 }> = ({ items, onClose, onSaved }) => {
   const [locationId, setLocationId] = useState<number>(10);
+  const [liveItems, setLiveItems] = useState(items);
+  const [dailyBalances, setDailyBalances] = useState<Record<string, DailyFridgeInventoryItem>>({});
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({});
   const [date, setDate] = useState(madagascarDate());
   const [regularise, setRegularise] = useState(true);
   const [saving, setSaving] = useState(false);
-  const fridgeItems = items.filter(item => Number(item.location_id) === locationId)
+  const canRegularise = date === madagascarDate();
+  useEffect(() => setLiveItems(items), [items]);
+  useEffect(() => {
+    if (!canRegularise) setRegularise(false);
+  }, [canRegularise]);
+  useEffect(() => {
+    let active = true;
+    const refreshStock = async () => {
+      try {
+        const [latestItems, dailyRows] = await Promise.all([
+          stockService.getOverview(),
+          stockService.getDailyFridgeInventory(date),
+        ]);
+        if (active) {
+          setLiveItems(latestItems);
+          setDailyBalances(Object.fromEntries(dailyRows.map(row => [row.cle, row])));
+        }
+      } catch {
+        // Keep the last available stock values if a refresh temporarily fails.
+      }
+    };
+    refreshStock();
+    const timer = window.setInterval(refreshStock, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [date]);
+  const fridgeItems = liveItems.filter(item => Number(item.location_id) === locationId)
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const complete = fridgeItems.length > 0 && fridgeItems.every(item => {
-    const value = counts[item.cle];
-    return savedKeys[`${date}:${item.cle}`]
-      || (value !== undefined && value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0);
+    const countKey = `${date}:${item.cle}`;
+    const value = counts[countKey] ?? String(dailyBalances[item.cle]?.reste_prevu ?? item.quantite);
+    return savedKeys[countKey]
+      || (value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0);
   });
 
   const save = async (event: React.FormEvent) => {
@@ -550,8 +581,8 @@ const StockDailyFridgeInventoryModal: React.FC<{
         const savedKey = `${date}:${item.cle}`;
         if (savedKeys[savedKey]) continue;
         await stockService.createInventory(item.cle, {
-          stock_reel: Number(counts[item.cle]),
-          regularise,
+          stock_reel: Number(counts[savedKey] ?? dailyBalances[item.cle]?.reste_prevu ?? item.quantite),
+          regularise: regularise && canRegularise,
           inventory_date: date || undefined,
           motif: FRIDGE_LOCATIONS.find(location => location.id === locationId)?.label,
         });
@@ -576,7 +607,7 @@ const StockDailyFridgeInventoryModal: React.FC<{
           <div>
             <p className="text-muted text-xs uppercase tracking-wide">Comptage journalier</p>
             <h3 className="text-primary text-xl font-bold">Inventaire des frigos</h3>
-            <p className="text-muted text-sm mt-1">Saisis le nombre réellement présent dans chaque frigo. La feuille est générée depuis les articles affectés à l’emplacement.</p>
+            <p className="text-muted text-sm mt-1">Le stock théorique indique le stock au début de la journée. Le reste prévu se met à jour selon les mouvements et les ventes enregistrées ; corrige-le si le comptage physique diffère.</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
         </div>
@@ -586,7 +617,7 @@ const StockDailyFridgeInventoryModal: React.FC<{
             {FRIDGE_LOCATIONS.map(location => (
               <button key={location.id} type="button" onClick={() => setLocationId(location.id)}
                 className={`px-3 py-2 rounded-lg border text-sm ${locationId === location.id ? 'border-accent text-primary bg-accent/10' : 'border-base text-muted bg-surface-2'}`}>
-                {location.label} ({items.filter(item => Number(item.location_id) === location.id).length})
+                {location.label} ({liveItems.filter(item => Number(item.location_id) === location.id).length})
               </button>
             ))}
           </div>
@@ -610,15 +641,19 @@ const StockDailyFridgeInventoryModal: React.FC<{
               {fridgeItems.length === 0 ? (
                 <tr><td colSpan={5} className="p-8 text-center text-muted">Aucun article dans ce frigo. Transfère d’abord les articles vers cet emplacement.</td></tr>
               ) : fridgeItems.map((item, index) => {
-                const entered = counts[item.cle];
-                const alreadySaved = savedKeys[`${date}:${item.cle}`];
-                const difference = entered === undefined || entered === '' ? null : Number(entered) - Number(item.quantite);
+                const countKey = `${date}:${item.cle}`;
+                const alreadySaved = savedKeys[countKey];
+                const balance = dailyBalances[item.cle];
+                const openingStock = balance?.stock_theorique ?? item.quantite;
+                const expectedRemainder = balance?.reste_prevu ?? item.quantite;
+                const entered = alreadySaved ? String(expectedRemainder) : (counts[countKey] ?? String(expectedRemainder));
+                const difference = alreadySaved ? 0 : entered === '' ? null : Number(entered) - expectedRemainder;
                 return <tr key={item.cle} className="border-t border-base">
                   <td className="p-3 text-muted">{index + 1}</td>
                   <td className="p-3 text-primary font-medium">{item.nom}<span className="block text-xs text-muted">{item.unite || 'unités'}</span></td>
-                  <td className="p-3 text-right text-secondary">{formatQty(item.quantite)}</td>
-                  <td className="p-2 text-right"><input type="number" min="0" step="1" inputMode="numeric" value={entered ?? ''} disabled={alreadySaved}
-                    onChange={event => setCounts(current => ({ ...current, [item.cle]: event.target.value }))}
+                  <td className="p-3 text-right text-secondary">{formatQty(openingStock)}</td>
+                  <td className="p-2 text-right"><input type="number" min="0" step="1" inputMode="numeric" value={entered} disabled={alreadySaved}
+                    onChange={event => setCounts(current => ({ ...current, [countKey]: event.target.value }))}
                     className={`${inputClass} min-w-28 max-w-36 text-right`} aria-label={`Reste compté pour ${item.nom}`} /></td>
                   <td className={`p-3 text-right font-semibold ${difference == null || difference === 0 ? 'text-muted' : difference > 0 ? 'text-success' : 'text-danger'}`}>
                     {alreadySaved ? 'Enregistré' : difference == null ? '—' : difference > 0 ? `+${formatQty(difference)}` : formatQty(difference)}
@@ -630,8 +665,8 @@ const StockDailyFridgeInventoryModal: React.FC<{
         </div>
 
         <label className="flex items-start gap-2 text-sm text-secondary">
-          <input type="checkbox" checked={regularise} onChange={event => setRegularise(event.target.checked)} className="mt-1 accent-accent" />
-          <span>Mettre à jour le stock théorique avec le reste compté</span>
+          <input type="checkbox" checked={regularise} disabled={!canRegularise} onChange={event => setRegularise(event.target.checked)} className="mt-1 accent-accent" />
+          <span>Mettre à jour le stock théorique avec le reste compté{!canRegularise && ' (disponible uniquement pour la date du jour)'}</span>
         </label>
         <div className="flex justify-end gap-2 border-t border-base pt-3">
           <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-lg border border-base text-muted">Annuler</button>
@@ -1222,6 +1257,8 @@ const StockTransfersModal: React.FC<{
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
   const [transferSearch, setTransferSearch] = useState('');
   const [transferToDelete, setTransferToDelete] = useState<StockTransfer | null>(null);
+  const [selectedTransferIds, setSelectedTransferIds] = useState<number[]>([]);
+  const [bulkValidating, setBulkValidating] = useState(false);
   const [transferToEdit, setTransferToEdit] = useState<StockTransfer | null>(null);
   const [editSourceId, setEditSourceId] = useState(0);
   const [editItemKey, setEditItemKey] = useState('');
@@ -1253,7 +1290,10 @@ const StockTransfersModal: React.FC<{
       transfer.motif, transfer.statut, transfer.demandeur_nom, transfer.user_nom, String(transfer.id)]
       .some(value => String(value || '').toLocaleLowerCase('fr').includes(query)));
   }, [transfers, transferSearch]);
-  const pendingTransferCount = transfers.filter(transfer => transfer.statut === 'EN_ATTENTE').length;
+  const pendingTransfers = transfers.filter(transfer => transfer.statut === 'EN_ATTENTE');
+  const pendingTransferCount = pendingTransfers.length;
+  const allPendingSelected = pendingTransferCount > 0
+    && pendingTransfers.every(transfer => selectedTransferIds.includes(transfer.id));
   const sourceItems = useMemo(() => centralItems.filter(item => Number(item.depot_location_id) === sourceId)
     .sort((a, b) => a.nom.localeCompare(b.nom)), [centralItems, sourceId]);
   const selectedItems = sourceItems.filter(item => itemKeys.includes(`${item.item_type}:${item.item_id}`));
@@ -1280,12 +1320,37 @@ const StockTransfersModal: React.FC<{
     try {
       const [transferRows, depotItems] = await Promise.all([stockService.getTransfers(), stockService.getCentralDepotItems()]);
       setTransfers(transferRows);
+      setSelectedTransferIds(current => current.filter(id => transferRows.some(transfer => transfer.id === id && transfer.statut === 'EN_ATTENTE')));
       setCentralItems(depotItems);
     } catch (err) {
       setError(apiError(err, 'Impossible de charger les transferts'));
     } finally {
       setLoading(false);
     }
+  };
+
+  const validateSelectedTransfers = async () => {
+    const selected = pendingTransfers.filter(transfer => selectedTransferIds.includes(transfer.id));
+    if (!selected.length || bulkValidating) return;
+    setBulkValidating(true);
+    const failedIds: number[] = [];
+    let approvedCount = 0;
+    let firstError = '';
+    for (const transfer of selected) {
+      try {
+        await stockService.reviewTransfer(transfer.id, 'APPROUVE');
+        approvedCount += 1;
+      } catch (err) {
+        failedIds.push(transfer.id);
+        if (!firstError) firstError = apiError(err, 'Validation impossible');
+      }
+    }
+    setSelectedTransferIds(failedIds);
+    if (approvedCount > 0) toast.success(`${approvedCount} demande(s) validée(s)`);
+    if (failedIds.length > 0) toast.error(`${failedIds.length} demande(s) non validée(s) : ${firstError}`);
+    await loadTransfers();
+    if (approvedCount > 0) onSaved();
+    setBulkValidating(false);
   };
 
   useEffect(() => { loadTransfers(); }, []);
@@ -1511,6 +1576,20 @@ const StockTransfersModal: React.FC<{
             <h4 className="text-primary font-semibold">Demandes et validations</h4>
             <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">{pendingTransferCount} en attente</span>
           </div>
+          {canReview && pendingTransferCount > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-base bg-surface-2 p-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-secondary">
+              <input type="checkbox" checked={allPendingSelected} disabled={bulkValidating}
+                onChange={event => setSelectedTransferIds(event.target.checked ? pendingTransfers.map(transfer => transfer.id) : [])}
+                className="accent-[var(--color-accent)]" />
+              Sélectionner toutes les demandes en attente ({pendingTransferCount})
+            </label>
+            <button type="button" onClick={validateSelectedTransfers}
+              disabled={selectedTransferIds.length === 0 || bulkValidating}
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-50">
+              {bulkValidating ? <Loader size={15} className="animate-spin" /> : <CheckCircle size={15} />}
+              {bulkValidating ? 'Validation en cours…' : `Valider la sélection (${selectedTransferIds.length})`}
+            </button>
+          </div>}
           <div className="relative mb-3"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={transferSearch} onChange={event => setTransferSearch(event.target.value)} placeholder="Rechercher un article, service, statut..." className={`${transferInputClass} pl-9`} aria-label="Rechercher dans les demandes de transfert" /></div>
           {loading ? <p className="text-muted text-sm">Chargement…</p> : filteredTransfers.length === 0 ? <p className="text-muted text-sm">{transfers.length === 0 ? 'Aucun transfert enregistre.' : 'Aucune demande ne correspond a la recherche.'}</p> : (
             <div className="space-y-2.5">
@@ -1520,6 +1599,11 @@ const StockTransfersModal: React.FC<{
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
+                        {canReview && pending && <input type="checkbox" checked={selectedTransferIds.includes(transfer.id)} disabled={bulkValidating}
+                          onChange={event => setSelectedTransferIds(current => event.target.checked
+                            ? [...new Set([...current, transfer.id])]
+                            : current.filter(id => id !== transfer.id))}
+                          className="accent-[var(--color-accent)]" aria-label={`Sélectionner la demande ${transfer.article_nom}`} />}
                         <h5 className="font-semibold text-primary break-words">{transfer.article_nom}</h5>
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${pending ? 'bg-warning/10 text-warning' : transfer.statut === 'APPROUVE' ? 'bg-success/10 text-success' : 'bg-surface-2 text-muted'}`}>{transfer.statut || 'EN_ATTENTE'}</span>
                       </div>
@@ -1543,8 +1627,25 @@ const StockTransfersModal: React.FC<{
                       setEditMotif(transfer.motif || '');
                     }} className="inline-flex items-center gap-1.5 rounded-lg border border-base px-3 py-2 text-xs font-medium text-secondary hover:bg-surface-2 hover:text-primary"><Pencil size={14} />Modifier</button>}
                     {canReview && pending && <>
-                      <button type="button" onClick={async () => { await stockService.reviewTransfer(transfer.id, 'APPROUVE'); toast.success('Transfert valid?'); await loadTransfers(); onSaved(); }} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black hover:bg-accent-2"><CheckCircle size={14} />Valider</button>
-                      <button type="button" onClick={async () => { await stockService.reviewTransfer(transfer.id, 'REFUSE'); toast.success('Demande refus?e'); await loadTransfers(); }} className="rounded-lg border border-danger/30 px-3 py-2 text-xs font-medium text-danger hover:bg-danger/5">Refuser</button>
+                      <button type="button" disabled={bulkValidating} onClick={async () => {
+                        try {
+                          await stockService.reviewTransfer(transfer.id, 'APPROUVE');
+                          toast.success('Transfert validé');
+                          await loadTransfers();
+                          onSaved();
+                        } catch (err) {
+                          toast.error(apiError(err, 'Impossible de valider le transfert'));
+                        }
+                      }} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black hover:bg-accent-2 disabled:opacity-50"><CheckCircle size={14} />Valider</button>
+                      <button type="button" disabled={bulkValidating} onClick={async () => {
+                        try {
+                          await stockService.reviewTransfer(transfer.id, 'REFUSE');
+                          toast.success('Demande refusée');
+                          await loadTransfers();
+                        } catch (err) {
+                          toast.error(apiError(err, 'Impossible de refuser la demande'));
+                        }
+                      }} className="rounded-lg border border-danger/30 px-3 py-2 text-xs font-medium text-danger hover:bg-danger/5 disabled:opacity-50">Refuser</button>
                     </>}
                     {canDeleteTransfer && <button type="button" onClick={() => setTransferToDelete(transfer)} title="Supprimer le suivi" aria-label={`Supprimer le suivi ${transfer.id}`} className="ml-auto rounded-lg p-2 text-muted hover:bg-danger/5 hover:text-danger" disabled={deletingTransfer}><Trash2 size={16} /></button>}
                   </div>}
