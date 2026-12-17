@@ -41,8 +41,10 @@ export const BarPage: React.FC = () => {
   const userIsCashier = isCashier(currentUser);
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
-  const canLoadRestaurantProducts = !userIsCashier
-    && (!userIsHostess || parseUserModules(currentUser?.module).includes('restaurant'));
+  const assignedModules = parseUserModules(currentUser?.module);
+  // Bar orders can include restaurant menu items (for example pizza and billiards).
+  // A cashier assigned to Bar needs the same read-only catalog to ring these items.
+  const canLoadRestaurantProducts = !userIsCashier || assignedModules.includes('bar');
   const { showToast } = useToast();
   const previousOrderStatuses = useRef<Record<number, string> | null>(null);
   const alertAudioContext = useRef<AudioContext | null>(null);
