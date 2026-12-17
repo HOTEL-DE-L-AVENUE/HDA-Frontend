@@ -458,12 +458,12 @@ const StockPanel: React.FC = () => {
         unite: ingredientForm.unite.trim(),
         prix_achat: ingredientForm.prix_achat,
         quantite: ingredientForm.quantite,
-        location_id: selectedLoc,
+        location_id: 7,
       });
-      await loadStocks();
+      setSelectedLoc(7);
       setShowAddIngredientModal(false);
       setIngredientForm({ nom: '', unite: '', prix_achat: 0, quantite: 0 });
-      addNotification('success', `Ingrédient ${ingredientForm.nom.trim()} ajouté avec succès`, 'Restaurant');
+      addNotification('success', `Ingrédient ${ingredientForm.nom.trim()} ajouté au dépôt principal Cuisine`, 'Restaurant');
     } catch (e: any) {
       setIngredientFormErr(e.message);
     } finally {

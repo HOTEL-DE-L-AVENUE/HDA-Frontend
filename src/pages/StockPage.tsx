@@ -2582,7 +2582,7 @@ const StockPage: React.FC = () => {
           ? overviewItem.cle === `BAR-${centralEditing.item_id}`
           : centralEditing.item_type === 'INGREDIENT'
             ? overviewItem.cle === `ING-${centralEditing.item_id}-${centralEditing.depot_location_id}`
-            : overviewItem.item_type === 'PRODUCT' && overviewItem.product_id === centralEditing.item_id && overviewItem.location_id === centralEditing.depot_location_id) || null : null}
+            : overviewItem.item_type === 'PRODUCT' && Number(overviewItem.product_id) === Number(centralEditing.item_id) && Number(overviewItem.location_id) === Number(centralEditing.depot_location_id)) || null : null}
         onClose={() => setCentralEditing(null)}
         onSaved={() => { setCentralEditing(null); load(); }}
       /> : <StockCentralEditModal

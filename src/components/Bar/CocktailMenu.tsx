@@ -422,7 +422,12 @@ export const CocktailMenu: React.FC<Props> = ({
       }
       setIsModalOpen(false);
     } catch (err) {
-      showToast("Erreur lors de la crÃ©ation de la boisson", 'error');
+      const error = err as any;
+      const message = error?.response?.data?.error?.message
+        || error?.response?.data?.message
+        || error?.message
+        || "Erreur lors de la crÃ©ation de la boisson";
+      showToast(message, 'error');
     } finally {
       setIsSaving(false);
     }
@@ -721,7 +726,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
-              label="Stock initial"
+              label="Quantité initiale au dépôt principal Bar"
               type="number"
               value={quantite}
               onChange={(e) => setQuantite(e.target.value)}
