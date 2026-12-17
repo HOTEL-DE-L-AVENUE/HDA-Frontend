@@ -95,6 +95,13 @@ export const BarPage: React.FC = () => {
 
   const playOrderAlert = () => {
     try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate([250, 100, 250, 100, 350]);
+      }
+    } catch {
+      // La vibration n'est pas prise en charge ou autorisee sur cet appareil.
+    }
+    try {
       const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioContextClass) return;
       const audioContext = new AudioContextClass();
@@ -102,14 +109,14 @@ export const BarPage: React.FC = () => {
       const gain = audioContext.createGain();
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
-      oscillator.frequency.setValueAtTime(660, audioContext.currentTime + 0.12);
+      oscillator.frequency.setValueAtTime(660, audioContext.currentTime + 0.2);
       gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.18, audioContext.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.32, audioContext.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.65);
       oscillator.connect(gain);
       gain.connect(audioContext.destination);
       oscillator.start();
-      oscillator.stop(audioContext.currentTime + 0.3);
+      oscillator.stop(audioContext.currentTime + 0.68);
       oscillator.addEventListener('ended', () => void audioContext.close());
     } catch {
       // Le navigateur peut bloquer l'audio avant une première interaction.
