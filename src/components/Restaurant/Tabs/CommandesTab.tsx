@@ -59,12 +59,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
-  const canStartThisOrder = (order: Order) => {
-    const role = String(currentUser?.role || '').toLowerCase();
-    if (isAdmin(currentUser) || isCashier(currentUser) || role === 'manager') return true;
-    const userId = Number(currentUser?.id_admin ?? currentUser?.id);
-    return Number.isSafeInteger(userId) && userId > 0 && Number(order.created_by) === userId;
-  };
   const handleUpdateItemStatus = async (itemId: number, status: 'PRETE' | 'SERVIE') => {
     if (updatingItemId !== null) return;
     setUpdatingItemId(itemId);
@@ -149,7 +143,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <>
             {order.items.some((item) => Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE') && <span className="mb-1 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-bold text-red-600">AJOUT</span>}
             {order.items.slice(0, 2).map((item, i) => (
-              <p key={i} className="text-secondary text-sm">
+              <p key={i} className={`rounded px-1 text-sm ${item.statut_cuisine === 'PRETE' || item.statut_service === 'SERVIE' ? 'bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300' : 'text-secondary'}`}>
                 {item.product_nom || item.product?.nom || products.find(p => p.id === item.product_id)?.nom || `Article #${item.product_id}`} x{item.quantite}
                 {Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE' && <span className="ml-1 rounded bg-red-500/15 px-1 text-[10px] font-bold text-red-600">AJOUT</span>}
                 {item.cuisson && <span className="ml-1 text-[10px] bg-accent/10 text-accent px-1 rounded">{item.cuisson}</span>}
@@ -182,6 +176,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     )},
     { key: 'actions', label: 'Actions', render: (order: Order) => (
       <div className="flex flex-wrap items-center justify-end gap-1">
+        {canStartOrder && order.statut === 'EN_ATTENTE' && (
+          <Button size="sm" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
+        )}
         {['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(order.statut) && (
           <Button size="sm" variant="secondary" icon={<Pencil size={14} />} onClick={() => onEditOrder(order)} title="Modifier" aria-label="Modifier la commande" />
         )}
@@ -189,9 +186,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <Button size="sm" variant="secondary" icon={<MapPin size={14} />} onClick={() => setMovingOrder(order)} title="Changer d'emplacement" aria-label="Changer d'emplacement" />
         )}
 
-        {canStartOrder && canStartThisOrder(order) && order.statut === 'EN_ATTENTE' && (
-          <Button size="sm" variant="secondary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
-        )}
         {canCancelOrder(order) && (
           <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => onCancel(order.id)} title="Annuler la commande" aria-label="Annuler la commande" />
         )}
@@ -272,12 +266,12 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => {
             const name = item.product_nom || item.product?.nom || products.find((product) => product.id === item.product_id)?.nom || `Article #${item.product_id}`;
             return (
-              <div key={item.id ?? `${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
+              <div key={item.id ?? `${detailsOrder.id}-${index}`} className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 ${item.statut_cuisine === 'PRETE' || item.statut_service === 'SERVIE' ? 'border-emerald-500/40 bg-emerald-500/15' : 'border-base bg-surface-2'}`}>
                 <div className="min-w-0">
                   <p className="font-medium text-primary">{name}</p>
                   {Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-bold text-red-600">AJOUT</span>}
                   {item.cuisson && <p className="mt-1 text-xs text-secondary">Cuisson : {item.cuisson}</p>}
-                  <p className="mt-1 text-xs text-secondary">{item.statut_service === 'SERVIE' ? 'Servie' : item.statut_cuisine === 'PRETE' ? 'Pr\u00eate' : item.envoyer_en_cuisine ? 'En attente de pr\u00e9paration' : 'En attente de service'}</p>
+                  <p className={`mt-1 text-xs ${item.statut_cuisine === 'PRETE' || item.statut_service === 'SERVIE' ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-secondary'}`}>{item.statut_service === 'SERVIE' ? 'Servie' : item.statut_cuisine === 'PRETE' ? 'Pr\u00eate' : item.envoyer_en_cuisine ? 'En attente de pr\u00e9paration' : 'En attente de service'}</p>
                   {item.ready_at && <p className="mt-1 text-[11px] text-muted">Prête : {formatDate(item.ready_at)} · {[item.ready_by_prenom, item.ready_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
                   {item.served_at && <p className="mt-1 text-[11px] text-muted">Servie : {formatDate(item.served_at)} · {[item.served_by_prenom, item.served_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
                 </div>

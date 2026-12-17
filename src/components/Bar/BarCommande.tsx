@@ -1292,7 +1292,7 @@ export const BarCommandeView: React.FC<Props> = ({
             <>
               {commande.items.some((item) => item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE') && <span className="mb-1 inline-block rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
               {commande.items.slice(0, 2).map((item, index) => (
-                <p key={`${commande.id}-${index}`} className="text-sm text-slate-300">
+                <p key={`${commande.id}-${index}`} className={`rounded px-1 text-sm ${item.statut_traitement === 'PRETE' || item.statut_traitement === 'SERVIE' ? 'bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300' : 'text-slate-300'}`}>
                   {item.nom} ×{item.quantite}
                   {item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE' && <span className="ml-2 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
                 </p>
@@ -1987,11 +1987,11 @@ export const BarCommandeView: React.FC<Props> = ({
         <div className="space-y-3">
           {itemStatusError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{itemStatusError}</p>}
           {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => (
-            <div key={`${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
+            <div key={`${detailsOrder.id}-${index}`} className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 ${item.statut_traitement === 'PRETE' || item.statut_traitement === 'SERVIE' ? 'border-emerald-500/40 bg-emerald-500/15' : 'border-base bg-surface-2'}`}>
               <div className="min-w-0">
                 <p className="font-medium text-primary">{item.nom}</p>
                 {item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
-                <p className="mt-1 text-xs text-secondary">{item.statut_traitement === 'SERVIE' ? 'Servie' : item.statut_traitement === 'PRETE' ? 'Pr\u00eate' : 'En attente'}</p>
+                <p className={`mt-1 text-xs ${item.statut_traitement === 'PRETE' || item.statut_traitement === 'SERVIE' ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-secondary'}`}>{item.statut_traitement === 'SERVIE' ? 'Servie' : item.statut_traitement === 'PRETE' ? 'Pr\u00eate' : 'En attente'}</p>
                 {item.ready_at && <p className="mt-1 text-[11px] text-muted">Prête : {formatDate(item.ready_at)} · {[item.ready_by_prenom, item.ready_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
                 {item.served_at && <p className="mt-1 text-[11px] text-muted">Servie : {formatDate(item.served_at)} · {[item.served_by_prenom, item.served_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
               </div>
