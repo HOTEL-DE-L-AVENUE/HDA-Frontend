@@ -652,8 +652,8 @@ export const CocktailMenu: React.FC<Props> = ({
       )}
 
       {/* Modal d'ajout de boisson */}
-      <Modal isOpen={isModalOpen && addItemType === 'boisson'} onClose={() => setIsModalOpen(false)} title="Ajouter une nouvelle boisson" size="md">
-        <form onSubmit={handleCreateProduct} className="space-y-4">
+      <Modal isOpen={isModalOpen && addItemType === 'boisson'} onClose={() => setIsModalOpen(false)} title="Ajouter une nouvelle boisson" size="xl">
+        <form onSubmit={handleCreateProduct} className="space-y-5">
           <section className="space-y-2 rounded-xl border border-base bg-surface-2 p-3">
             <div>
               <h3 className="text-sm font-semibold text-primary">Type de produit</h3>
@@ -684,7 +684,7 @@ export const CocktailMenu: React.FC<Props> = ({
             onChange={(e) => setNom(e.target.value)}
             placeholder="Ex: Mojito, Whisky..."
           />
-          <div className="space-y-2">
+          <div className="space-y-3 rounded-xl border border-base bg-surface-2 p-3 sm:p-4">
             <Select
               label="Catégorie"
               value={categorie}
@@ -697,9 +697,9 @@ export const CocktailMenu: React.FC<Props> = ({
               </Button>
             )}
             {userIsAdmin && (
-              <div className="flex gap-2">
-                <Input label="Ajouter une catégorie" value={newCategorie} onChange={(e) => setNewCategorie(e.target.value)} placeholder="Ex. Boissons fraîches" />
-                <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => addManagedOption('category')}>Ajouter</Button>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1"><Input label="Nouvelle catégorie" value={newCategorie} onChange={(e) => setNewCategorie(e.target.value)} placeholder="Ex. Boissons fraîches" /></div>
+                <Button type="button" size="sm" icon={<Plus size={16} />} onClick={() => addManagedOption('category')} className="min-h-11 w-full shrink-0 sm:w-auto">Ajouter</Button>
               </div>
             )}
           </div>
@@ -719,7 +719,7 @@ export const CocktailMenu: React.FC<Props> = ({
             placeholder="Ex: 4000"
           />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               label="Stock initial"
               type="number"
@@ -736,7 +736,7 @@ export const CocktailMenu: React.FC<Props> = ({
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-3 rounded-xl border border-base bg-surface-2 p-3 sm:p-4">
             <Select
               label="Unité (ex. bouteilles, portions, verres)"
               value={unite}
@@ -749,9 +749,9 @@ export const CocktailMenu: React.FC<Props> = ({
               </Button>
             )}
             {userIsAdmin && (
-              <div className="flex gap-2">
-                <Input label="Ajouter une unité" value={newUnite} onChange={(e) => setNewUnite(e.target.value)} placeholder="Ex. bouteilles" />
-                <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => addManagedOption('unit')}>Ajouter</Button>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="min-w-0 flex-1"><Input label="Nouvelle unité" value={newUnite} onChange={(e) => setNewUnite(e.target.value)} placeholder="Ex. bouteilles" /></div>
+                <Button type="button" size="sm" icon={<Plus size={16} />} onClick={() => addManagedOption('unit')} className="min-h-11 w-full shrink-0 sm:w-auto">Ajouter</Button>
               </div>
             )}
           </div>
@@ -766,11 +766,11 @@ export const CocktailMenu: React.FC<Props> = ({
             ]}
           />
 
-          <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="flex-1">
+          <div className="sticky bottom-0 flex gap-3 border-t border-base bg-white/95 py-3 pt-4 backdrop-blur-sm">
+            <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="min-h-12 flex-1">
               Annuler
             </Button>
-            <Button type="submit" className="flex-1" disabled={isSaving}>
+            <Button type="submit" className="min-h-12 flex-1" disabled={isSaving}>
               {isSaving ? 'Enregistrement...' : 'Enregistrer'}
             </Button>
           </div>
