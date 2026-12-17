@@ -15,11 +15,12 @@ interface ProductModalProps {
   categories?: Category[];
   editingProduct?: Product | null;
   initialProduct?: Partial<Product> | null;
+  productionMode?: boolean;
 }
 
 interface RecipeIngredientDraft {
   key: string;
-  ingredient_id: number | null;
+  stock_key: string | null;
   nom: string;
   unite: string;
   quantite: number;
@@ -78,7 +79,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   products,
   categories = [],
   editingProduct,
-  initialProduct = null
+  initialProduct = null,
+  productionMode = false,
 }) => {
   const { showToast } = useToast();
   const [submissionError, setSubmissionError] = useState<string | null>(null);
@@ -139,7 +141,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         category_nom: initialProduct?.category?.nom || initialProduct?.category_nom || '',
         actif: true,
         afficher_dans_bar: initialProduct?.afficher_dans_bar ?? false,
-        envoyer_en_cuisine: true,
+        envoyer_en_cuisine: productionMode ? false : (initialProduct?.envoyer_en_cuisine ?? true),
         couleur: ''
       });
     }
@@ -179,6 +181,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           message: undefined,
           data: [] as Array<{
             ingredient_id: number;
+            stock_key: string;
             quantite: number;
             unite: string;
             ingredient_nom: string;
@@ -197,11 +200,18 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           throw new Error(recipeResponse.message || 'Impossible de charger les ingrédients de ce plat.');
         }
         if (cancelled) return;
-        setAvailableIngredients(ingredientsResponse.data);
+        setAvailableIngredients(productionMode
+          ? ingredientsResponse.data.filter((item) => {
+            const location = normalizeProductName(item.emplacement || '');
+            const isProductionStock = normalizeProductName(item.categorie || '') === 'production'
+              && Number(item.location_id) === 12;
+            return isProductionStock || location.includes('depot central bar') || location.includes('depot central cuisine');
+          })
+          : ingredientsResponse.data);
         setUnits(unitsResponse.data);
         setRecipeIngredients(recipeResponse.data.map((ingredient, index) => ({
-          key: `${ingredient.ingredient_id}-${index}`,
-          ingredient_id: ingredient.ingredient_id,
+          key: `${ingredient.stock_key}-${index}`,
+          stock_key: ingredient.stock_key,
           nom: ingredient.ingredient_nom,
           unite: matchUnitCode(ingredient.unite, unitsResponse.data),
           quantite: Number(ingredient.quantite),
@@ -218,7 +228,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         if (!cancelled) setIngredientsLoading(false);
       });
     return () => { cancelled = true; };
-  }, [isOpen, editingProduct?.id]);
+  }, [isOpen, editingProduct?.id, productionMode]);
 
   const createCustomUnit = async (name: string): Promise<restaurantService.RestaurantUnit> => {
     const code = unitCodeFromName(name);
@@ -284,12 +294,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         throw new Error(response.message || 'Impossible de créer cet ingrédient.');
       }
 
-      const createdIngredient = response.data;
+      const createdIngredient = { ...response.data, stock_key: `ING-${response.data.id}-7`, quantite_stock: draft.quantite, emplacement: 'Dépôt central Cuisine' };
       setAvailableIngredients((current) => [...current, createdIngredient].sort((a, b) => a.nom.localeCompare(b.nom)));
       setRecipeIngredients((current) => current.map((row) => row.key === draft.rowKey
         ? {
           ...row,
-          ingredient_id: createdIngredient.id,
+          stock_key: `ING-${createdIngredient.id}-7`,
           nom: createdIngredient.nom,
           unite: row.unite || matchUnitCode(createdIngredient.unite, units),
         }
@@ -347,7 +357,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     const invalidIngredient = recipeIngredients.some((ingredient) => (
       !(ingredient.quantite > 0)
       || !ingredient.unite.trim()
-      || !ingredient.ingredient_id
+      || !ingredient.stock_key
     ));
     if (invalidIngredient) {
       showToast('Chaque ingrédient doit être sélectionné dans le stock et avoir une unité et une quantité positive.', 'error');
@@ -368,8 +378,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     try {
       const payload: Record<string, unknown> = {
         nom: form.nom.trim(),
+        ...(productionMode ? { category_nom: 'Production', afficher_dans_bar: true, envoyer_en_cuisine: false } : {}),
         ingredients: recipeIngredients.map((ingredient) => ({
-          ingredient_id: ingredient.ingredient_id,
+          stock_key: ingredient.stock_key,
           unite: ingredient.unite.trim(),
           quantite: ingredient.quantite
         }))
@@ -378,22 +389,22 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       if (editingProduct) {
         Object.assign(payload, {
           prix_vente: Number(form.prix_vente),
-          category_nom: form.category_nom.trim(),
+          category_nom: productionMode ? 'Production' : form.category_nom.trim(),
           actif: form.actif,
-          afficher_dans_bar: form.afficher_dans_bar,
-          envoyer_en_cuisine: isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
+          afficher_dans_bar: productionMode ? true : form.afficher_dans_bar,
+          envoyer_en_cuisine: productionMode || isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
         });
       } else {
         Object.assign(payload, {
           code: form.code,
-          category_nom: form.category_nom.trim(),
+          category_nom: productionMode ? 'Production' : form.category_nom.trim(),
           prix_vente: form.prix_vente,
           prix_achat: 0,
           unite: form.unite,
           type_produit: form.type_produit,
           actif: form.actif,
-          afficher_dans_bar: form.afficher_dans_bar,
-          envoyer_en_cuisine: isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
+          afficher_dans_bar: productionMode ? true : form.afficher_dans_bar,
+          envoyer_en_cuisine: productionMode || isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
           couleur: form.couleur,
         });
       }
@@ -418,10 +429,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} title={editingProduct ? "Modifier le plat" : initialProduct ? "Convertir en plat" : "Ajouter un plat"} size="lg">
+      <Modal isOpen={isOpen} onClose={onClose} title={productionMode ? (editingProduct ? 'Modifier une production' : 'Créer une production') : editingProduct ? "Modifier le plat" : initialProduct ? "Convertir en plat" : "Ajouter un plat"} size="lg">
         <div className="space-y-4">
-        <Input
-          label="Nom du plat"
+            <Input
+              label={productionMode ? 'Nom du produit fini' : 'Nom du plat'}
           value={form.nom}
           onChange={(e) => {
             setForm({ ...form, nom: e.target.value });
@@ -448,7 +459,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               min={0}
               step={1000}
             />
-            <div className="space-y-2">
+            {!productionMode && <div className="space-y-2">
               {isNewCategory ? (
                 <Input label="Nouvelle catégorie" value={form.category_nom} onChange={(event) => setForm({ ...form, category_nom: event.target.value })} placeholder="Ex: Pizza" autoFocus />
               ) : (
@@ -460,7 +471,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               <button type="button" onClick={() => { setIsNewCategory((current) => !current); setForm((current) => ({ ...current, category_nom: '' })); }} className="text-sm font-medium text-accent hover:underline">
                 {isNewCategory ? 'Choisir une catégorie existante' : '+ Nouvelle catégorie'}
               </button>
-            </div>
+            </div>}
           </div>
         )}
 
@@ -483,7 +494,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               min={0}
               step={1000}
             />
-            <div className="space-y-2">
+            {!productionMode && <div className="space-y-2">
               {isNewCategory ? (
                 <Input label="Nouvelle catégorie (facultatif)" value={form.category_nom} onChange={(event) => setForm({ ...form, category_nom: event.target.value })} placeholder="Ex: Pizza" autoFocus />
               ) : (
@@ -492,11 +503,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               <button type="button" onClick={() => { setIsNewCategory((current) => !current); setForm((current) => ({ ...current, category_nom: '' })); }} className="text-sm font-medium text-accent hover:underline">
                 {isNewCategory ? 'Choisir une catégorie existante' : '+ Nouvelle catégorie'}
               </button>
-            </div>
+            </div>}
           </>
         )}
 
-        <label className="flex items-start gap-3 rounded-xl border border-base bg-surface-2 p-3">
+        {!productionMode && <label className="flex items-start gap-3 rounded-xl border border-base bg-surface-2 p-3">
           <input
             type="checkbox"
             checked={form.envoyer_en_cuisine}
@@ -508,19 +519,19 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <span className="block text-sm font-medium text-primary">Envoyer cet article à la cuisine</span>
             <span className="block text-xs text-muted">Les commandes contenant cet article apparaîtront dans la file de préparation.</span>
           </span>
-        </label>
+        </label>}
 
         <section className="space-y-3 rounded-xl border border-base p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-primary">Ingrédients du plat</h3>
-              <p className="text-xs text-muted">Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.</p>
+          <h3 className="text-sm font-semibold text-primary">{productionMode ? 'Ingrédients de fabrication' : 'Ingrédients du plat'}</h3>
+          <p className="text-xs text-muted">{productionMode ? 'Les ingrédients seront prélevés dans les dépôts principaux Bar et Cuisine à chaque fabrication.' : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
             </div>
             <Button
               variant="secondary"
               onClick={() => setRecipeIngredients((current) => [...current, {
                 key: `${Date.now()}-${Math.random()}`,
-                ingredient_id: null,
+                stock_key: null,
                 nom: '',
                 unite: '',
                 quantite: 0,
@@ -551,7 +562,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     setIngredientSearchByKey((current) => ({ ...current, [ingredient.key]: value }));
                     setActiveIngredientKey(ingredient.key);
                     setRecipeIngredients((current) => current.map((row) => (
-                      row.key === ingredient.key ? { ...row, ingredient_id: null, nom: value } : row
+                      row.key === ingredient.key ? { ...row, stock_key: null, nom: value } : row
                     )));
                   }}
                   placeholder="Rechercher ou saisir un ingrédient"
@@ -567,13 +578,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         key={item.id}
                         type="button"
                         role="option"
-                        aria-selected={ingredient.ingredient_id === item.id}
+                        aria-selected={ingredient.stock_key === item.stock_key}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
                           setRecipeIngredients((current) => current.map((row) => row.key === ingredient.key
                             ? {
                               ...row,
-                              ingredient_id: item.id,
+                              stock_key: item.stock_key,
                               nom: item.nom,
                               unite: matchUnitCode(item.unite, units),
                             }
@@ -586,12 +597,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                         <span className="flex items-center justify-between gap-3">
                           <span>{item.nom}</span>
                           <span className="shrink-0 text-xs text-muted">
-                            Stock : {Number(item.quantite_stock || 0)} {item.unite}
+                            {item.emplacement ? `${item.emplacement} · ` : ''}Stock : {Number(item.quantite_stock || 0)} {item.unite}
                           </span>
                         </span>
                       </button>
                     ))}
-                    {ingredientQueryFor(ingredient).trim() && !hasExactIngredient(ingredientQueryFor(ingredient)) && (
+                    {!productionMode && ingredientQueryFor(ingredient).trim() && !hasExactIngredient(ingredientQueryFor(ingredient)) && (
                       <button
                         type="button"
                         role="option"

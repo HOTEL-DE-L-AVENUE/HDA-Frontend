@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import { formatCurrency } from '../../utils/data';
 import { ProductModal } from '../Restaurant/Modals/ProductModal';
 import * as restaurantService from '../../services/restaurantService';
+import type { RestaurantIngredient } from '../../services/restaurantService';
 import type { Product as RestaurantProduct, Category } from '../Restaurant/types';
 
 // Normalise un nom d'article pour dÃ©tecter les doublons :
@@ -50,6 +51,17 @@ const readOptionList = (key: string): string[] => {
   } catch {
     return [];
   }
+};
+
+interface DrinkRecipeIngredient { stock_key: string; nom: string; unite: string; quantite: number }
+
+const readDrinkRecipe = (raw?: string): DrinkRecipeIngredient[] => {
+  try {
+    const parsed = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.stock_key === 'string').map((item) => ({
+      stock_key: item.stock_key, nom: String(item.nom || ''), unite: String(item.unite || ''), quantite: Number(item.quantite) || 0,
+    })) : [];
+  } catch { return []; }
 };
 
 interface Props {
@@ -102,6 +114,21 @@ export const CocktailMenu: React.FC<Props> = ({
     return () => { cancelled = true; };
   }, [isModalOpen, addItemType]);
 
+  useEffect(() => {
+    if ((!isModalOpen || addItemType !== 'boisson') && !isEditModalOpen) return;
+    restaurantService.getRestaurantIngredients()
+      .then((response) => {
+        if (!response.success) return;
+        setStockIngredients((response.data || []).filter((item) => {
+          const depot = normalizeName(item.emplacement || '');
+          const isProductionStock = String(item.categorie || '').trim().toLocaleLowerCase() === 'production'
+            && Number(item.location_id) === 12;
+          return isProductionStock || depot.includes('depot central bar') || depot.includes('depot central cuisine');
+        }));
+      })
+      .catch((error) => { console.error('Erreur chargement des articles du stock:', error); showToast('Impossible de charger les articles du stock.', 'error'); });
+  }, [isModalOpen, addItemType, isEditModalOpen]);
+
   // Ã‰tats du formulaire d'ajout
   const [nom, setNom] = useState('');
   const [categorie, setCategorie] = useState('Alcools');
@@ -117,6 +144,13 @@ export const CocktailMenu: React.FC<Props> = ({
   const [customUnits, setCustomUnits] = useState<string[]>(() => readOptionList('hda.bar.product.units.custom'));
   const [removedUnits, setRemovedUnits] = useState<string[]>(() => readOptionList('hda.bar.product.units.removed'));
   const [alcool, setAlcool] = useState(true);
+  const [stockIngredients, setStockIngredients] = useState<RestaurantIngredient[]>([]);
+  const [recipeIngredients, setRecipeIngredients] = useState<DrinkRecipeIngredient[]>([]);
+  const [ingredientSearchByKey, setIngredientSearchByKey] = useState<Record<string, string>>({});
+  const [activeIngredientKey, setActiveIngredientKey] = useState<string | null>(null);
+  const [editRecipeIngredients, setEditRecipeIngredients] = useState<DrinkRecipeIngredient[]>([]);
+  const [editIngredientSearchByKey, setEditIngredientSearchByKey] = useState<Record<string, string>>({});
+  const [activeEditIngredientKey, setActiveEditIngredientKey] = useState<string | null>(null);
 
   // Articles similaires dÃ©tectÃ©s avant l'ajout
   const [duplicateMatches, setDuplicateMatches] = useState<BarProduct[]>([]);
@@ -211,6 +245,8 @@ export const CocktailMenu: React.FC<Props> = ({
     setSeuilMinimum('5');
     setUnite('unités');
     setAlcool(true);
+    setRecipeIngredients([]);
+    setIngredientSearchByKey({});
     setIsModalOpen(true);
   };
 
@@ -352,6 +388,9 @@ export const CocktailMenu: React.FC<Props> = ({
     setEditQuantite(currentStock ? String(currentStock.quantite) : '0');
     setEditUnite(currentStock?.unite ?? 'unités');
     setEditSeuilMinimum(currentStock?.seuil_minimum ? String(currentStock.seuil_minimum) : '5');
+    const currentRecipe = readDrinkRecipe(cocktail.ingredients);
+    setEditRecipeIngredients(currentRecipe);
+    setEditIngredientSearchByKey(Object.fromEntries(currentRecipe.map((item) => [item.stock_key, item.nom])));
 
     setIsEditModalOpen(true);
   };
@@ -409,6 +448,7 @@ export const CocktailMenu: React.FC<Props> = ({
         quantite: parsedQuantite,
         seuil_minimum: parsedSeuil,
         unite: unite.trim(),
+        ingredients: JSON.stringify(recipeIngredients.filter((item) => item.stock_key && item.quantite > 0)),
       };
 
       const created = await barService.createBarProduct(payload);
@@ -458,6 +498,7 @@ export const CocktailMenu: React.FC<Props> = ({
         quantite: Number.isNaN(parsedQuantite) ? 0 : parsedQuantite,
         seuil_minimum: Number.isNaN(parsedSeuil) ? 5 : parsedSeuil,
         unite: editUnite.trim(),
+        ingredients: JSON.stringify(editRecipeIngredients.filter((item) => item.stock_key && item.quantite > 0)),
       };
 
       const updated = await barService.updateBarProduct(editingProduct.id, payload);
@@ -658,13 +699,9 @@ export const CocktailMenu: React.FC<Props> = ({
 
       {/* Modal d'ajout de boisson */}
       <Modal isOpen={isModalOpen && addItemType === 'boisson'} onClose={() => setIsModalOpen(false)} title="Ajouter une nouvelle boisson" size="xl">
-        <form onSubmit={handleCreateProduct} className="space-y-5">
-          <section className="space-y-2 rounded-xl border border-base bg-surface-2 p-3">
-            <div>
-              <h3 className="text-sm font-semibold text-primary">Type de produit</h3>
-              <p className="text-xs text-muted">Choisissez ce que vous souhaitez ajouter.</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+        <form onSubmit={handleCreateProduct} className="space-y-4 sm:space-y-5">
+          <section className="rounded-2xl border border-base bg-surface-2 p-3 sm:p-4">
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface p-1">
               {([
                 { value: 'boisson', label: 'Boisson' },
                 { value: 'plat', label: 'Plat' },
@@ -674,28 +711,26 @@ export const CocktailMenu: React.FC<Props> = ({
                   type="button"
                   aria-pressed={addItemType === option.value}
                   onClick={() => setAddItemType(option.value)}
-                  className={`rounded-lg border px-4 py-3 text-sm font-semibold transition ${addItemType === option.value
-                    ? 'border-accent bg-accent/15 text-primary'
-                    : 'border-base bg-surface text-secondary hover:bg-surface-3'}`}
+                  className={`min-h-11 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${addItemType === option.value
+                    ? 'bg-accent text-white shadow-sm'
+                    : 'text-secondary hover:bg-surface-2'}`}
                 >
                   {option.label}
                 </button>
               ))}
             </div>
           </section>
-          <Input
-            label="Nom de la boisson"
-            value={nom}
-            onChange={(e) => setNom(e.target.value)}
-            placeholder="Ex: Mojito, Whisky..."
-          />
-          <div className="space-y-3 rounded-xl border border-base bg-surface-2 p-3 sm:p-4">
-            <Select
-              label="Catégorie"
-              value={categorie}
-              onChange={(e) => { setCategorie(e.target.value); setSousCategorie(''); }}
-              options={[{ value: '', label: 'Aucune catégorie' }, ...categoryOptions.map((value) => ({ value, label: value }))]}
-            />
+          <section className="space-y-3 rounded-2xl border border-base bg-surface p-3 sm:p-4">
+            <h3 className="text-sm font-semibold text-primary">Informations de la boisson</h3>
+            <Input label="Nom de la boisson" value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Ex. Mojito, Whisky" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Select label="Catégorie" value={categorie} onChange={(e) => { setCategorie(e.target.value); setSousCategorie(''); }} options={[{ value: '', label: 'Aucune catégorie' }, ...categoryOptions.map((value) => ({ value, label: value }))]} />
+              <Input label="Prix (MGA)" type="number" value={prix} onChange={(e) => setPrix(e.target.value)} placeholder="Ex. 4 000" />
+            </div>
+          </section>
+          {userIsAdmin && <details className="rounded-xl border border-base px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-secondary">Gérer les catégories</summary>
+            <div className="mt-3 space-y-3">
             {userIsAdmin && categorie && (
               <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('category', categorie)}>
                 Supprimer cette catégorie
@@ -707,7 +742,8 @@ export const CocktailMenu: React.FC<Props> = ({
                 <Button type="button" size="sm" icon={<Plus size={16} />} onClick={() => addManagedOption('category')} className="min-h-11 w-full shrink-0 sm:w-auto">Ajouter</Button>
               </div>
             )}
-          </div>
+            </div>
+          </details>}
           {getSubcategories(categorie).length > 0 && (
             <Select
               label="Sous-catégorie"
@@ -716,14 +752,8 @@ export const CocktailMenu: React.FC<Props> = ({
               options={[{ value: '', label: 'Sélectionner une sous-catégorie' }, ...getSubcategories(categorie).map((value) => ({ value, label: value }))]}
             />
           )}
-          <Input
-            label="Prix (MGA)"
-            type="number"
-            value={prix}
-            onChange={(e) => setPrix(e.target.value)}
-            placeholder="Ex: 4000"
-          />
-
+          <section className="space-y-3 rounded-2xl border border-base bg-surface p-3 sm:p-4">
+            <h3 className="text-sm font-semibold text-primary">Stock initial</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               label="Quantité initiale au dépôt principal Bar"
@@ -740,24 +770,59 @@ export const CocktailMenu: React.FC<Props> = ({
               placeholder="Ex: 5"
             />
           </div>
+          </section>
 
-          <div className="space-y-3 rounded-xl border border-base bg-surface-2 p-3 sm:p-4">
+          <section className="space-y-3 rounded-2xl border border-base bg-surface p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-primary">Ingrédients de la boisson</h3>
+                <p className="text-xs text-muted">Ajoutez les ingrédients de la recette, comme pour un plat.</p>
+              </div>
+              <Button type="button" variant="secondary" onClick={() => setRecipeIngredients((items) => [...items, { stock_key: '', nom: '', unite: '', quantite: 0 }])} className="min-h-11 shrink-0">
+                <Plus size={16} /> Ajouter
+              </Button>
+            </div>
+            <p className="text-xs text-muted">Recherchez un article des dépôts principaux Bar ou Cuisine, ou un produit fabriqué, puis indiquez la quantité utilisée.</p>
+            {recipeIngredients.length === 0 && <p className="text-sm text-muted">Aucun ingrédient ajouté.</p>}
+            {recipeIngredients.map((ingredient, index) => {
+              const rowKey = `drink-${index}`;
+              const query = ingredientSearchByKey[rowKey] ?? ingredient.nom;
+              const matches = stockIngredients.filter((item) => `${item.nom} ${item.emplacement || ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice(0, 30);
+              return (
+              <div key={`${ingredient.stock_key}-${index}`} className="rounded-lg bg-surface p-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_110px_130px_auto]">
+                <div className="relative">
+                  <Input label="Article du stock" value={query} onFocus={() => setActiveIngredientKey(rowKey)} onBlur={() => window.setTimeout(() => setActiveIngredientKey((current) => current === rowKey ? null : current), 150)} onChange={(event) => { const value = event.target.value; setIngredientSearchByKey((current) => ({ ...current, [rowKey]: value })); setRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, stock_key: '', nom: value } : row)); setActiveIngredientKey(rowKey); }} placeholder="Rechercher un article du stock" autoComplete="off" />
+                  {activeIngredientKey === rowKey && <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-base bg-surface shadow-xl">
+                    {matches.map((item) => <button key={item.stock_key} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, stock_key: item.stock_key, nom: item.nom, unite: item.unite } : row)); setIngredientSearchByKey((current) => ({ ...current, [rowKey]: item.nom })); setActiveIngredientKey(null); }} className="block w-full px-3 py-2 text-left text-sm text-secondary hover:bg-surface-2"><span className="flex justify-between gap-2"><span>{item.nom}</span><span className="shrink-0 text-xs text-muted">{item.emplacement ? `${item.emplacement} · ` : ''}Stock : {Number(item.quantite_stock || 0)} {item.unite}</span></span></button>)}
+                    {matches.length === 0 && <p className="px-3 py-2 text-sm text-muted">Aucun article trouvé.</p>}
+                  </div>}
+                </div>
+                <Input label="Quantité" type="number" min={0.001} step={0.001} value={ingredient.quantite || ''} onChange={(event) => setRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, quantite: Number(event.target.value) } : row))} placeholder="0" />
+                <Input label="Unité" value={ingredient.unite} onChange={(event) => setRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, unite: event.target.value } : row))} placeholder="Unité du stock" />
+                <button type="button" onClick={() => { setRecipeIngredients((items) => items.filter((_, i) => i !== index)); setIngredientSearchByKey((current) => { const next = { ...current }; delete next[rowKey]; return next; }); }} className="min-h-11 min-w-11 self-end rounded-lg text-red-600 hover:bg-red-50" aria-label={`Supprimer l'ingrédient ${index + 1}`}><Trash2 size={18} /></button>
+                </div>
+              </div>
+            );})}
+          </section>
+
+          <section className="space-y-3 rounded-2xl border border-base bg-surface p-3 sm:p-4">
+            <h3 className="text-sm font-semibold text-primary">Paramètres</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Select
               label="Unité (ex. bouteilles, portions, verres)"
               value={unite}
               onChange={(e) => setUnite(e.target.value)}
               options={[{ value: '', label: 'Aucune unité' }, ...availableUnitOptions.map((value) => ({ value, label: value }))]}
             />
-            {userIsAdmin && unite && (
-              <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('unit', unite)}>
-                Supprimer cette unité
-              </Button>
-            )}
             {userIsAdmin && (
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                <div className="min-w-0 flex-1"><Input label="Nouvelle unité" value={newUnite} onChange={(e) => setNewUnite(e.target.value)} placeholder="Ex. bouteilles" /></div>
-                <Button type="button" size="sm" icon={<Plus size={16} />} onClick={() => addManagedOption('unit')} className="min-h-11 w-full shrink-0 sm:w-auto">Ajouter</Button>
-              </div>
+              <details className="self-center text-sm">
+                <summary className="cursor-pointer font-medium text-secondary">Gérer les unités</summary>
+                <div className="mt-2 space-y-2">
+                  {unite && <Button type="button" size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => removeManagedOption('unit', unite)}>Supprimer « {unite} »</Button>}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end"><div className="min-w-0 flex-1"><Input label="Nouvelle unité" value={newUnite} onChange={(e) => setNewUnite(e.target.value)} placeholder="Ex. bouteilles" /></div><Button type="button" size="sm" icon={<Plus size={16} />} onClick={() => addManagedOption('unit')} className="min-h-11 w-full shrink-0 sm:w-auto">Ajouter</Button></div>
+                </div>
+              </details>
             )}
           </div>
 
@@ -770,8 +835,9 @@ export const CocktailMenu: React.FC<Props> = ({
               { value: 'non', label: 'Non' },
             ]}
           />
+          </section>
 
-          <div className="sticky bottom-0 flex gap-3 border-t border-base bg-white/95 py-3 pt-4 backdrop-blur-sm">
+          <div className="sticky bottom-0 flex gap-3 border-t border-base bg-surface py-3 pt-4">
             <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="min-h-12 flex-1">
               Annuler
             </Button>
@@ -916,6 +982,27 @@ export const CocktailMenu: React.FC<Props> = ({
               </div>
             )}
           </div>
+
+          <section className="space-y-3 rounded-xl border border-base bg-surface-2 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div><h3 className="text-sm font-semibold text-primary">Ingrédients de la boisson</h3><p className="text-xs text-muted">Recherchez un article des dépôts principaux ou un produit fabriqué, puis indiquez sa quantité.</p></div>
+              <Button type="button" variant="secondary" className="min-h-11 shrink-0" onClick={() => setEditRecipeIngredients((items) => [...items, { stock_key: '', nom: '', unite: '', quantite: 0 }])}><Plus size={16} /> Ajouter</Button>
+            </div>
+            {editRecipeIngredients.map((ingredient, index) => {
+              const rowKey = `edit-drink-${index}`;
+              const query = editIngredientSearchByKey[rowKey] ?? ingredient.nom;
+              const matches = stockIngredients.filter((item) => `${item.nom} ${item.emplacement || ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice(0, 30);
+              return <div key={`${ingredient.stock_key}-${index}`} className="grid grid-cols-1 gap-3 rounded-lg bg-surface p-3 md:grid-cols-[minmax(0,1fr)_100px_120px_auto]">
+                <div className="relative"><Input label="Article du stock" value={query} onFocus={() => setActiveEditIngredientKey(rowKey)} onBlur={() => window.setTimeout(() => setActiveEditIngredientKey((current) => current === rowKey ? null : current), 150)} onChange={(event) => { const value = event.target.value; setEditIngredientSearchByKey((current) => ({ ...current, [rowKey]: value })); setEditRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, stock_key: '', nom: value } : row)); setActiveEditIngredientKey(rowKey); }} placeholder="Rechercher un article du stock" autoComplete="off" />
+                  {activeEditIngredientKey === rowKey && <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-base bg-surface shadow-xl">{matches.map((item) => <button key={item.stock_key} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setEditRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, stock_key: item.stock_key, nom: item.nom, unite: item.unite } : row)); setEditIngredientSearchByKey((current) => ({ ...current, [rowKey]: item.nom })); setActiveEditIngredientKey(null); }} className="block w-full px-3 py-2 text-left text-sm text-secondary hover:bg-surface-2"><span className="flex justify-between gap-2"><span>{item.nom}</span><span className="shrink-0 text-xs text-muted">{item.emplacement ? `${item.emplacement} · ` : ''}Stock : {Number(item.quantite_stock || 0)} {item.unite}</span></span></button>)}{matches.length === 0 && <p className="px-3 py-2 text-sm text-muted">Aucun article trouvé.</p>}</div>}
+                </div>
+                <Input label="Quantité" type="number" min={0.001} step={0.001} value={ingredient.quantite || ''} onChange={(event) => setEditRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, quantite: Number(event.target.value) } : row))} placeholder="0" />
+                <Input label="Unité" value={ingredient.unite} onChange={(event) => setEditRecipeIngredients((current) => current.map((row, i) => i === index ? { ...row, unite: event.target.value } : row))} placeholder="Unité du stock" />
+                <button type="button" onClick={() => setEditRecipeIngredients((items) => items.filter((_, i) => i !== index))} className="min-h-11 min-w-11 self-end rounded-lg text-red-600 hover:bg-red-50" aria-label={`Supprimer l'ingrédient ${index + 1}`}><Trash2 size={18} /></button>
+              </div>;
+            })}
+            {editRecipeIngredients.length === 0 && <p className="text-sm text-muted">Aucun ingrédient ajouté.</p>}
+          </section>
 
           <Select
             label="Contient de l'alcool ?"
