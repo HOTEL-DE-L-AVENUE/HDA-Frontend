@@ -572,7 +572,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <div role="listbox" className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-base bg-surface shadow-xl">
                     {ingredientMatchesFor(ingredientQueryFor(ingredient)).map((item) => (
                       <button
-                        key={item.id}
+                        key={item.stock_key}
                         type="button"
                         role="option"
                         aria-selected={ingredient.stock_key === item.stock_key}
