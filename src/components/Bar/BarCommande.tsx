@@ -854,6 +854,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
   const isPokerLocation = selectedLocation?.label === 'Pocker gratuit' || selectedLocation?.label?.toUpperCase().includes('POKER') || selectedLocation?.label?.toUpperCase().includes('POCKER');
   const isNamedLocation = selectedLocation?.kind === 'special';
+  const requiresPersonName = isNamedLocation && !isPokerLocation;
   const isGratuitLocation = selectedLocation?.label === 'Gratuit' || (selectedLocation?.kind === 'special' && selectedLocation?.label?.toUpperCase().includes('GRATUIT') && !isPokerLocation);
   const isChambreLocation = selectedLocation?.label === 'Chambre' || (selectedLocation?.kind === 'special' && selectedLocation?.label?.toUpperCase().includes('CHAMBRE'));
 
@@ -975,7 +976,8 @@ export const BarCommandeView: React.FC<Props> = ({
     event.preventDefault();
     // Empêche une double soumission (double clic) de créer deux commandes.
     if (isSubmittingOrder) return;
-    const rawPersonName = isNamedLocation ? specialPersonName.trim() : client.trim() || 'Client anonyme';
+    setFeedback(null);
+    const rawPersonName = isPokerLocation ? 'Poker gratuit' : isNamedLocation ? specialPersonName.trim() : client.trim() || 'Client anonyme';
     const clientNom = selectedLocation?.label === 'Chambre' && rawPersonName
       ? (selectedChamberRoomLabel ? `${rawPersonName} — ${selectedChamberRoomLabel}` : rawPersonName)
       : rawPersonName;
@@ -987,8 +989,8 @@ export const BarCommandeView: React.FC<Props> = ({
     const effectivePaymentMethod = selectedLocation?.label === 'Chambre' ? 'CREDIT' : moyenPaiement;
 
     const invalidTable = !table || Number.isNaN(tableNumber) || (selectedLocation?.kind !== 'special' && tableNumber <= 0);
-    if (invalidTable || !Number.isInteger(guestCount) || guestCount < 1 || selectedItems.length === 0 || (isNamedLocation && !clientNom)) {
-      if (isNamedLocation && !clientNom) {
+    if (invalidTable || !Number.isInteger(guestCount) || guestCount < 1 || selectedItems.length === 0 || (requiresPersonName && !clientNom)) {
+      if (requiresPersonName && !clientNom) {
         setFeedback({ type: 'error', message: 'Saisissez le nom de la personne avant de créer la commande.' });
       }
       return;
@@ -1736,7 +1738,7 @@ export const BarCommandeView: React.FC<Props> = ({
             </p>
           )}
 
-          {isNamedLocation && (
+          {requiresPersonName && (
             <div className="bar-order-named rounded-xl border border-accent/20 bg-accent/5 p-3">
               {selectedLocation?.label === 'Chambre' ? (
                 <div className="relative grid gap-2">

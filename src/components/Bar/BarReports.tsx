@@ -94,22 +94,28 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     const paymentsForDate = commandes.flatMap((order) => getEffectivePayments(order)
       .filter((payment) => isSameDay(payment.date_paiement || order.created_at, reportDate))
       .map((payment) => ({ order, payment })));
+    const gratuitOrderIds = new Set(paymentsForDate
+      .filter(({ order, payment }) => {
+        const observation = String(order.observation || '').trim().toUpperCase();
+        return String(payment.moyen_paiement || '').toUpperCase() === 'GRATUIT'
+          || ['GRATUIT', 'POKER', 'POCKER', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER'].includes(observation);
+      })
+      .map(({ order }) => order.id));
     const amountByPayment = (method: string) => paymentsForDate
-      .filter(({ payment }) => String(payment.moyen_paiement || 'ESPECES').toUpperCase() === method)
+      .filter(({ order, payment }) => !gratuitOrderIds.has(order.id) && String(payment.moyen_paiement || 'ESPECES').toUpperCase() === method)
       .reduce((sum, { payment }) => sum + Number(payment.montant || 0), 0);
 
     const gratuitDetails = [...new Map(paymentsForDate
-      .filter(({ payment }) => payment.moyen_paiement === 'GRATUIT')
+      .filter(({ order }) => gratuitOrderIds.has(order.id))
       .map(({ order }) => [order.id, order])).values()].map((order) => {
       const clientName = order.client?.trim() || 'Client anonyme';
       const obs = order.observation?.trim().toUpperCase();
       const isPoker = obs === 'POCKER' || obs === 'POKER' || obs === 'POCKER GRATUIT' || obs === 'POKER GRATUIT';
-      const tag = isPoker ? ' (Poker)' : '';
       const freePayments = paymentsForDate
-        .filter(({ order: paidOrder, payment }) => paidOrder.id === order.id && payment.moyen_paiement === 'GRATUIT')
+        .filter(({ order: paidOrder }) => paidOrder.id === order.id)
         .reduce((sum, { payment }) => sum + Number(payment.montant || 0), 0);
       return {
-        name: `${clientName}${tag}`,
+        name: isPoker ? 'Poker gratuit' : clientName,
         total: freePayments,
       };
     });
@@ -121,7 +127,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       mvola: amountByPayment('MVOLA'),
       tpe: amountByPayment('TPE'),
       orangeMoney: amountByPayment('ORANGE_MONEY'),
-      gratuit: amountByPayment('GRATUIT'),
+      gratuit: gratuitDetails.reduce((sum, order) => sum + order.total, 0),
       gratuitDetails,
       tableOccupee: new Set(paidOrdersForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.total), 0),

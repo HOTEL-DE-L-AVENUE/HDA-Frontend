@@ -98,7 +98,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   };
   const getLocationLabel = (order: Order) => {
     const normalized = order.location_type?.trim().toUpperCase();
-    if (normalized === 'POCKER' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER') return 'Gratuit Pocker';
+    if (normalized === 'POKER' || normalized === 'POKER GRATUIT' || normalized === 'POCKER' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER') return 'Poker gratuit';
     if (normalized === 'GRATUIT') return 'Gratuit';
     if (normalized === 'CHAMBRE') return 'Chambre';
     const tableNumber = order.table?.numero || order.table_numero;
@@ -126,7 +126,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const columns = [
     { key: 'table', label: 'Table', render: (order: Order) => {
       const locationLabel = getLocationLabel(order);
-      const isSpecialLocation = ['Gratuit', 'Gratuit Pocker', 'Chambre'].includes(String(locationLabel));
+      const isSpecialLocation = ['Gratuit', 'Poker gratuit', 'Chambre'].includes(String(locationLabel));
       return (
         <div className={`flex min-h-10 items-center justify-center rounded-xl px-3 py-2 text-center ${isSpecialLocation ? 'min-w-[92px]' : 'min-w-10'}`} style={{ background: 'var(--color-accent)', boxShadow: 'var(--shadow-accent)' }}>
           <span className="text-black text-sm font-bold leading-tight">
@@ -308,7 +308,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           })}
           {['GRATUIT', 'POCKER GRATUIT', 'CHAMBRE'].map((location) => (
             <Button key={location} variant="secondary" onClick={async () => { if (movingOrder) await onMoveOrder(movingOrder, 0, location); setMovingOrder(null); }}>
-              {location === 'POCKER GRATUIT' ? 'Pocker gratuit' : location[0] + location.slice(1).toLowerCase()}
+              {location === 'POCKER GRATUIT' ? 'Poker gratuit' : location[0] + location.slice(1).toLowerCase()}
             </Button>
           ))}
         </div>

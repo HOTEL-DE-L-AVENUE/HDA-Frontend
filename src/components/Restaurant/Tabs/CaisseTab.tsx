@@ -95,6 +95,9 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
   };
   const paymentOrder = orders.find((order) => Number(order.id) === paymentOrderId) || null;
   const getOrderClientName = (order: any) => {
+    if (['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase())) {
+      return 'Poker gratuit';
+    }
     const clientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim();
     const nestedClientName = order.client?.prenom || order.client?.nom
       ? [order.client.prenom, order.client.nom].filter(Boolean).join(' ').trim()

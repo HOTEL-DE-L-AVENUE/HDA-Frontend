@@ -106,6 +106,7 @@ export interface RestaurantHistoryPayment {
   montant: number;
   moyen_paiement: string | null;
   table_numero: string | null;
+  location_type?: string | null;
   payment_group_id?: number;
   reversal_of_payment_id?: number | null;
   correction_of_payment_id?: number | null;

@@ -359,6 +359,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
     : 'Choisir une table');
   const selectedClient = clients.find((clientItem) => String(clientItem.id) === client);
+  const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(selectedLocation || '').trim().toUpperCase());
   const clientInputValue = selectedClient
     ? `${selectedClient.nom}${selectedClient.prenom ? ` ${selectedClient.prenom}` : ''}`.trim()
     : client;
@@ -371,7 +372,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       setFeedback('Sélectionnez une table et au moins un article.');
       return;
     }
-    if (selectedLocation && !specialPersonName.trim()) {
+    if (selectedLocation && !isPokerGratuit && !specialPersonName.trim()) {
       setFeedback('Saisissez le nom de la personne avant de créer la commande.');
       return;
     }
@@ -386,7 +387,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         table_id: Number(table),
         client_id: matchedClient?.id,
         client_name: matchedClient ? undefined : client.trim() || undefined,
-        special_person_name: specialPersonName.trim() || undefined,
+        special_person_name: isPokerGratuit ? undefined : specialPersonName.trim() || undefined,
         location_type: selectedLocation,
         nombre_personnes: Number(nombrePersonnes) || 1,
         moyen_paiement: moyenPaiement,
@@ -515,8 +516,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <Input label="Personnes" type="number" min="1" value={nombrePersonnes} onChange={(event) => setNombrePersonnes(event.target.value)} />
             <Select label="Paiement prévu" value={moyenPaiement} onChange={(event) => setMoyenPaiement(event.target.value)} options={[{ value: 'ESPECES', label: 'Espèces' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'TPE', label: 'TPE' }, { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'MVOLA', label: 'MVola' }, { value: 'GRATUIT', label: 'Gratuit' }]} />
           </div>
-          {selectedLocation && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} /></div>}
-          {orderToEdit && selectedLocation && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
+          {selectedLocation && !isPokerGratuit && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} /></div>}
+          {orderToEdit && selectedLocation && !isPokerGratuit && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
           <section className="restaurant-order-summary">
             <div className="restaurant-order-ticket-heading"><h3>TICKET</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div>
             <div className="restaurant-order-items">
@@ -609,7 +610,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             </button>
           );
         })}
-        {['Gratuit', 'Pocker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => handleSelectLocation('0', location)} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
+        {['Gratuit', 'Poker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => handleSelectLocation('0', location)} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
       </div>
       <Button variant="danger" size="sm" type="button" onClick={() => setShowLocationPicker(false)} className="w-auto self-end rounded-md px-3 py-1.5">Annuler</Button>
     </div>

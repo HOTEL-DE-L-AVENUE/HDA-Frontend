@@ -64,9 +64,19 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
 
   const metrics = useMemo(() => {
     const ordersForDate = orders.filter((order) => String(order.created_at || '').slice(0, 10) === reportDate);
-    const ventesForDate = ordersForDate.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut));
+    const isFreeLocation = (order: Order) => ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
+    const ventesForDate = ordersForDate.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut) && !isFreeLocation(order));
+    const freeLocationOrderIds = new Set([
+      ...orders.filter(isFreeLocation).map((order) => Number(order.id)),
+      ...paymentHistory.filter((payment) => ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(payment.location_type || '').trim().toUpperCase())).map((payment) => Number(payment.order_id)),
+    ]);
+    const isFreePayment = (payment: typeof paymentHistory[number]) =>
+      String(payment.moyen_paiement || '').toUpperCase() === 'GRATUIT' || freeLocationOrderIds.has(Number(payment.order_id));
     const amountByPayment = (method: string) => paymentHistory
-      .filter((payment) => String(payment.moyen_paiement || '').toUpperCase() === method)
+      .filter((payment) => String(payment.moyen_paiement || '').toUpperCase() === method && !isFreePayment(payment))
+      .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+    const freeAmount = paymentHistory
+      .filter(isFreePayment)
       .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
     const unpaidOrders = ordersForDate.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut));
     return {
@@ -74,7 +84,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       mvola: amountByPayment('MVOLA'),
       tpe: amountByPayment('TPE'),
       orangeMoney: amountByPayment('ORANGE_MONEY'),
-      gratuit: amountByPayment('GRATUIT'),
+      gratuit: freeAmount,
       tableOccupee: new Set(ventesForDate.map((order) => order.table_id).filter((table) => Number(table) > 0)).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.montant_total ?? 0), 0),
       credit: amountByPayment('CREDIT'),
