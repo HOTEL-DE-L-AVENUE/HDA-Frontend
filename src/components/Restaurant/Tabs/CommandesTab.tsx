@@ -271,7 +271,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                   <p className="font-medium text-primary">{name}</p>
                   {Boolean(item.is_addition) && item.statut_cuisine !== 'PRETE' && item.statut_service !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-bold text-red-600">AJOUT</span>}
                   {item.cuisson && <p className="mt-1 text-xs text-secondary">Cuisson : {item.cuisson}</p>}
-                  {item.consommation && <p className="mt-1 text-xs text-secondary">Consommation : {item.consommation}</p>}
                   <p className={`mt-1 text-xs ${item.statut_cuisine === 'PRETE' || item.statut_service === 'SERVIE' ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-secondary'}`}>{item.statut_service === 'SERVIE' ? 'Servie' : item.statut_cuisine === 'PRETE' ? 'Pr\u00eate' : item.envoyer_en_cuisine ? 'En attente de pr\u00e9paration' : 'En attente de service'}</p>
                   {item.ready_at && <p className="mt-1 text-[11px] text-muted">Prête : {formatDate(item.ready_at)} · {[item.ready_by_prenom, item.ready_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
                   {item.served_at && <p className="mt-1 text-[11px] text-muted">Servie : {formatDate(item.served_at)} · {[item.served_by_prenom, item.served_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}

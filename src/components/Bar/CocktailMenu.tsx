@@ -115,6 +115,7 @@ export const CocktailMenu: React.FC<Props> = ({
   const [editQuantite, setEditQuantite] = useState('');
   const [editSeuilMinimum, setEditSeuilMinimum] = useState('5');
   const [editUnite, setEditUnite] = useState('unitÃ©s');
+  const [editUniteConsommation, setEditUniteConsommation] = useState('');
   const [editAlcool, setEditAlcool] = useState(true);
   const uniteOptions = [
     'unités', 'unité', 'bouteilles', 'bouteille', 'canettes', 'canette', 'litres', 'litre',
@@ -264,15 +265,16 @@ export const CocktailMenu: React.FC<Props> = ({
     }
     setEditingProduct(cocktail);
     setEditNom(cocktail.nom || '');
-    const [productCategory, productSubcategory = ''] = (cocktail.categorie || 'Alcools').split(/\s*(?:>|\/|\|)\s*/);
-    setEditCategorie(productCategory || 'Alcools');
+    const [productCategory, productSubcategory = ''] = (cocktail.categorie || '').split(/\s*(?:>|\/|\|)\s*/);
+    setEditCategorie(productCategory);
     setEditSousCategorie(productSubcategory);
     setEditPrix(String(cocktail.prix ?? ''));
     setEditAlcool(Boolean(cocktail.alcool));
 
     const currentStock = stockMap?.[cocktail.id];
     setEditQuantite(currentStock ? String(currentStock.quantite) : '0');
-    setEditUnite(currentStock?.unite || 'unitÃ©s');
+    setEditUnite(currentStock?.unite ?? 'unitÃ©s');
+    setEditUniteConsommation(cocktail.unite_consommation ?? currentStock?.unite ?? '');
     setEditSeuilMinimum(currentStock?.seuil_minimum ? String(currentStock.seuil_minimum) : '5');
 
     setIsEditModalOpen(true);
@@ -369,12 +371,13 @@ export const CocktailMenu: React.FC<Props> = ({
 
       const payload = {
         nom: trimmedNom,
-        categorie: editSousCategorie ? `${editCategorie} > ${editSousCategorie}` : editCategorie,
+        categorie: editCategorie.trim() ? (editSousCategorie ? `${editCategorie} > ${editSousCategorie}` : editCategorie) : '',
         prix: parsedPrix,
         alcool: editAlcool,
         quantite: Number.isNaN(parsedQuantite) ? 0 : parsedQuantite,
         seuil_minimum: Number.isNaN(parsedSeuil) ? 5 : parsedSeuil,
-        unite: editUnite.trim() || 'unitÃ©s',
+        unite: editUnite.trim(),
+        unite_consommation: editUniteConsommation.trim(),
       };
 
       const updated = await barService.updateBarProduct(editingProduct.id, payload);
@@ -386,7 +389,8 @@ export const CocktailMenu: React.FC<Props> = ({
           ...editingProduct,
           ...(typeof updated === 'object' && updated !== null ? updated : {}),
           nom: trimmedNom,
-          categorie: editSousCategorie ? `${editCategorie} > ${editSousCategorie}` : editCategorie,
+          categorie: editCategorie.trim() ? (editSousCategorie ? `${editCategorie} > ${editSousCategorie}` : editCategorie) : '',
+          unite_consommation: editUniteConsommation.trim(),
           prix: parsedPrix,
           alcool: editAlcool,
         });
@@ -430,6 +434,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
   const categoryNames = ['Toutes', ...Array.from(new Set([...cocktails.map((cocktail) => getCategoryParts(cocktail).category), 'Accompagnements']))];
   const editCategoryOptions = [...new Set([
+    '',
     editCategorie,
     'Alcools', 'Spiritueux', 'Vins', 'Bières & Soft', 'Bières', 'Soft', 'Sirop',
     'Champagne', 'Cocktails', 'Autre', 'Autres',
@@ -753,7 +758,7 @@ export const CocktailMenu: React.FC<Props> = ({
             label="Catégorie"
             value={editCategorie}
             onChange={(e) => { setEditCategorie(e.target.value); setEditSousCategorie(''); }}
-            options={editCategoryOptions.map((category) => ({ value: category, label: category }))}
+            options={editCategoryOptions.map((category) => ({ value: category, label: category || 'Aucune catégorie' }))}
           />
           {getSubcategories(editCategorie).length > 0 && (
             <Select
@@ -793,10 +798,23 @@ export const CocktailMenu: React.FC<Props> = ({
             value={editUnite}
             onChange={(e) => setEditUnite(e.target.value)}
             options={[...new Set([
+              '',
               editUnite,
               ...uniteOptions,
               ...Object.values(stockMap || {}).map((stock) => stock.unite).filter(Boolean),
-            ])].map((value) => ({ value, label: value }))}
+            ])].map((value) => ({ value, label: value || 'Aucune unité' }))}
+          />
+
+          <Select
+            label="Unité de consommation"
+            value={editUniteConsommation}
+            onChange={(e) => setEditUniteConsommation(e.target.value)}
+            options={[...new Set([
+              '',
+              editUniteConsommation,
+              ...uniteOptions,
+              ...Object.values(stockMap || {}).map((stock) => stock.unite).filter(Boolean),
+            ])].map((value) => ({ value, label: value || 'Aucune unité' }))}
           />
 
           <Select
