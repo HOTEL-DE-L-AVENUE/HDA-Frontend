@@ -6,7 +6,7 @@ import api from '../../lib/api';
 import barService from '../../services/bar.service';
 import { BAR_COMMANDES_ACTIONS } from '../../data/Bar.data';
 import { Badge, Button, Input, Modal, Select } from '../UI';
-import { Plus, Printer, XCircle, ChefHat, CheckCircle2, DollarSign, AlertTriangle, Gift, Dices, Hotel, MapPin, Pencil } from 'lucide-react';
+import { Plus, Printer, XCircle, ChefHat, CheckCircle2, DollarSign, AlertTriangle, Gift, Dices, Hotel, MapPin, Pencil, ArrowLeftRight } from 'lucide-react';
 import { clientService, type Client } from '../../services/client.service';
 import { reservationService } from '../../services/reservation.service';
 import AuthService from '../../services/authService';
@@ -24,6 +24,7 @@ interface Props {
   onCreateCommande?: (commande: { client: string; table: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onUpdateCommande?: (commande: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onDeleteCommande?: (id: number) => Promise<void> | void;
+  onMergeCommandes?: (sourceOrderId: number, targetOrderId: number) => Promise<void> | void;
   onUpdateStatut?: (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
   onUpdateItemStatus?: (itemId: number, statut: 'PRETE' | 'SERVIE') => Promise<void>;
   onAppendItemsToTable?: (tableId: number, items: BarCommande['items']) => Promise<void> | void;
@@ -152,6 +153,7 @@ export const BarCommandeView: React.FC<Props> = ({
   onCreateCommande,
   onUpdateCommande,
   onDeleteCommande,
+  onMergeCommandes,
   onUpdateStatut,
   onUpdateItemStatus,
   onAppendItemsToTable,
@@ -168,6 +170,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsHostess = isHostess(currentUser);
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const userIsCashier = isCashier(currentUser);
+  const canMergeOrders = userIsCashier || ['super_admin', 'superadmin', 'super admin'].includes(String(currentUser?.role || '').trim().toLowerCase());
   const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
   const isOrderOwnerRole = userIsHostess;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || isBarman(currentUser) || userIsHostess || userIsCashier;
@@ -280,6 +283,12 @@ export const BarCommandeView: React.FC<Props> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<BarCommande | null>(null);
+  const [mergeSelectionIds, setMergeSelectionIds] = useState<number[]>([]);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const [mergeTargetOrderId, setMergeTargetOrderId] = useState<number | null>(null);
+  const [mergingOrders, setMergingOrders] = useState(false);
+  const [mergeError, setMergeError] = useState('');
+  const [mergeSuccess, setMergeSuccess] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const draftClearPendingRef = useRef(false);
@@ -1263,6 +1272,58 @@ export const BarCommandeView: React.FC<Props> = ({
     return isVipRestaurantTable(tableNumber) ? `${label} · VIP` : label;
   };
 
+  const canMergeThisOrder = (commande: BarCommande) => (
+    ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut)
+    && Number(commande.table) > 0
+    && Number(commande.montant_paye || 0) <= 0
+    && !(commande.payments || []).length
+  );
+  const selectedMergeOrders = mergeSelectionIds
+    .map(id => localCommandes.find(commande => commande.id === id))
+    .filter((commande): commande is BarCommande => Boolean(commande));
+  const mergeTableLabel = (order: BarCommande) => (
+    tables.find(tableItem => Number(tableItem.id) === Number(order.table))?.numero || `Table ${order.table}`
+  );
+  const toggleMergeOrder = (order: BarCommande) => {
+    if (!canMergeThisOrder(order)) return;
+    setMergeSuccess('');
+    setMergeError('');
+    if (mergeSelectionIds.includes(order.id)) {
+      setMergeSelectionIds(current => current.filter(id => id !== order.id));
+      return;
+    }
+    if (mergeSelectionIds.length >= 2) return;
+    const alreadySelected = localCommandes.find(candidate => candidate.id === mergeSelectionIds[0]);
+    if (alreadySelected && Number(alreadySelected.table) === Number(order.table)) {
+      setMergeError('Choisissez deux factures de tables différentes.');
+      return;
+    }
+    setMergeSelectionIds(current => [...current, order.id]);
+  };
+  const openMergeDialog = () => {
+    if (selectedMergeOrders.length !== 2) return;
+    setMergeTargetOrderId(selectedMergeOrders[0].id);
+    setMergeError('');
+    setMergeDialogOpen(true);
+  };
+  const confirmMergeOrders = async () => {
+    if (selectedMergeOrders.length !== 2 || mergeTargetOrderId == null || !onMergeCommandes || mergingOrders) return;
+    const sourceOrderId = selectedMergeOrders.find(order => order.id !== mergeTargetOrderId)?.id;
+    if (!sourceOrderId) return;
+    setMergingOrders(true);
+    setMergeError('');
+    try {
+      await onMergeCommandes(sourceOrderId, mergeTargetOrderId);
+      setMergeSelectionIds([]);
+      setMergeDialogOpen(false);
+      setMergeSuccess('Les deux factures ont été fusionnées. La table source est libérée.');
+    } catch (error: any) {
+      setMergeError(error?.message || 'La fusion des factures a échoué.');
+    } finally {
+      setMergingOrders(false);
+    }
+  };
+
   const columns = [
     {
       key: 'table',
@@ -1272,6 +1333,15 @@ export const BarCommandeView: React.FC<Props> = ({
         const locationLabel = getOrderLocationLabel(commande);
         return (
           <div className="flex items-center gap-3">
+            {canMergeOrders && <input
+              type="checkbox"
+              checked={mergeSelectionIds.includes(commande.id)}
+              disabled={mergingOrders || (!canMergeThisOrder(commande) && !mergeSelectionIds.includes(commande.id)) || (mergeSelectionIds.length >= 2 && !mergeSelectionIds.includes(commande.id))}
+              onChange={() => toggleMergeOrder(commande)}
+              aria-label={`Sélectionner la facture de ${mergeTableLabel(commande)} pour fusion`}
+              title={canMergeThisOrder(commande) ? 'Sélectionner pour fusionner deux factures' : 'Fusion réservée aux factures de table impayées'}
+              className="h-4 w-4 accent-accent"
+            />}
             <div className={`flex min-h-10 items-center justify-center rounded-xl px-2 text-center text-xs font-bold shadow-[0_0_20px_rgba(234,179,8,0.25)] ${specialType ? 'min-w-[88px] bg-accent text-black' : 'min-w-10 bg-accent text-black'}`}>
               <span className="leading-tight">{locationLabel}</span>
             </div>
@@ -1506,6 +1576,28 @@ export const BarCommandeView: React.FC<Props> = ({
           <p className="mt-2 text-2xl font-semibold text-accent">{formatCurrency(totalCommandes)}</p>
         </div>
       </div>
+
+      <Modal isOpen={mergeDialogOpen} onClose={() => !mergingOrders && setMergeDialogOpen(false)} title="Fusionner deux factures" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">Les articles et montants seront regroupés sur la table conservée. L’autre table sera libérée. Seules les factures impayées peuvent être fusionnées.</p>
+          <div className="space-y-2 rounded-xl border border-base bg-surface-2 p-3 text-sm">
+            {selectedMergeOrders.map(order => <div key={order.id} className="flex justify-between gap-3"><span>{mergeTableLabel(order)} · Facture #{order.id}</span><strong>{formatCurrency(order.total)}</strong></div>)}
+            <div className="border-t border-base pt-2 text-right font-semibold text-primary">Total regroupé : {formatCurrency(selectedMergeOrders.reduce((sum, order) => sum + Number(order.total || 0), 0))}</div>
+          </div>
+          <label className="block text-sm text-secondary">Table à conserver
+            <select value={mergeTargetOrderId ?? ''} onChange={event => setMergeTargetOrderId(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-base bg-surface px-3 py-2 text-primary">
+              {selectedMergeOrders.map(order => <option key={order.id} value={order.id}>{mergeTableLabel(order)} · Facture #{order.id}</option>)}
+            </select>
+          </label>
+          {mergeError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{mergeError}</p>}
+          <div className="flex justify-end gap-2 border-t border-base pt-3">
+            <Button variant="secondary" type="button" onClick={() => setMergeDialogOpen(false)} disabled={mergingOrders}>Annuler</Button>
+            <Button type="button" onClick={() => void confirmMergeOrders()} disabled={mergingOrders || selectedMergeOrders.length !== 2 || mergeTargetOrderId == null}>
+              <ArrowLeftRight size={15} /> {mergingOrders ? 'Fusion...' : 'Confirmer la fusion'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal isOpen={isLocationSelectionOpen} onClose={handleCancelLocationSelection} title="Choisir l'emplacement de la commande" size="sm">
         <div className="space-y-4">
@@ -2044,14 +2136,20 @@ export const BarCommandeView: React.FC<Props> = ({
       <div className="rounded-2xl overflow-hidden border border-base bg-surface">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-base px-3 py-3 sm:px-6 sm:py-4 gap-3">
           <h3 className="text-primary font-semibold text-base sm:text-lg">Liste des commandes</h3>
-          <Input
-            value={commandeSearchTerm}
-            onChange={(event) => setCommandeSearchTerm(event.target.value)}
-            placeholder="Rechercher client, table..."
-            className="w-full sm:max-w-xs text-xs sm:text-sm"
-          />
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            {canMergeOrders && <Button type="button" variant="secondary" icon={<ArrowLeftRight size={15} />} onClick={openMergeDialog} disabled={mergeSelectionIds.length !== 2 || mergingOrders}>
+              Fusionner ({mergeSelectionIds.length}/2)
+            </Button>}
+            <Input
+              value={commandeSearchTerm}
+              onChange={(event) => setCommandeSearchTerm(event.target.value)}
+              placeholder="Rechercher client, table..."
+              className="w-full sm:max-w-xs text-xs sm:text-sm"
+            />
+          </div>
         </div>
 
+        {mergeSuccess && <p role="status" className="mx-3 mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-600 sm:mx-6">{mergeSuccess}</p>}
         {itemStatusError && <p role="alert" className="mx-3 mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400 sm:mx-6">{itemStatusError}</p>}
 
         {data.length === 0 ? (

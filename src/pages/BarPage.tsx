@@ -306,6 +306,18 @@ export const BarPage: React.FC = () => {
     }
   };
 
+  const handleMergeBarOrders = async (sourceOrderId: number, targetOrderId: number) => {
+    try {
+      await barService.mergeBarOrders(sourceOrderId, targetOrderId);
+      await Promise.all([loadOrders(), fetchData()]);
+    } catch (error: any) {
+      console.error('Erreur fusion des factures Bar:', error);
+      const message = error?.response?.data?.error?.message || error?.response?.data?.message || 'Les factures n’ont pas pu être fusionnées.';
+      setError(message);
+      throw new Error(message);
+    }
+  };
+
   const handleUpdateStatut = async (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => {
     const statuses: Record<BarCommande['statut'], BarOrderStatus> = {
       'En attente': 'EN_ATTENTE',
@@ -590,6 +602,7 @@ export const BarPage: React.FC = () => {
           onCreateCommande={handleCreateCommande}
           onUpdateCommande={handleUpdateCommande}
           onDeleteCommande={handleDeleteCommande}
+          onMergeCommandes={handleMergeBarOrders}
           onUpdateStatut={handleUpdateStatut}
           onUpdateItemStatus={async (itemId, status) => {
             await barService.updateBarOrderItemStatus(itemId, status);
