@@ -5,7 +5,7 @@ import AuthService from '../services/authService';
 import { ModuleType } from '../types';
 import { canAccessModule } from '../utils/permissions';
 import {
-  LayoutDashboard, BedDouble, Hotel, UtensilsCrossed,
+  LayoutDashboard, BedDouble, Hotel, UtensilsCrossed, ClipboardList,
   Wine, Dices, DollarSign, X, MoreHorizontal,
   UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown
 } from 'lucide-react';
@@ -13,7 +13,7 @@ import logo from '../assets/logo_s.png';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 interface NavItem {
-  id: ModuleType;
+  id: string;
   accessModuleId?: ModuleType;
   label: string;
   icon: React.ReactNode;
@@ -32,7 +32,8 @@ const navItems: NavItem[] = [
   { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
   { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine'] },
   { id: 'casino', label: 'Casino', icon: <Dices size={20} />, iconColor: '#00e5ff', gradient: 'from-accent to-accent-2', path: "/casino", roles: ['admin', 'manager', 'caisse', 'caissier', 'croupier'] },
-  { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping'] },
+  { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping'] },
+  { id: 'stock_transfers', accessModuleId: 'stock', label: 'Demandes de transfert', icon: <ClipboardList size={20} />, iconColor: '#a77b28', gradient: 'from-accent to-accent-2', path: "/stock/transferts", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping'] },
   { id: 'finances', label: 'Finances', icon: <DollarSign size={20} />, iconColor: '#faff00', gradient: 'from-accent to-accent-2', path: "/finances", roles: ['admin', 'manager', 'caisse', 'caissier'] },
   { id: 'rh', label: 'Ressources humaines', icon: <UsersRound size={20} />, iconColor: '#ff35d1', gradient: 'from-accent to-accent-2', path: "/rh", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'water', 'barman', 'croupier'] },
   { id: 'planning', label: 'Planning', icon: <CalendarDays size={20} />, iconColor: '#4d7dff', gradient: 'from-accent to-accent-2', path: "/planning", roles: ['admin', 'manager'] },
@@ -40,12 +41,12 @@ const navItems: NavItem[] = [
   { id: 'utilisateurs', label: 'Utilisateurs', icon: <UserCog size={20} />, iconColor: '#bf5bff', gradient: 'from-accent to-accent-2', path: "/utilisateurs", roles: ['admin'] },
 ];
 
-const desktopNavGroups: { label: string; ids: ModuleType[] }[] = [
+const desktopNavGroups: { label: string; ids: string[] }[] = [
   { label: 'PILOTAGE', ids: ['dashboard', 'planning'] },
   { label: 'HÔTEL', ids: ['hotel'] },
   { label: 'RELATION CLIENT', ids: ['clients'] },
   { label: 'VENTES', ids: ['restaurant', 'bar', 'casino'] },
-  { label: 'GESTION', ids: ['finances', 'stock', 'rh', 'utilisateurs'] },
+  { label: 'GESTION', ids: ['finances', 'stock', 'stock_transfers', 'rh', 'utilisateurs'] },
 ];
 
 /* ─── TOOLTIP CORRIGÉ AVEC POSITION DYNAMIQUE ─── */
