@@ -83,6 +83,7 @@ export const BarPage: React.FC = () => {
             .filter((id) => Number.isInteger(id) && id > 0)));
         })
         .catch((loadError) => console.error('Erreur chargement des ventes Bar exclues:', loadError));
+      void loadOrders();
     };
     refreshHiddenOrders();
     window.addEventListener(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT, refreshHiddenOrders);
@@ -474,6 +475,10 @@ export const BarPage: React.FC = () => {
   const statsOrdersById = new Map<number, BarCommande>();
   [...archivedOrders, ...commandesForStats].forEach((order) => statsOrdersById.set(Number(order.id), order));
   const statsCommandes = [...statsOrdersById.values()];
+  const displayedActiveOrderCount = filteredCommandes.filter((commande) => {
+    const normalizedStatus = commande.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    return !['ENCAISSEE', 'ANNULEE'].includes(normalizedStatus);
+  }).length;
 
   return (
     <div className="space-y-6">
@@ -488,7 +493,7 @@ export const BarPage: React.FC = () => {
 
       {!userIsBarman && !userIsHostess && (
         <div>
-          <BarStats commandes={statsCommandes} stockMap={stockMap} compact={activeTab === 'bar'} />
+          <BarStats commandes={statsCommandes} stockMap={stockMap} compact={activeTab === 'bar'} displayedOrdersCount={displayedActiveOrderCount} />
         </div>
       )}
 
