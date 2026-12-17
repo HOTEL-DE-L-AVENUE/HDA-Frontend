@@ -308,6 +308,11 @@ export const BarPage: React.FC = () => {
     }
   };
 
+  const handleDeleteTicketItem = async (orderId: number, itemId: number) => {
+    await barService.deleteBarOrderItem(orderId, itemId);
+    await Promise.all([loadOrders(), fetchData()]);
+  };
+
   const handleMergeBarOrders = async (sourceOrderId: number, targetOrderId: number) => {
     try {
       await barService.mergeBarOrders(sourceOrderId, targetOrderId);
@@ -604,6 +609,7 @@ export const BarPage: React.FC = () => {
           onCreateCommande={handleCreateCommande}
           onUpdateCommande={handleUpdateCommande}
           onDeleteCommande={handleDeleteCommande}
+          onDeleteTicketItem={handleDeleteTicketItem}
           onMergeCommandes={handleMergeBarOrders}
           onUpdateStatut={handleUpdateStatut}
           onUpdateItemStatus={async (itemId, status) => {

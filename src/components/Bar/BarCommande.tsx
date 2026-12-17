@@ -24,6 +24,7 @@ interface Props {
   onCreateCommande?: (commande: { client: string; table: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onUpdateCommande?: (commande: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onDeleteCommande?: (id: number) => Promise<void> | void;
+  onDeleteTicketItem?: (orderId: number, itemId: number) => Promise<void>;
   onMergeCommandes?: (sourceOrderId: number, targetOrderId: number) => Promise<void> | void;
   onUpdateStatut?: (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
   onUpdateItemStatus?: (itemId: number, statut: 'PRETE' | 'SERVIE') => Promise<void>;
@@ -153,6 +154,7 @@ export const BarCommandeView: React.FC<Props> = ({
   onCreateCommande,
   onUpdateCommande,
   onDeleteCommande,
+  onDeleteTicketItem,
   onMergeCommandes,
   onUpdateStatut,
   onUpdateItemStatus,
@@ -863,7 +865,23 @@ export const BarCommandeView: React.FC<Props> = ({
     ));
   };
 
-  const handleRemoveItem = (index: number) => {
+  const handleRemoveItem = async (index: number) => {
+    const item = selectedItems[index];
+    if (!item) return;
+    if (isEditingOrder && editingOrderId !== null && item.id && onDeleteTicketItem) {
+      try {
+        setIsSubmittingOrder(true);
+        await onDeleteTicketItem(editingOrderId, item.id);
+        setSelectedItems((prev) => applyAccompanimentPricing(prev.filter((_, itemIndex) => itemIndex !== index)));
+        setFeedback({ type: 'success', message: `${item.nom} a été retiré du ticket.` });
+      } catch (error: any) {
+        const message = error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Impossible de retirer cet article du ticket.';
+        setFeedback({ type: 'error', message });
+      } finally {
+        setIsSubmittingOrder(false);
+      }
+      return;
+    }
     setSelectedItems((prev) => applyAccompanimentPricing(prev.filter((_, itemIndex) => itemIndex !== index)));
   };
 
@@ -1986,7 +2004,7 @@ export const BarCommandeView: React.FC<Props> = ({
                       )}
                       <span className="shrink-0 text-accent">{formatCurrency(item.prix * item.quantite)}</span>
                       {isAccompanimentCategory(item.categorie) && Number(item.prix_catalogue ?? item.prix) > 0 && <button type="button" onClick={() => handleToggleAccompanimentPricing(index)} className="rounded-md border border-base bg-surface px-2 py-1 text-[11px] font-semibold text-secondary hover:text-primary" aria-label={item.offert ? `Facturer ${item.nom}` : `Offrir ${item.nom}`}>{item.offert ? 'Facturer' : 'Offrir'}</button>}
-                      {canDeleteTicketItem && <button type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300" aria-label={`Supprimer ${item.nom}`}><XCircle size={14} /></button>}
+                      {canDeleteTicketItem && <button type="button" onClick={() => void handleRemoveItem(index)} disabled={isSubmittingOrder} className="text-red-400 transition hover:text-red-300 disabled:opacity-50" aria-label={`Supprimer ${item.nom}`}><XCircle size={14} /></button>}
                     </div>
                   </div>
                 ))}

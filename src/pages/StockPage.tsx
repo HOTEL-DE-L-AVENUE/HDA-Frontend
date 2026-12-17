@@ -2073,15 +2073,10 @@ const StockPage: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
-  const modules = useMemo(
-    () => Array.from(new Set(items.map(i => i.module))).sort((a, b) => (MODULE_LABELS[a] || a).localeCompare(MODULE_LABELS[b] || b)),
-    [items]
-  );
-
   const itemsForModule = moduleFilter === 'tous' ? items : items.filter(item => item.module === moduleFilter);
   const stockLocations = useMemo(() => {
     const locations = new Map<string, { key: string; label: string; count: number }>();
-    for (const item of itemsForModule) {
+    for (const item of items) {
       const key = overviewLocationKey(item);
       const existing = locations.get(key);
       const locationLabel = displayStockLabel(item.emplacement || MODULE_LABELS[item.module] || `Emplacement ${item.location_id || ''}`);
@@ -2092,7 +2087,7 @@ const StockPage: React.FC = () => {
       });
     }
     return Array.from(locations.values()).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
-  }, [itemsForModule]);
+  }, [items]);
 
   const categories = useMemo(() => {
     const scoped = itemsForModule.filter(item => locationFilter === 'tous' || overviewLocationKey(item) === locationFilter);
@@ -2343,36 +2338,21 @@ const StockPage: React.FC = () => {
       {/* Modules */}
       <div className="rounded-xl border border-base bg-surface p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted">Module</span>
-          {['tous', ...modules].map(m => {
-            const active = moduleFilter === m;
-            const count = m === 'tous' ? items.length : items.filter(i => i.module === m).length;
-            return <button
-              key={m}
-              type="button"
-              onClick={() => { setModuleFilter(m); setLocationFilter('tous'); setCategoryFilter('toutes'); }}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${active ? 'bg-accent text-black border-accent font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
-            >
-              {m === 'tous' ? 'Tous les modules' : (MODULE_LABELS[m] || m)}
-              <span className={`rounded-md px-1.5 py-0.5 text-[10px] leading-none ${active ? 'bg-black/15' : 'bg-surface text-muted'}`}>{count}</span>
-            </button>;
-          })}
+          <button
+            type="button"
+            onClick={() => { setModuleFilter('tous'); setLocationFilter('tous'); setCategoryFilter('toutes'); }}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${locationFilter === 'tous' ? 'bg-accent text-black border-accent font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
+          >
+            Tous les articles
+            <span className={`rounded-md px-1.5 py-0.5 text-[10px] leading-none ${locationFilter === 'tous' ? 'bg-black/15' : 'bg-surface text-muted'}`}>{items.length}</span>
+          </button>
           {stockLocations.length > 0 && <>
-            <span aria-hidden="true" className="mx-1 h-6 w-px bg-base" />
-            <button
-              type="button"
-              onClick={() => { setLocationFilter('tous'); setCategoryFilter('toutes'); }}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${locationFilter === 'tous' ? 'bg-accent/15 text-primary border-accent/50 font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
-            >
-              Tous
-              <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] leading-none text-muted">{itemsForModule.length}</span>
-            </button>
             {stockLocations.map(location => {
               const active = locationFilter === location.key;
               return <button
                 key={location.key}
                 type="button"
-                onClick={() => { setLocationFilter(location.key); setCategoryFilter('toutes'); }}
+                onClick={() => { setModuleFilter('tous'); setLocationFilter(location.key); setCategoryFilter('toutes'); }}
                 className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${active ? 'bg-accent/15 text-primary border-accent/50 font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
               >
                 {location.label}
