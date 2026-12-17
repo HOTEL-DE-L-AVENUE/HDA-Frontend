@@ -76,7 +76,7 @@ type OccupiedBarTableDetails = {
   detailsAvailable?: boolean;
   createdAt?: string;
   total?: number;
-  items?: Array<{ product_nom: string; quantite: number }>;
+  items?: Array<{ product_nom: string; quantite: number; unite_consommation?: string | null; consommation?: string | null }>;
   error?: string;
 };
 
@@ -701,6 +701,8 @@ export const BarCommandeView: React.FC<Props> = ({
             source_module: item.source_module || 'BAR',
             nom: item.nom || item.product_nom,
             quantite: Number(item.quantite) || 1,
+            unite_consommation: item.unite_consommation || null,
+            consommation: item.consommation || '',
             prix: Number(item.prix) || 0,
             prix_catalogue: Number(item.prix_catalogue ?? item.prix) || 0,
             categorie: item.categorie || cocktails.find((product) => Number(product.restaurant_product_id ?? product.id) === Number(item.product_id))?.categorie,
@@ -824,7 +826,7 @@ export const BarCommandeView: React.FC<Props> = ({
         ));
       }
       const price = Number(cocktail.prix) || 0;
-      return applyAccompanimentPricing([...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: cocktail.categorie, offert }]);
+      return applyAccompanimentPricing([...prev, { product_id: productId, source_module: sourceModule, nom: cocktail.nom, quantite: 1, unite_consommation: cocktail.unite || stockMap[productId]?.unite || null, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: cocktail.categorie, offert }]);
     });
   };
 
@@ -854,6 +856,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
   const isPokerLocation = selectedLocation?.label === 'Pocker gratuit' || selectedLocation?.label?.toUpperCase().includes('POKER') || selectedLocation?.label?.toUpperCase().includes('POCKER');
   const isNamedLocation = selectedLocation?.kind === 'special';
+  const requiresPersonName = isNamedLocation && !isPokerLocation;
   const isGratuitLocation = selectedLocation?.label === 'Gratuit' || (selectedLocation?.kind === 'special' && selectedLocation?.label?.toUpperCase().includes('GRATUIT') && !isPokerLocation);
   const isChambreLocation = selectedLocation?.label === 'Chambre' || (selectedLocation?.kind === 'special' && selectedLocation?.label?.toUpperCase().includes('CHAMBRE'));
 
@@ -975,7 +978,8 @@ export const BarCommandeView: React.FC<Props> = ({
     event.preventDefault();
     // Empêche une double soumission (double clic) de créer deux commandes.
     if (isSubmittingOrder) return;
-    const rawPersonName = isNamedLocation ? specialPersonName.trim() : client.trim() || 'Client anonyme';
+    setFeedback(null);
+    const rawPersonName = isPokerLocation ? 'Poker gratuit' : isNamedLocation ? specialPersonName.trim() : client.trim() || 'Client anonyme';
     const clientNom = selectedLocation?.label === 'Chambre' && rawPersonName
       ? (selectedChamberRoomLabel ? `${rawPersonName} — ${selectedChamberRoomLabel}` : rawPersonName)
       : rawPersonName;
@@ -987,8 +991,8 @@ export const BarCommandeView: React.FC<Props> = ({
     const effectivePaymentMethod = selectedLocation?.label === 'Chambre' ? 'CREDIT' : moyenPaiement;
 
     const invalidTable = !table || Number.isNaN(tableNumber) || (selectedLocation?.kind !== 'special' && tableNumber <= 0);
-    if (invalidTable || !Number.isInteger(guestCount) || guestCount < 1 || selectedItems.length === 0 || (isNamedLocation && !clientNom)) {
-      if (isNamedLocation && !clientNom) {
+    if (invalidTable || !Number.isInteger(guestCount) || guestCount < 1 || selectedItems.length === 0 || (requiresPersonName && !clientNom)) {
+      if (requiresPersonName && !clientNom) {
         setFeedback({ type: 'error', message: 'Saisissez le nom de la personne avant de créer la commande.' });
       }
       return;
@@ -1292,8 +1296,8 @@ export const BarCommandeView: React.FC<Props> = ({
             <>
               {commande.items.some((item) => item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE') && <span className="mb-1 inline-block rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
               {commande.items.slice(0, 2).map((item, index) => (
-                <p key={`${commande.id}-${index}`} className="text-sm text-slate-300">
-                  {item.nom} ×{item.quantite}
+                <p key={`${commande.id}-${index}`} className={`rounded px-1 text-sm ${item.statut_traitement === 'PRETE' || item.statut_traitement === 'SERVIE' ? 'bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300' : 'text-slate-300'}`}>
+                  {item.nom} ×{item.quantite}{item.unite_consommation ? ` ${item.unite_consommation}` : ''}
                   {item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE' && <span className="ml-2 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
                 </p>
               ))}
@@ -1653,8 +1657,8 @@ export const BarCommandeView: React.FC<Props> = ({
                       <ul className="divide-y divide-border rounded-lg border border-base">
                         {occupiedTableDetails.items.map((item, index) => (
                           <li key={`${item.product_nom}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                            <span className="text-primary">{item.product_nom}</span>
-                            <span className="shrink-0 font-semibold text-secondary">×{item.quantite}</span>
+                            <span className="text-primary">{item.product_nom}{item.consommation && <span className="block text-xs text-secondary">Consommation : {item.consommation}</span>}</span>
+                            <span className="shrink-0 font-semibold text-secondary">×{item.quantite}{item.unite_consommation ? ` ${item.unite_consommation}` : ''}</span>
                           </li>
                         ))}
                       </ul>
@@ -1736,7 +1740,7 @@ export const BarCommandeView: React.FC<Props> = ({
             </p>
           )}
 
-          {isNamedLocation && (
+          {requiresPersonName && (
             <div className="bar-order-named rounded-xl border border-accent/20 bg-accent/5 p-3">
               {selectedLocation?.label === 'Chambre' ? (
                 <div className="relative grid gap-2">
@@ -1885,6 +1889,9 @@ export const BarCommandeView: React.FC<Props> = ({
                       <span className="shrink-0 text-accent">{formatCurrency(item.prix * item.quantite)}</span>
                       {canDeleteTicketItem && <button type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300" aria-label={`Supprimer ${item.nom}`}><XCircle size={14} /></button>}
                     </div>
+                    <label className="w-full text-[11px] text-muted">Consommation
+                      <input value={item.consommation || ''} onChange={(event) => setSelectedItems((previous) => previous.map((current, itemIndex) => itemIndex === index ? { ...current, consommation: event.target.value } : current))} placeholder="Ex. sans glaçons" className="mt-1 w-full rounded border border-base bg-surface px-2 py-1 text-xs text-primary" />
+                    </label>
                   </div>
                 ))}
               </div>
@@ -1987,16 +1994,17 @@ export const BarCommandeView: React.FC<Props> = ({
         <div className="space-y-3">
           {itemStatusError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">{itemStatusError}</p>}
           {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => (
-            <div key={`${detailsOrder.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border border-base bg-surface-2 px-3 py-2">
+            <div key={`${detailsOrder.id}-${index}`} className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 ${item.statut_traitement === 'PRETE' || item.statut_traitement === 'SERVIE' ? 'border-emerald-500/40 bg-emerald-500/15' : 'border-base bg-surface-2'}`}>
               <div className="min-w-0">
                 <p className="font-medium text-primary">{item.nom}</p>
+                {item.consommation && <p className="mt-1 text-xs text-secondary">Consommation : {item.consommation}</p>}
                 {item.is_addition && item.statut_traitement !== 'PRETE' && item.statut_traitement !== 'SERVIE' && <span className="mt-1 inline-block rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-400">AJOUT</span>}
-                <p className="mt-1 text-xs text-secondary">{item.statut_traitement === 'SERVIE' ? 'Servie' : item.statut_traitement === 'PRETE' ? 'Pr\u00eate' : 'En attente'}</p>
+                <p className={`mt-1 text-xs ${item.statut_traitement === 'PRETE' || item.statut_traitement === 'SERVIE' ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-secondary'}`}>{item.statut_traitement === 'SERVIE' ? 'Servie' : item.statut_traitement === 'PRETE' ? 'Pr\u00eate' : 'En attente'}</p>
                 {item.ready_at && <p className="mt-1 text-[11px] text-muted">Prête : {formatDate(item.ready_at)} · {[item.ready_by_prenom, item.ready_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
                 {item.served_at && <p className="mt-1 text-[11px] text-muted">Servie : {formatDate(item.served_at)} · {[item.served_by_prenom, item.served_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
               </div>
               <div className="shrink-0 text-right">
-                <p className="text-sm text-secondary">× {item.quantite}</p>
+                <p className="text-sm text-secondary">× {item.quantite}{item.unite_consommation ? ` ${item.unite_consommation}` : ''}</p>
                 <p className="font-semibold text-primary">{formatCurrency(Number(item.prix) * Number(item.quantite))}</p>
                 {canUpdateItemStatus && detailsOrder && ['EN PREPARATION', 'PRETE'].includes(detailsOrder.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()) && item.statut_traitement !== 'SERVIE' && item.id && (
                   <div className="mt-2 flex flex-wrap justify-end gap-1">

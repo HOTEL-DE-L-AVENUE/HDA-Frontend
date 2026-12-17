@@ -74,6 +74,8 @@ export interface BarCommandeItem {
   source_module?: 'BAR' | 'RESTAURANT';
   nom: string;
   quantite: number;
+  unite_consommation?: string | null;
+  consommation?: string | null;
   prix: number;
   categorie?: string;
   prix_catalogue?: number;

@@ -11,7 +11,7 @@ import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentC
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
-type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; categorie?: string; offert?: boolean; cuisson?: string };
+type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; categorie?: string; offert?: boolean; cuisson?: string; consommation?: string };
 type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
 type IngredientStockDetail = {
   ingredient_id: number;
@@ -104,6 +104,7 @@ function mapOrderItems(items: any[], products: Product[]): SelectedItem[] {
       categorie: category,
       offert: unitPrice === 0 && isAccompanimentCategory(category),
       cuisson: item.cuisson,
+      consommation: item.consommation || '',
     };
   });
 }
@@ -338,9 +339,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     const existing = previous.find((item) => item.source_module !== 'BAR' && item.product_id === product.id && item.cuisson === cuisson && (!isAccompaniment || item.offert === offert));
     if (existing) return applyAccompanimentPricing(previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item));
     const price = Number(product.prix_vente) || 0;
-    return applyAccompanimentPricing([...previous, { product_id: product.id, source_module: 'RESTAURANT', nom: product.nom, quantite: 1, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: category, offert, cuisson }]);
+    return applyAccompanimentPricing([...previous, { product_id: product.id, source_module: 'RESTAURANT', nom: product.nom, quantite: 1, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: category, offert, cuisson, consommation: '' }]);
   });
-  const addBarDrinkToOrder = (drink: BarProduct) => setSelectedItems((previous) => applyAccompanimentPricing((() => { const existing = previous.find((item) => item.source_module === 'BAR' && item.source_product_id === drink.id); if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item); const price = Number(drink.prix) || 0; return [...previous, { product_id: 0, source_module: 'BAR', source_product_id: drink.id, nom: drink.nom, quantite: 1, prix: price, prix_catalogue: price, categorie: drink.categorie }]; })()));
+  const addBarDrinkToOrder = (drink: BarProduct) => setSelectedItems((previous) => applyAccompanimentPricing((() => { const existing = previous.find((item) => item.source_module === 'BAR' && item.source_product_id === drink.id); if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item); const price = Number(drink.prix) || 0; return [...previous, { product_id: 0, source_module: 'BAR', source_product_id: drink.id, nom: drink.nom, quantite: 1, prix: price, prix_catalogue: price, categorie: drink.categorie, consommation: '' }]; })()));
   const handleAddItem = (product: Product) => { if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) { setSelectedProductForCooking(product); setShowCookingModal(true); return; } addProductToOrder(product); };
   const handleUpdateItemQuantity = (index: number, delta: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.flatMap((item, itemIndex) => { if (itemIndex !== index) return [item]; const quantity = item.quantite + delta; return quantity > 0 ? [{ ...item, quantite: quantity }] : []; })));
   const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index ? { ...item, quantite: Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1 } : item)));
@@ -359,6 +360,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
     : 'Choisir une table');
   const selectedClient = clients.find((clientItem) => String(clientItem.id) === client);
+  const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(selectedLocation || '').trim().toUpperCase());
   const clientInputValue = selectedClient
     ? `${selectedClient.nom}${selectedClient.prenom ? ` ${selectedClient.prenom}` : ''}`.trim()
     : client;
@@ -371,7 +373,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       setFeedback('Sélectionnez une table et au moins un article.');
       return;
     }
-    if (selectedLocation && !specialPersonName.trim()) {
+    if (selectedLocation && !isPokerGratuit && !specialPersonName.trim()) {
       setFeedback('Saisissez le nom de la personne avant de créer la commande.');
       return;
     }
@@ -386,7 +388,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         table_id: Number(table),
         client_id: matchedClient?.id,
         client_name: matchedClient ? undefined : client.trim() || undefined,
-        special_person_name: specialPersonName.trim() || undefined,
+        special_person_name: isPokerGratuit ? undefined : specialPersonName.trim() || undefined,
         location_type: selectedLocation,
         nombre_personnes: Number(nombrePersonnes) || 1,
         moyen_paiement: moyenPaiement,
@@ -400,6 +402,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           quantite: item.quantite,
           prix_unitaire: item.prix,
           cuisson: item.cuisson,
+          consommation: item.consommation || '',
         })),
       });
       const activeDraftKey = draftKeyRef.current;
@@ -515,14 +518,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <Input label="Personnes" type="number" min="1" value={nombrePersonnes} onChange={(event) => setNombrePersonnes(event.target.value)} />
             <Select label="Paiement prévu" value={moyenPaiement} onChange={(event) => setMoyenPaiement(event.target.value)} options={[{ value: 'ESPECES', label: 'Espèces' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'TPE', label: 'TPE' }, { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'MVOLA', label: 'MVola' }, { value: 'GRATUIT', label: 'Gratuit' }]} />
           </div>
-          {selectedLocation && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} /></div>}
-          {orderToEdit && selectedLocation && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
+          {selectedLocation && !isPokerGratuit && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} /></div>}
+          {orderToEdit && selectedLocation && !isPokerGratuit && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
           <section className="restaurant-order-summary">
             <div className="restaurant-order-ticket-heading"><h3>TICKET</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div>
             <div className="restaurant-order-items">
               {selectedItems.length === 0 ? <p className="restaurant-order-empty-ticket">Votre ticket est vide. Ajoutez des articles du menu.</p> : selectedItems.map((item, index) => (
                 <div key={`${item.product_id}-${index}`} className="restaurant-order-item">
                   <div className="restaurant-order-item-name">{item.nom}{item.cuisson ? ` (${item.cuisson})` : ''}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-600">({item.prix === 0 ? 'offert avec le plat' : 'payant seul'})</span> : null}</div>
+                  <label className="mt-1 block text-xs text-secondary">Consommation
+                    <input value={item.consommation || ''} onChange={(event) => setSelectedItems((previous) => previous.map((current, itemIndex) => itemIndex === index ? { ...current, consommation: event.target.value } : current))} placeholder="Ex. sans piment" className="mt-1 w-full rounded border border-base bg-surface px-2 py-1 text-sm text-primary" />
+                  </label>
                   <div className="restaurant-order-item-controls">
                     {!canOnlyAddItems && <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label={`Diminuer ${item.nom}`}>−</button>}
                     {canOnlyAddItems ? <span>×{item.quantite}</span> : <input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} aria-label={`Quantité de ${item.nom}`} />}
@@ -609,7 +615,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             </button>
           );
         })}
-        {['Gratuit', 'Pocker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => handleSelectLocation('0', location)} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
+        {['Gratuit', 'Poker gratuit', 'Chambre'].map((location) => <button key={location} type="button" onClick={() => handleSelectLocation('0', location)} className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20">{location}</button>)}
       </div>
       <Button variant="danger" size="sm" type="button" onClick={() => setShowLocationPicker(false)} className="w-auto self-end rounded-md px-3 py-1.5">Annuler</Button>
     </div>

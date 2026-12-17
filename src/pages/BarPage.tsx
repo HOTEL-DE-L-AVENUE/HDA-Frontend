@@ -45,6 +45,7 @@ export const BarPage: React.FC = () => {
     && (!userIsHostess || parseUserModules(currentUser?.module).includes('restaurant'));
   const { showToast } = useToast();
   const previousOrderStatuses = useRef<Record<number, string> | null>(null);
+  const alertAudioContext = useRef<AudioContext | null>(null);
   const ordersRequestVersion = useRef(0);
   const dataRequestVersion = useRef(0);
 
@@ -73,6 +74,17 @@ export const BarPage: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
+    const unlockOrderAlerts = () => {
+      try {
+        const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioContextClass) return;
+        const audioContext = alertAudioContext.current || new AudioContextClass();
+        alertAudioContext.current = audioContext;
+        if (audioContext.state === 'suspended') void audioContext.resume();
+      } catch {
+        // L'audio peut ne pas etre disponible sur cet appareil.
+      }
+    };
     const refreshHiddenOrders = () => {
       void barService.getBarHistoryExclusions()
         .then((entries) => {
@@ -86,31 +98,43 @@ export const BarPage: React.FC = () => {
       void loadOrders();
     };
     refreshHiddenOrders();
+    window.addEventListener('pointerdown', unlockOrderAlerts, { once: true });
+    window.addEventListener('keydown', unlockOrderAlerts, { once: true });
     window.addEventListener(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT, refreshHiddenOrders);
     return () => {
       isMounted = false;
+      window.removeEventListener('pointerdown', unlockOrderAlerts);
+      window.removeEventListener('keydown', unlockOrderAlerts);
       window.removeEventListener(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT, refreshHiddenOrders);
     };
   }, []);
 
   const playOrderAlert = () => {
     try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate([250, 100, 250, 100, 350]);
+      }
+    } catch {
+      // La vibration n'est pas prise en charge ou autorisee sur cet appareil.
+    }
+    try {
       const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioContextClass) return;
-      const audioContext = new AudioContextClass();
+      const audioContext = alertAudioContext.current || new AudioContextClass();
+      alertAudioContext.current = audioContext;
+      if (audioContext.state === 'suspended') void audioContext.resume();
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
-      oscillator.frequency.setValueAtTime(660, audioContext.currentTime + 0.12);
+      oscillator.frequency.setValueAtTime(660, audioContext.currentTime + 0.2);
       gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.18, audioContext.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.32, audioContext.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.65);
       oscillator.connect(gain);
       gain.connect(audioContext.destination);
       oscillator.start();
-      oscillator.stop(audioContext.currentTime + 0.3);
-      oscillator.addEventListener('ended', () => void audioContext.close());
+      oscillator.stop(audioContext.currentTime + 0.68);
     } catch {
       // Le navigateur peut bloquer l'audio avant une première interaction.
     }
@@ -155,9 +179,14 @@ export const BarPage: React.FC = () => {
       if (previousOrderStatuses.current) {
         nextOrders.forEach((order) => {
           const oldStatus = previousOrderStatuses.current?.[order.id];
+          if (!oldStatus) {
+            showToast(`Nouvelle commande : #${order.id}`, 'info', 8000);
+            playOrderAlert();
+            return;
+          }
           if (oldStatus !== order.statut && ['En préparation', 'Prête', 'Servie'].includes(order.statut)) {
             const statusMessage = order.statut === 'En préparation' ? 'Commande démarrée' : order.statut === 'Prête' ? 'Commande prête à servir' : 'Commande servie, prête à encaisser';
-            showToast(`${statusMessage} : #${order.id}`, 'info');
+            showToast(`${statusMessage} : #${order.id}`, 'info', 8000);
             playOrderAlert();
           }
         });
@@ -180,6 +209,7 @@ export const BarPage: React.FC = () => {
           nom: item.nom,
           quantite: Number(item.quantite || 0),
           prix: Number(item.prix || 0),
+          consommation: item.consommation || null,
         })),
       })));
     } catch (error) {
@@ -199,6 +229,7 @@ export const BarPage: React.FC = () => {
           prix: Number(item.prix) || 0,
           prix_unitaire: Number(item.prix) || 0,
           source_module: item.source_module || 'BAR',
+          consommation: item.consommation || '',
         }))
         .filter((item) => item.product_id > 0 && item.nom && item.quantite > 0);
 
@@ -236,6 +267,7 @@ export const BarPage: React.FC = () => {
           prix: Number(item.prix) || 0,
           prix_unitaire: Number(item.prix) || 0,
           source_module: item.source_module || 'BAR',
+          consommation: item.consommation || '',
         }))
         .filter((item) => item.product_id > 0 && item.nom && item.quantite > 0);
 
@@ -346,6 +378,7 @@ export const BarPage: React.FC = () => {
         name: item.nom,
         quantity: item.quantite,
         unitPrice: item.prix,
+        consommation: item.consommation,
       })),
       total: order.total,
     });

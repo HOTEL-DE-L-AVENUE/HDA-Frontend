@@ -13,7 +13,13 @@ interface Props {
 export const BarStats: React.FC<Props> = ({ commandes, stockMap, compact = false, displayedOrdersCount }) => {
   const paidOrders = commandes.filter((commande) => ['Payée', 'PAYE', 'PAYEE', 'Encaissée'].includes(commande.statut));
   const currentOrders = commandes.filter((commande) => ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut));
-  const revenue = paidOrders.reduce((total, commande) => total + Number(commande.total || 0), 0);
+  const revenue = paidOrders
+    .filter((commande) => {
+      const location = String(commande.observation || '').trim().toUpperCase();
+      return commande.moyen_paiement !== 'GRATUIT'
+        && !['GRATUIT', 'POKER', 'POCKER', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER'].includes(location);
+    })
+    .reduce((total, commande) => total + Number(commande.total || 0), 0);
   const items = [
     { label: 'Total Commandes', value: String(displayedOrdersCount ?? commandes.length), icon: <ShoppingCart size={20} className="text-black" /> },
     { label: 'En Cours', value: String(currentOrders.length), icon: <Clock size={20} className="text-black" /> },

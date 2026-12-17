@@ -42,6 +42,8 @@ export interface OrderItem {
   order_id: number;
   product_id: number;
   quantite: number;
+  unite_consommation?: string;
+  consommation?: string | null;
   prix_unitaire: number;
   product_nom?: string;
   product?: Product;

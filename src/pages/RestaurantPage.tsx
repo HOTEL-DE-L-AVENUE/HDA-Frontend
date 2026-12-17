@@ -72,6 +72,7 @@ interface OccupiedTableOrderDetails {
   items?: Array<{
     product_nom: string;
     quantite: number;
+    consommation?: string | null;
     cuisson: string | null;
     statut_cuisine: string | null;
   }>;
@@ -475,7 +476,7 @@ export const RestaurantPage: React.FC = () => {
 
   const getRestaurantLocationLabel = (location?: string) => {
     const normalized = location?.trim().toUpperCase();
-    if (normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER' || normalized === 'POCKER') return 'Pocker gratuit';
+    if (normalized === 'POKER GRATUIT' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER' || normalized === 'POKER' || normalized === 'POCKER') return 'Poker gratuit';
     if (normalized === 'GRATUIT') return 'Gratuit';
     if (normalized === 'CHAMBRE') return 'Chambre';
     return undefined;
@@ -522,6 +523,7 @@ export const RestaurantPage: React.FC = () => {
       quantite: item.quantite,
       prix_unitaire: item.prix_unitaire ?? item.prix,
       cuisson: item.cuisson,
+      consommation: item.consommation || '',
     }));
 
     if (editingOrder) {
@@ -585,6 +587,7 @@ export const RestaurantPage: React.FC = () => {
           quantite: Number(item.quantite),
           prix_unitaire: Number(item.prix_unitaire),
           cuisson: item.cuisson,
+          consommation: item.consommation || '',
         }));
         const appendResponse = await restaurantService.updateOrder(Number(activeOrder.id), {
           client_id: activeOrder.client_id || undefined,
@@ -763,15 +766,18 @@ export const RestaurantPage: React.FC = () => {
         const client = clients.find((candidate) => candidate.id === order.client_id);
         const clientName = client ? `${client.nom || ''} ${client.prenom || ''}`.trim() : `${order.client_nom || ''} ${order.client_prenom || ''}`.trim();
         const creatorName = `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim();
-        const displayClientName = clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
-          ? clientName
-          : order.special_person_name?.trim() || creatorName || 'Client anonyme';
+        const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
+        const displayClientName = isPokerGratuit
+          ? 'Poker gratuit'
+          : clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
+            ? clientName
+            : order.special_person_name?.trim() || creatorName || 'Client anonyme';
         printOrderInvoice({
           module: 'RESTAURANT',
           orderId: numericId,
           status: order.statut || 'EN_ATTENTE',
           client: displayClientName,
-          table: order.table_numero || order.table?.numero || order.location_type || order.table_id || '—',
+          table: isPokerGratuit ? 'Poker gratuit' : order.table_numero || order.table?.numero || order.location_type || order.table_id || '—',
           date: order.created_at,
           notes: order.notes,
           paymentMethod,
@@ -779,6 +785,7 @@ export const RestaurantPage: React.FC = () => {
             name: `${item.product_nom || `#${item.product_id || ''}`}${item.cuisson ? ` (${item.cuisson})` : ''}`,
             quantity: Number(item.quantite) || 0,
             unitPrice: Number(item.prix_unitaire) || 0,
+            consommation: item.consommation,
           })),
           total,
         }, printWindow);
@@ -898,11 +905,20 @@ export const RestaurantPage: React.FC = () => {
 
   // ---------- Statistiques ----------
   const ordersForStats = orders.filter((order) => !hiddenRestaurantOrderIds.has(Number(order.id)));
+  const activeOrdersForList = ordersForStats.filter((order) =>
+    !['PAYE', 'PAYEE', 'ANNULEE'].includes(String(order.statut).toUpperCase())
+  );
+  const isFreeRestaurantOrder = (order: Order) => {
+    const location = String(order.location_type || '').trim().toUpperCase();
+    return ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(location)
+      || String(order.moyen_paiement || order.moyen_paiement_prevu || '').toUpperCase() === 'GRATUIT'
+      || (order.payments || []).some((payment) => String(payment.moyen_paiement || '').toUpperCase() === 'GRATUIT');
+  };
   const stats: any[] = [
-    { label: 'Total Commandes', value: ordersForStats.length, icon: <ShoppingCart size={20} className="text-black" /> },
+    { label: 'Total Commandes', value: activeOrdersForList.length, icon: <ShoppingCart size={20} className="text-black" /> },
     { label: 'En cours de traitement', value: ordersForStats.filter(o => ['EN_ATTENTE', 'EN_COURS', 'PRETE'].includes(o.statut)).length, icon: <Clock size={20} className="text-black" /> },
     { label: 'Payées', value: ordersForStats.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').length, icon: <CheckCircle size={20} className="text-black" /> },
-    { label: 'CA Journée', value: formatCurrency(ordersForStats.filter(o => o.statut === 'PAYE' || o.statut === 'PAYEE').reduce((sum, o) => sum + o.montant_total, 0)), icon: <TrendingUp size={20} className="text-black" /> },
+    { label: 'CA Journée', value: formatCurrency(ordersForStats.filter(o => (o.statut === 'PAYE' || o.statut === 'PAYEE') && !isFreeRestaurantOrder(o)).reduce((sum, o) => sum + Number(o.montant_total || 0), 0)), icon: <TrendingUp size={20} className="text-black" /> },
   ];
 
   return (
@@ -954,7 +970,7 @@ export const RestaurantPage: React.FC = () => {
       <div className="w-full">
         {activeTab === 'commandes' && (
           <CommandesTab
-            orders={orders}
+            orders={orders.filter((order) => !hiddenRestaurantOrderIds.has(Number(order.id)))}
             tables={tables}
             products={products}
             onUpdateStatus={handleUpdateOrderStatus}
@@ -1204,7 +1220,7 @@ export const RestaurantPage: React.FC = () => {
               <Plus size={18} /><span className="mt-1">Créer une table</span>
             </button>}
             {tables.length === 0 && <p className="col-span-4 py-6 text-center text-xs text-muted">Aucune table disponible.</p>}
-            {['Gratuit', 'Pocker gratuit', 'Chambre'].map((label) => (
+            {['Gratuit', 'Poker gratuit', 'Chambre'].map((label) => (
               <button
                 key={label}
                 type="button"
@@ -1266,6 +1282,7 @@ export const RestaurantPage: React.FC = () => {
                       <li key={`${item.product_nom}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                         <span className="text-primary">
                           {item.product_nom}
+                          {item.consommation && <span className="block text-xs text-secondary">Consommation : {item.consommation}</span>}
                           {item.cuisson && <span className="ml-1 text-xs text-muted">· {item.cuisson}</span>}
                         </span>
                         <span className="shrink-0 font-semibold text-secondary">×{item.quantite}</span>
