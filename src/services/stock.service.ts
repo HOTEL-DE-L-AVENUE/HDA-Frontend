@@ -279,6 +279,7 @@ export const stockService = {
     item_type: CentralDepotItem['item_type'];
     item_id: number;
     depot_location_id: number;
+    destination_location_id?: number;
     quantite: number;
     motif?: string;
     commentaire?: string;
@@ -289,6 +290,11 @@ export const stockService = {
 
   async reviewTransfer(id: number, decision: 'APPROUVE' | 'REFUSE', commentaire?: string) {
     const response = await api.put(`/api/stock/transfers/${id}/review`, { decision, commentaire });
+    return unwrap<StockTransfer>(response);
+  },
+
+  async updateTransfer(id: number, data: { item_type: CentralDepotItem['item_type']; item_id: number; source_location_id: number; quantite: number; destination_location_id: number; motif?: string | null }) {
+    const response = await api.put(`/api/stock/transfers/${id}`, data);
     return unwrap<StockTransfer>(response);
   },
 

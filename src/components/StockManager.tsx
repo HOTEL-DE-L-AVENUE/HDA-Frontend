@@ -345,7 +345,7 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 py-4 border-b border-slate-800/50">
           <h3 className="text-white font-semibold flex items-center gap-2">
             <Package size={18} className="text-amber-400" />
-            Inventaire {isHotel ? 'Hôtel' : isBar ? 'Bar & Lounge' : 'Restaurant'}
+            Inventaire {isHotel ? 'Hôtel' : isBar ? 'Bar & Lounge' : 'Quintana SKY'}
           </h3>
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="relative flex-1 sm:flex-none">
@@ -605,7 +605,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       ? 'Transactions Hébergement'
       : isHotel
         ? 'Transactions Hôtel'
-        : 'Transactions Restaurant';
+        : 'Transactions Quintana SKY';
 
   useEffect(() => {
     if (!isBackendCaisse) return;
@@ -689,7 +689,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     type: 'entree',
     montant: o.montant || o.total || o.price || o.prix || 0,
     description: `Encaissement ${o.table ? 'Table ' + o.table : 'Commande'}`,
-    categorie: 'Ventes Restaurant',
+    categorie: 'Ventes Quintana SKY',
     userName: o.userName || 'Caisse',
     heure: o.heure || o.createdAt || new Date().toISOString()
   }));
@@ -1486,7 +1486,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                     <p className="text-white font-medium text-sm">
                       Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : isBar ? 'Client : ' : ''}{order.client || 'Client anonyme'}
                     </p>
-                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : 'Vente Restaurant'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
+                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : 'Vente Quintana SKY'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
                     {isPaidOrder(order) && getOrderPaymentDetails(order) && <p className="mt-1 text-xs text-slate-400">Paiement : {getOrderPaymentDetails(order)}</p>}
                   </div>
                 </div>
