@@ -11,7 +11,7 @@ import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentC
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
-type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; categorie?: string; offert?: boolean; cuisson?: string; unite_consommation?: string | null };
+type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; categorie?: string; offert?: boolean; tarif_accompagnement_manuel?: boolean; cuisson?: string; unite_consommation?: string | null };
 type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
 type IngredientStockDetail = {
   ingredient_id: number;
@@ -103,6 +103,7 @@ function mapOrderItems(items: any[], products: Product[]): SelectedItem[] {
       prix_catalogue: Number(item.prix_catalogue ?? product?.prix_vente ?? unitPrice),
       categorie: category,
       offert: unitPrice === 0 && isAccompanimentCategory(category),
+      tarif_accompagnement_manuel: isAccompanimentCategory(category),
       cuisson: item.cuisson,
       unite_consommation: item.unite_consommation || product?.unite || null,
     };
@@ -339,12 +340,15 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     const existing = previous.find((item) => item.source_module !== 'BAR' && item.product_id === product.id && item.cuisson === cuisson && (!isAccompaniment || item.offert === offert));
     if (existing) return applyAccompanimentPricing(previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item));
     const price = Number(product.prix_vente) || 0;
-    return applyAccompanimentPricing([...previous, { product_id: product.id, source_module: 'RESTAURANT', nom: product.nom, quantite: 1, unite_consommation: product.unite || null, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: category, offert, cuisson }]);
+    return applyAccompanimentPricing([...previous, { product_id: product.id, source_module: 'RESTAURANT', nom: product.nom, quantite: 1, unite_consommation: product.unite || null, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: category, offert, tarif_accompagnement_manuel: false, cuisson }]);
   });
   const addBarDrinkToOrder = (drink: BarProduct) => setSelectedItems((previous) => applyAccompanimentPricing((() => { const existing = previous.find((item) => item.source_module === 'BAR' && item.source_product_id === drink.id); if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item); const price = Number(drink.prix) || 0; return [...previous, { product_id: 0, source_module: 'BAR', source_product_id: drink.id, nom: drink.nom, quantite: 1, prix: price, prix_catalogue: price, categorie: drink.categorie, unite_consommation: drink.unite_consommation || drink.unite || null }]; })()));
   const handleAddItem = (product: Product) => { if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) { setSelectedProductForCooking(product); setShowCookingModal(true); return; } addProductToOrder(product); };
   const handleUpdateItemQuantity = (index: number, delta: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.flatMap((item, itemIndex) => { if (itemIndex !== index) return [item]; const quantity = item.quantite + delta; return quantity > 0 ? [{ ...item, quantite: quantity }] : []; })));
   const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index ? { ...item, quantite: Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1 } : item)));
+  const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index
+    ? { ...item, offert: !item.offert, tarif_accompagnement_manuel: true }
+    : item)));
   const total = selectedItems.reduce((sum, item) => sum + item.prix * item.quantite, 0);
   const menuItems = products.filter((product) => {
     const category = product.category_nom || categories.find((entry) => entry.id === product.category_id)?.nom;
@@ -530,6 +534,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                     {canOnlyAddItems ? <span>×{item.quantite}</span> : <input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} aria-label={`Quantité de ${item.nom}`} />}
                     <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label={`Ajouter une unité de ${item.nom}`}>+</button>
                     <strong>{formatCurrency(item.prix * item.quantite)}</strong>
+                    {isAccompanimentCategory(item.categorie) && Number(item.prix_catalogue ?? item.prix) > 0 && <button type="button" className="restaurant-order-accompaniment-toggle" onClick={() => handleToggleAccompanimentPricing(index)} aria-label={item.offert ? `Facturer ${item.nom}` : `Offrir ${item.nom}`}>{item.offert ? 'Facturer' : 'Offrir'}</button>}
                     {!canOnlyAddItems && <button type="button" className="restaurant-order-remove" onClick={() => setSelectedItems((previous) => applyAccompanimentPricing(previous.filter((_, itemIndex) => itemIndex !== index)))} aria-label={`Retirer ${item.nom}`}><XCircle size={16} /></button>}
                   </div>
                 </div>
