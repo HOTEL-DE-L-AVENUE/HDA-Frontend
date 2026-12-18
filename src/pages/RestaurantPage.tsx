@@ -1017,8 +1017,8 @@ export const RestaurantPage: React.FC = () => {
         {activeTab === 'menu' && (
           <MenuTab
             products={products}
-            barDrinks={barDrinks}
-            alcoholDrinks={alcoholDrinks}
+            barDrinks={[]}
+            alcoholDrinks={[]}
             categories={categories}
             userIsAdmin={userIsAdmin}
             onAddProduct={() => {
@@ -1335,7 +1335,7 @@ export const RestaurantPage: React.FC = () => {
         onClose={() => { setShowOrderModal(false); setEditingOrder(null); setSelectedOrderTable(undefined); setSelectedOrderLocation(undefined); }}
         tables={tables}
         products={orderMenuProducts}
-        barDrinks={barDrinks}
+        barDrinks={[]}
         categories={categories}
         clients={clients}
         onSubmit={handleAddOrder}
