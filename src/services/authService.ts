@@ -348,6 +348,8 @@ class AuthService {
         return "/stock";
       case 'receptioniste':
         return "/hotel";
+      case 'cuisine':
+        return "/restaurant";
       case 'water':
       case 'hotesse':
         return "/bar";
