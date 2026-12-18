@@ -131,6 +131,7 @@ export const RestaurantPage: React.FC = () => {
 
   // Données mockées (produits, commandes, clients) – à migrer plus tard
   const [products, setProducts] = useState<Product[]>([]);
+  const [orderMenuProducts, setOrderMenuProducts] = useState<Product[]>([]);
   const [barDrinks, setBarDrinks] = useState<BarProduct[]>([]);
   const [alcoholDrinks, setAlcoholDrinks] = useState<BarProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -251,10 +252,11 @@ export const RestaurantPage: React.FC = () => {
     const stockRequest = userIsServer || userIsCashier
       ? Promise.resolve([])
       : restaurantService.getStocks();
-    const [productsRes, categoriesRes, stockRes, barProducts, alcoholProducts] = await Promise.all([
+    const [productsRes, menuRes, categoriesRes, stockRes, barProducts, alcoholProducts] = await Promise.all([
       // Charger aussi les produits inactifs pour qu'ils restent visibles dans la gestion du menu.
       // Les écrans de commande filtrent eux-mêmes les produits actifs.
       restaurantService.getProducts(),
+      restaurantService.getMenu(),
       restaurantService.getCategories(),
       stockRequest,
       barService.getBarProducts(),
@@ -262,6 +264,7 @@ export const RestaurantPage: React.FC = () => {
     ]);
     if (requestVersion !== catalogRequestVersion.current) return;
     setProducts(productsRes.success && Array.isArray(productsRes.data) ? productsRes.data as Product[] : []);
+    setOrderMenuProducts(menuRes.success && Array.isArray(menuRes.data) ? menuRes.data as Product[] : []);
     setCategories(categoriesRes.success && Array.isArray(categoriesRes.data) ? categoriesRes.data as Category[] : []);
     const stockData = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: Array<{ quantite: number; unite?: string }> }).data;
     setRestaurantStock(Array.isArray(stockData) ? stockData : []);
@@ -1312,7 +1315,7 @@ export const RestaurantPage: React.FC = () => {
         isOpen={showOrderModal}
         onClose={() => { setShowOrderModal(false); setEditingOrder(null); setSelectedOrderTable(undefined); setSelectedOrderLocation(undefined); }}
         tables={tables}
-        products={products}
+        products={orderMenuProducts}
         barDrinks={barDrinks}
         categories={categories}
         clients={clients}

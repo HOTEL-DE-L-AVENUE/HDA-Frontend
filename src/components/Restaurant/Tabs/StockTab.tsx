@@ -216,10 +216,11 @@ const StockPanel: React.FC = () => {
       restaurantService.getCategories().catch(() => ({ success: false, data: [] })),
     ]).then(([loc, un, cat]) => {
       if (loc.success) {
-        setLocations(loc.data);
-        const restaurantLocation = loc.data.find((location: StockLocation) => location.nom.toLowerCase().includes('restaurant'));
-        if (restaurantLocation) setSelectedLoc(restaurantLocation.id);
-        else if (loc.data.length > 0) setSelectedLoc(loc.data[0].id);
+        const kitchenLocations = loc.data.filter((location: StockLocation) => [8, 9, 12].includes(Number(location.id)));
+        setLocations(kitchenLocations);
+        const cuisineRdc = kitchenLocations.find((location: StockLocation) => Number(location.id) === 8);
+        if (cuisineRdc) setSelectedLoc(cuisineRdc.id);
+        else if (kitchenLocations.length > 0) setSelectedLoc(kitchenLocations[0].id);
       }
       if (un.success) {
         setUnits(un.data);
@@ -458,12 +459,11 @@ const StockPanel: React.FC = () => {
         unite: ingredientForm.unite.trim(),
         prix_achat: ingredientForm.prix_achat,
         quantite: ingredientForm.quantite,
-        location_id: 7,
+        location_id: selectedLoc,
       });
-      setSelectedLoc(7);
       setShowAddIngredientModal(false);
       setIngredientForm({ nom: '', unite: '', prix_achat: 0, quantite: 0 });
-      addNotification('success', `Ingrédient ${ingredientForm.nom.trim()} ajouté au dépôt principal Cuisine`, 'Restaurant');
+      addNotification('success', `Ingrédient ${ingredientForm.nom.trim()} ajouté à ${locations.find((location) => location.id === selectedLoc)?.nom || 'la cuisine'}`, 'Restaurant');
     } catch (e: any) {
       setIngredientFormErr(e.message);
     } finally {

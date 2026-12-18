@@ -342,8 +342,15 @@ export const stockService = {
     return unwrap<StockHistoryEntry[]>(response) || [];
   },
 
+  async getStockItemDetails(cle: string): Promise<StockOverviewItem> {
+    const response = await api.get(`/api/stock/overview/${encodeURIComponent(cle)}`);
+    const payload = unwrap<{ item: StockOverviewItem }>(response);
+    if (!payload?.item) throw new Error('Article introuvable');
+    return payload.item;
+  },
+
   async updateOverviewItem(cle: string, data: {
-    quantite: number;
+    quantite?: number;
     seuil_minimum?: number;
     seuil_maximum?: number | null;
     unite?: string;

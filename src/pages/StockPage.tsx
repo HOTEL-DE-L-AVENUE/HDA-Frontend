@@ -1877,6 +1877,8 @@ const StockCentralArticleEditModal: React.FC<{
   onClose: () => void;
   onSaved: () => void;
 }> = ({ item, overviewItem, onClose, onSaved }) => {
+  const [loadedOverviewItem, setLoadedOverviewItem] = useState<StockOverviewItem | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
   const [nom, setNom] = useState('');
   const [categorie, setCategorie] = useState('');
   const [unite, setUnite] = useState('unités');
@@ -1889,17 +1891,40 @@ const StockCentralArticleEditModal: React.FC<{
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!item || !overviewItem) return;
-    setNom(overviewItem.nom);
-    setCategorie(overviewItem.categorie || '');
-    setUnite(overviewItem.unite || 'unités');
-    setQuantite(String(item.quantite));
-    setSeuil(String(overviewItem.seuil_minimum ?? 0));
-    setSeuilMax(overviewItem.seuil_maximum == null ? '' : String(overviewItem.seuil_maximum));
-    setPrixAchat(String(overviewItem.prix_achat ?? 0));
-    setPrixVente(String(overviewItem.prix_vente ?? 0));
-    setDescription(overviewItem.description || '');
+    let cancelled = false;
+    setLoadedOverviewItem(null);
+    if (!item) return;
+    if (overviewItem) {
+      setLoadedOverviewItem(overviewItem);
+      return;
+    }
+    const key = item.item_type === 'BAR_PRODUCT' ? `BAR-${item.item_id}`
+      : item.item_type === 'INGREDIENT' ? `ING-${item.item_id}-${item.depot_location_id}` : null;
+    if (!key) return;
+    setLoadingDetails(true);
+    stockService.getStockItemDetails(key).then(details => {
+      if (!cancelled) setLoadedOverviewItem(details);
+    }).catch(() => {
+      if (!cancelled) setLoadedOverviewItem(null);
+    }).finally(() => {
+      if (!cancelled) setLoadingDetails(false);
+    });
+    return () => { cancelled = true; };
   }, [item, overviewItem]);
+
+  const details = overviewItem || loadedOverviewItem;
+  useEffect(() => {
+    if (!item || !details) return;
+    setNom(details.nom);
+    setCategorie(details.categorie || '');
+    setUnite(details.unite || 'unités');
+    setQuantite(String(item.quantite));
+    setSeuil(String(details.seuil_minimum ?? 0));
+    setSeuilMax(details.seuil_maximum == null ? '' : String(details.seuil_maximum));
+    setPrixAchat(String(details.prix_achat ?? 0));
+    setPrixVente(String(details.prix_vente ?? 0));
+    setDescription(details.description || '');
+  }, [item, details]);
 
   if (!item) return null;
   const whole = [6, 10, 11].includes(Number(item.depot_location_id)) || item.item_type === 'BAR_PRODUCT';
@@ -1908,7 +1933,7 @@ const StockCentralArticleEditModal: React.FC<{
   const maximum = seuilMax === '' ? null : Number(seuilMax);
   const purchase = Number(prixAchat);
   const sale = Number(prixVente);
-  const invalid = !overviewItem || !nom.trim() || !unite.trim() || quantite === '' || !Number.isFinite(qty) || qty < 0
+  const invalid = !details || !nom.trim() || !unite.trim() || quantite === '' || !Number.isFinite(qty) || qty < 0
     || seuil === '' || !Number.isFinite(minimum) || minimum < 0
     || prixAchat === '' || !Number.isFinite(purchase) || purchase < 0
     || (item.item_type !== 'INGREDIENT' && (prixVente === '' || !Number.isFinite(sale) || sale < 0))
@@ -1917,11 +1942,10 @@ const StockCentralArticleEditModal: React.FC<{
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (invalid || saving || !overviewItem) return;
+    if (invalid || saving || !details) return;
     setSaving(true);
     try {
-      await stockService.updateOverviewItem(overviewItem.cle, {
-        quantite: overviewItem.quantite,
+      await stockService.updateOverviewItem(details.cle, {
         seuil_minimum: minimum,
         seuil_maximum: maximum,
         unite: unite.trim(),
@@ -1947,7 +1971,7 @@ const StockCentralArticleEditModal: React.FC<{
         <div><p className="text-muted text-xs uppercase tracking-wide">Dépôt principal · {item.depot_nom}</p><h3 className="text-primary text-lg font-bold">Modifier l’article</h3></div>
         <button type="button" onClick={onClose} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
       </div>
-      {!overviewItem && <p className="text-danger text-sm">Les informations de cet article sont introuvables dans le stock.</p>}
+      {!details && <p className="text-muted text-sm">{loadingDetails ? 'Chargement des informations�' : 'Les informations de cet article sont introuvables dans le stock.'}</p>}
       <label className="block"><span className={labelClass}>Nom *</span><input value={nom} onChange={event => setNom(event.target.value)} className={inputClass} autoFocus /></label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="block"><span className={labelClass}>Catégorie</span><input value={categorie} onChange={event => setCategorie(event.target.value)} className={inputClass} /></label>
