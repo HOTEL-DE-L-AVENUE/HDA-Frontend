@@ -145,6 +145,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
       quantite: item.quantite,
       prix: item.prix_unitaire || item.prix || 0,
       categorie: 'Restaurant',
+      cuisson: item.cuisson,
     })),
   }));
 
