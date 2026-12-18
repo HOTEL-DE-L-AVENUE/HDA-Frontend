@@ -32,6 +32,7 @@ interface NewIngredientDraft {
   unite: string;
   prix_achat: number;
   quantite: number;
+  location_id: number;
 }
 
 const normalizeProductName = (value: string) => value
@@ -202,7 +203,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         if (cancelled) return;
         setAvailableIngredients(ingredientsResponse.data.filter((item) => productionMode
           ? Number(item.location_id) === 12
-          : [2, 8, 9].includes(Number(item.location_id))));
+          : [8, 9, 12].includes(Number(item.location_id))));
         setUnits(unitsResponse.data);
         setRecipeIngredients(recipeResponse.data.map((ingredient, index) => ({
           key: `${ingredient.stock_key}-${index}`,
@@ -284,17 +285,19 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         unite: draft.unite.trim(),
         prix_achat: draft.prix_achat,
         quantite: draft.quantite,
+        location_id: draft.location_id,
       });
       if (!response.success || !response.data) {
         throw new Error(response.message || 'Impossible de créer cet ingrédient.');
       }
 
-      const createdIngredient = { ...response.data, stock_key: `ING-${response.data.id}-7`, quantite_stock: draft.quantite, emplacement: 'Dépôt central Cuisine' };
+      const locationName = draft.location_id === 8 ? 'Cuisine RDC' : 'Cuisine Rooftop';
+      const createdIngredient = { ...response.data, stock_key: `ING-${response.data.id}-${draft.location_id}`, quantite_stock: draft.quantite, emplacement: locationName, location_id: draft.location_id };
       setAvailableIngredients((current) => [...current, createdIngredient].sort((a, b) => a.nom.localeCompare(b.nom)));
       setRecipeIngredients((current) => current.map((row) => row.key === draft.rowKey
         ? {
           ...row,
-          stock_key: `ING-${createdIngredient.id}-7`,
+          stock_key: `ING-${createdIngredient.id}-${draft.location_id}`,
           nom: createdIngredient.nom,
           unite: row.unite || matchUnitCode(createdIngredient.unite, units),
         }
@@ -610,6 +613,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             unite: ingredient.unite,
                             prix_achat: 0,
                             quantite: 0,
+                            location_id: 8,
                           });
                           setActiveIngredientKey(null);
                         }}
@@ -665,7 +669,15 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <p className="text-sm font-semibold text-primary">
                   Nouvel ingrédient : {newIngredientDraft.nom}
                 </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Select
+                    label="Dépôt de l’ingrédient"
+                    value={String(newIngredientDraft.location_id)}
+                    onChange={(event) => setNewIngredientDraft((current) => current?.rowKey === ingredient.key
+                      ? { ...current, location_id: Number(event.target.value) }
+                      : current)}
+                    options={[{ value: '8', label: 'Cuisine RDC' }, { value: '9', label: 'Cuisine Rooftop' }, { value: '12', label: 'Dépôt Production' }]}
+                  />
                   <Select
                     label="Unité du stock"
                     value={newIngredientDraft.unite}

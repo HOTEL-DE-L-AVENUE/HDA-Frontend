@@ -122,7 +122,8 @@ export const CocktailMenu: React.FC<Props> = ({
         setStockIngredients((response.data || []).filter((item) => {
           const isProductionStock = Number(item.location_id) === 12;
           const isFrigoBarStock = Number(item.location_id) === 10;
-          return isProductionStock || isFrigoBarStock;
+          const isBarAlcoholStock = item.module === 'BAR' && Number(item.quantite_stock) > 0;
+          return isProductionStock || isFrigoBarStock || isBarAlcoholStock;
         }));
       })
       .catch((error) => { console.error('Erreur chargement des articles du stock:', error); showToast('Impossible de charger les articles du stock.', 'error'); });
