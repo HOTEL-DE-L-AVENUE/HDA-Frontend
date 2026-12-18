@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Button, Input, Select } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
-import { Plus, Search, XCircle, MapPin } from 'lucide-react';
+import { Plus, Search, XCircle, MapPin, Check, Utensils } from 'lucide-react';
 import type { TableRestaurant, Product, Client, Category } from '../types';
 import type { BarProduct } from '../../../types/bar.type';
 import AuthService from '../../../services/authService';
@@ -11,6 +11,9 @@ import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentC
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
+const PASTA_TYPES = ['Penne', 'Tagliatelle', 'Rigatoni', 'Spaghetti', 'Macaroni'];
+const PASTA_SAUCES = ['Fromage', 'Arrabbiata', 'Blanche', 'Citron', 'Moutarde au miel', 'Forestière', 'Pesto', 'Alfredo', 'Pomodoro', 'Carbonara', 'Crémeuse', 'Bolognaise'];
+const DISH_CATEGORIES_WITHOUT_STOCK = new Set(['accompagnements', 'desserts', 'duo del pasta', 'pizza', 'plat du jour', 'plats', 'tapas']);
 type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; categorie?: string; offert?: boolean; tarif_accompagnement_manuel?: boolean; cuisson?: string; unite_consommation?: string | null };
 type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
 type IngredientStockDetail = {
@@ -130,6 +133,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [showCookingModal, setShowCookingModal] = useState(false);
   const [selectedProductForCooking, setSelectedProductForCooking] = useState<Product | null>(null);
+  const [showPastaChoiceModal, setShowPastaChoiceModal] = useState(false);
+  const [selectedProductForPasta, setSelectedProductForPasta] = useState<Product | null>(null);
+  const [selectedPasta, setSelectedPasta] = useState('');
+  const [selectedPastaSauce, setSelectedPastaSauce] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const draftKeyRef = useRef<string | null>(null);
@@ -208,6 +215,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setMenuCategory('Toutes');
     setShowCookingModal(false);
     setSelectedProductForCooking(null);
+    setShowPastaChoiceModal(false);
+    setSelectedProductForPasta(null);
+    setSelectedPasta('');
+    setSelectedPastaSauce('');
   }, [isOpen, orderToEdit, initialTableId, initialLocation, currentUserId]);
 
   useEffect(() => {
@@ -282,6 +293,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
 
   const closeModal = () => {
     setShowCookingModal(false);
+    setShowPastaChoiceModal(false);
+    setSelectedProductForPasta(null);
     setStockShortageDetails(null);
     onClose();
   };
@@ -343,7 +356,33 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     return applyAccompanimentPricing([...previous, { product_id: product.id, source_module: 'RESTAURANT', nom: product.nom, quantite: 1, unite_consommation: product.unite || null, prix: isAccompaniment && offert ? 0 : price, prix_catalogue: price, categorie: category, offert, tarif_accompagnement_manuel: false, cuisson }]);
   });
   const addBarDrinkToOrder = (drink: BarProduct) => setSelectedItems((previous) => applyAccompanimentPricing((() => { const existing = previous.find((item) => item.source_module === 'BAR' && item.source_product_id === drink.id); if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item); const price = Number(drink.prix) || 0; return [...previous, { product_id: 0, source_module: 'BAR', source_product_id: drink.id, nom: drink.nom, quantite: 1, prix: price, prix_catalogue: price, categorie: drink.categorie, unite_consommation: drink.unite_consommation || drink.unite || null }]; })()));
-  const handleAddItem = (product: Product) => { if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) { setSelectedProductForCooking(product); setShowCookingModal(true); return; } addProductToOrder(product); };
+  const handleAddItem = (product: Product) => {
+    const category = product.category_nom || product.category?.nom || categories.find((entry) => entry.id === product.category_id)?.nom || '';
+    if (category.trim().toLocaleLowerCase('fr-FR') === 'duo del pasta') {
+      setSelectedProductForPasta(product);
+      setSelectedPasta('');
+      setSelectedPastaSauce('');
+      setShowPastaChoiceModal(true);
+      return;
+    }
+    if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) {
+      setSelectedProductForCooking(product);
+      setShowCookingModal(true);
+      return;
+    }
+    addProductToOrder(product);
+  };
+  const closePastaChoiceModal = () => {
+    setShowPastaChoiceModal(false);
+    setSelectedProductForPasta(null);
+    setSelectedPasta('');
+    setSelectedPastaSauce('');
+  };
+  const confirmPastaChoice = () => {
+    if (!selectedProductForPasta || !selectedPasta || !selectedPastaSauce) return;
+    addProductToOrder(selectedProductForPasta, `Pâte: ${selectedPasta}, Sauce: ${selectedPastaSauce}`);
+    closePastaChoiceModal();
+  };
   const handleUpdateItemQuantity = (index: number, delta: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.flatMap((item, itemIndex) => { if (itemIndex !== index) return [item]; const quantity = item.quantite + delta; return quantity > 0 ? [{ ...item, quantite: quantity }] : []; })));
   const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index ? { ...item, quantite: Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1 } : item)));
   const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index
@@ -492,9 +531,18 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           <div className="restaurant-order-products">
             <div className="restaurant-order-product-grid">
               {menuItems.map((product) => {
-                const available = product.quantite_stock == null || Number(product.quantite_stock) > 0;
+                const category = product.category_nom || product.category?.nom || categories.find((entry) => entry.id === product.category_id)?.nom || '';
+                const categoryKey = category.trim().toLocaleLowerCase('fr-FR');
+                const sourceModule = String(product.source_module || '').toUpperCase();
+                const isFinishedRestaurantDish = product.type_produit === 'PRODUIT_FINI'
+                  && sourceModule === 'RESTAURANT'
+                  && !['production', 'consommation 8cl'].includes(categoryKey);
+                const hasNoFinishedStock = DISH_CATEGORIES_WITHOUT_STOCK.has(categoryKey)
+                  || isFinishedRestaurantDish
+                  || (Number(product.stock_suivi_recette) === 1 && categoryKey !== 'production');
+                const available = hasNoFinishedStock || product.quantite_stock == null || Number(product.quantite_stock) > 0;
                 return <button key={product.id} type="button" disabled={!available} onClick={() => handleAddItem(product)} className={`restaurant-order-product ${!available ? 'is-unavailable' : ''}`}>
-                <span className="restaurant-order-product-info"><span className="restaurant-order-product-name">{product.nom}</span>{isAccompanimentCategory(product.category_nom || product.category?.nom) && <span className="text-xs text-emerald-700">Accompagnement · offert avec un plat, payant seul</span>}{product.quantite_stock != null ? <span className="restaurant-order-product-stock">Stock : {Number(product.quantite_stock).toLocaleString('fr-FR')} {product.unite || 'unités'}</span> : Boolean(product.stock_suivi_recette) ? <span className="restaurant-order-product-stock">Stock suivi par les ingrédients</span> : null}<span className="restaurant-order-product-price">{formatCurrency(product.prix_vente)}</span></span>
+                <span className="restaurant-order-product-info"><span className="restaurant-order-product-name">{product.nom}</span>{isAccompanimentCategory(category) && <span className="text-xs text-emerald-700">Accompagnement · offert avec un plat, payant seul</span>}{!hasNoFinishedStock && product.quantite_stock != null ? <span className="restaurant-order-product-stock">Stock : {Number(product.quantite_stock).toLocaleString('fr-FR')} {product.unite || 'unités'}</span> : null}<span className="restaurant-order-product-price">{formatCurrency(product.prix_vente)}</span></span>
                 <span className="restaurant-order-add" aria-hidden="true"><Plus size={20} /></span>
               </button>;
               })}
@@ -570,6 +618,95 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     </form>
 
     {showCookingModal && selectedProductForCooking && <Modal isOpen={showCookingModal} onClose={() => setShowCookingModal(false)} size="md" title="Niveau de cuisson"><div className="space-y-3"><p className="text-sm text-secondary">Sélectionnez le niveau de cuisson pour <strong>{selectedProductForCooking.nom}</strong>:</p><div className="grid grid-cols-2 gap-2">{COOKING_LEVELS.map((level) => <button key={level} type="button" onClick={() => { addProductToOrder(selectedProductForCooking, level); setShowCookingModal(false); setSelectedProductForCooking(null); }} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-primary hover:bg-accent hover:text-black">{level}</button>)}</div><Button type="button" variant="secondary" onClick={() => setShowCookingModal(false)} className="mt-2 w-full">Annuler</Button></div></Modal>}
+    {showPastaChoiceModal && selectedProductForPasta && (
+      <Modal
+        isOpen={showPastaChoiceModal}
+        onClose={closePastaChoiceModal}
+        size="lg"
+        title="Personnaliser le Duo del Pasta"
+        panelClassName="duo-pasta-modal"
+        headerClassName="duo-pasta-modal-header"
+        bodyClassName="duo-pasta-modal-body"
+      >
+        <div className="duo-pasta-configurator">
+          <div className="duo-pasta-intro">
+            <div className="duo-pasta-intro-icon" aria-hidden="true"><Utensils size={20} /></div>
+            <div className="duo-pasta-intro-copy">
+              <span>PERSONNALISATION</span>
+              <strong>{selectedProductForPasta.nom}</strong>
+              <p>Choisissez une pâte et une sauce pour cette commande.</p>
+            </div>
+            <div className="duo-pasta-intro-price">{formatCurrency(selectedProductForPasta.prix_vente)}</div>
+          </div>
+
+          <div className="duo-pasta-choice-layout">
+            <section aria-labelledby="duo-pasta-types-heading" className="duo-pasta-choice-section">
+              <div className="duo-pasta-section-heading">
+                <span className="duo-pasta-step-number">01</span>
+                <div>
+                  <h3 id="duo-pasta-types-heading">Choix des pâtes</h3>
+                  <p>Une sélection obligatoire</p>
+                </div>
+                <span className={`duo-pasta-step-status ${selectedPasta ? 'is-selected' : ''}`}>{selectedPasta ? 'Choisi' : 'Requis'}</span>
+              </div>
+              <div className="duo-pasta-options">
+                {PASTA_TYPES.map((pasta) => (
+                  <button
+                    key={pasta}
+                    type="button"
+                    aria-pressed={selectedPasta === pasta}
+                    onClick={() => setSelectedPasta(pasta)}
+                    className={`duo-pasta-option ${selectedPasta === pasta ? 'is-selected' : ''}`}
+                  >
+                    <span>{pasta}</span>
+                    {selectedPasta === pasta && <Check size={16} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section aria-labelledby="duo-pasta-sauces-heading" className="duo-pasta-choice-section">
+              <div className="duo-pasta-section-heading">
+                <span className="duo-pasta-step-number">02</span>
+                <div>
+                  <h3 id="duo-pasta-sauces-heading">Choix de la sauce</h3>
+                  <p>Une sélection obligatoire</p>
+                </div>
+                <span className={`duo-pasta-step-status ${selectedPastaSauce ? 'is-selected' : ''}`}>{selectedPastaSauce ? 'Choisi' : 'Requis'}</span>
+              </div>
+              <div className="duo-pasta-options">
+                {PASTA_SAUCES.map((sauce) => (
+                  <button
+                    key={sauce}
+                    type="button"
+                    aria-pressed={selectedPastaSauce === sauce}
+                    onClick={() => setSelectedPastaSauce(sauce)}
+                    className={`duo-pasta-option ${selectedPastaSauce === sauce ? 'is-selected' : ''}`}
+                  >
+                    <span>{sauce}</span>
+                    {selectedPastaSauce === sauce && <Check size={16} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="duo-pasta-modal-footer">
+            <p className="duo-pasta-selection-summary">
+              {selectedPasta && selectedPastaSauce
+                ? <><Check size={15} aria-hidden="true" /> {selectedPasta} · {selectedPastaSauce}</>
+                : 'Sélectionnez une pâte et une sauce pour continuer.'}
+            </p>
+            <div className="duo-pasta-modal-actions">
+              <Button type="button" variant="secondary" onClick={closePastaChoiceModal}>Annuler</Button>
+              <Button type="button" onClick={confirmPastaChoice} disabled={!selectedPasta || !selectedPastaSauce}>
+                <Plus size={16} /> Ajouter à la commande
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
+    )}
   </Modal>
   <Modal
     isOpen={isOpen && Boolean(stockShortageDetails)}
