@@ -200,11 +200,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           throw new Error(recipeResponse.message || 'Impossible de charger les ingrédients de ce plat.');
         }
         if (cancelled) return;
-        setAvailableIngredients(productionMode
-          ? ingredientsResponse.data.filter((item) => {
-            return Number(item.location_id) === 12;
-          })
-          : ingredientsResponse.data);
+        setAvailableIngredients(ingredientsResponse.data.filter((item) => productionMode
+          ? Number(item.location_id) === 12
+          : [2, 8, 9].includes(Number(item.location_id))));
         setUnits(unitsResponse.data);
         setRecipeIngredients(recipeResponse.data.map((ingredient, index) => ({
           key: `${ingredient.stock_key}-${index}`,

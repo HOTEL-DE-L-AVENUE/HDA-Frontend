@@ -2140,6 +2140,7 @@ const StockPage: React.FC = () => {
         ? ` ${result.stocksSansDepotPrincipal} ligne(s) restent dans leur emplacement, sans dépôt principal associé.`
         : '';
       toast.success(`Stocks de service vidés et remis dans les dépôts principaux. Les plats restent disponibles pour les transferts.${warning}`);
+      setActiveTab('central');
       setPage(1);
       await load();
     } catch (err: any) {
@@ -2149,10 +2150,11 @@ const StockPage: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
-  const itemsForModule = moduleFilter === 'tous' ? items : items.filter(item => item.module === moduleFilter);
+  const nonProductionItems = useMemo(() => items.filter(item => Number(item.location_id) !== 12), [items]);
+  const itemsForModule = moduleFilter === 'tous' ? nonProductionItems : nonProductionItems.filter(item => item.module === moduleFilter);
   const stockLocations = useMemo(() => {
     const locations = new Map<string, { key: string; label: string; count: number }>();
-    for (const item of items) {
+    for (const item of nonProductionItems) {
       const key = overviewLocationKey(item);
       const existing = locations.get(key);
       const locationLabel = displayStockLabel(item.emplacement || MODULE_LABELS[item.module] || `Emplacement ${item.location_id || ''}`);
@@ -2163,7 +2165,7 @@ const StockPage: React.FC = () => {
       });
     }
     return Array.from(locations.values()).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
-  }, [items]);
+  }, [nonProductionItems]);
 
   const categories = useMemo(() => {
     const scoped = itemsForModule.filter(item => locationFilter === 'tous' || overviewLocationKey(item) === locationFilter);
@@ -2184,7 +2186,7 @@ const StockPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const rows = items.filter(i =>
+    const rows = nonProductionItems.filter(i =>
       (moduleFilter === 'tous' || i.module === moduleFilter)
       && (locationFilter === 'tous' || overviewLocationKey(i) === locationFilter)
       && (categoryFilter === 'toutes' || (i.categorie || 'Sans catégorie') === categoryFilter)
@@ -2196,7 +2198,7 @@ const StockPage: React.FC = () => {
       if (sort === 'qte-desc') return b.quantite - a.quantite;
       return a.nom.localeCompare(b.nom, 'fr');
     });
-  }, [items, search, moduleFilter, locationFilter, categoryFilter, statusFilter, sort]);
+  }, [nonProductionItems, search, moduleFilter, locationFilter, categoryFilter, statusFilter, sort]);
 
   // Revenir à la première page à chaque changement de filtre
   useEffect(() => { setPage(1); }, [search, moduleFilter, locationFilter, categoryFilter, statusFilter, sort]);
@@ -2468,7 +2470,7 @@ const StockPage: React.FC = () => {
             className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap transition-colors ${locationFilter === 'tous' ? 'bg-accent text-black border-accent font-semibold' : 'bg-surface-2 border-base text-secondary hover:border-accent/50 hover:text-primary'}`}
           >
             Tous les articles
-            <span className={`rounded-md px-1.5 py-0.5 text-[10px] leading-none ${locationFilter === 'tous' ? 'bg-black/15' : 'bg-surface text-muted'}`}>{items.length}</span>
+            <span className={`rounded-md px-1.5 py-0.5 text-[10px] leading-none ${locationFilter === 'tous' ? 'bg-black/15' : 'bg-surface text-muted'}`}>{nonProductionItems.length}</span>
           </button>
           {stockLocations.length > 0 && <>
             {stockLocations.map(location => {
