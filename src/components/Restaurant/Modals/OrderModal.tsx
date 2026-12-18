@@ -482,7 +482,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           <div className="restaurant-order-products">
             <div className="restaurant-order-product-grid">
               {menuItems.map((product) => <button key={product.id} type="button" onClick={() => handleAddItem(product)} className="restaurant-order-product">
-                <span className="restaurant-order-product-info"><span className="restaurant-order-product-name">{product.nom}</span>{isAccompanimentCategory(product.category_nom || product.category?.nom) && <span className="text-xs text-emerald-700">Accompagnement · offert avec un plat, payant seul</span>}<span className="restaurant-order-product-price">{formatCurrency(product.prix_vente)}</span></span>
+                <span className="restaurant-order-product-info"><span className="restaurant-order-product-name">{product.nom}</span>{isAccompanimentCategory(product.category_nom || product.category?.nom) && <span className="text-xs text-emerald-700">Accompagnement · offert avec un plat, payant seul</span>}{product.quantite_stock != null ? <span className="restaurant-order-product-stock">Stock : {Number(product.quantite_stock).toLocaleString('fr-FR')} {product.unite || 'unités'}</span> : Boolean(product.stock_suivi_recette) ? <span className="restaurant-order-product-stock">Stock suivi par les ingrédients</span> : null}<span className="restaurant-order-product-price">{formatCurrency(product.prix_vente)}</span></span>
                 <span className="restaurant-order-add" aria-hidden="true"><Plus size={20} /></span>
               </button>)}
               {menuBarDrinks.map((drink) => {

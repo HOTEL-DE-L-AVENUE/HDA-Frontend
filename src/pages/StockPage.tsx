@@ -1398,8 +1398,8 @@ export const StockTransfersModal: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   const role = String(AuthService.getCurrentUser()?.role || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-  const canViewTransferHistory = ['admin', 'super_admin', 'superadmin', 'manager', 'stock_manager'].includes(role);
-  const canReview = canViewTransferHistory;
+  const canReview = ['admin', 'super_admin', 'superadmin', 'manager', 'stock_manager'].includes(role);
+  const canViewTransferHistory = canReview || ['caisse', 'caissier', 'cashier'].includes(role);
   const canDeleteTransfer = ['admin', 'super_admin', 'superadmin'].includes(role);
   const filteredTransfers = useMemo(() => {
     const query = transferSearch.trim().toLocaleLowerCase('fr');
