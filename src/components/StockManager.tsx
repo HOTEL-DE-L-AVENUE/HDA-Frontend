@@ -544,6 +544,26 @@ const isServedOrder = (order: { statut?: string }) => (order.statut || '')
   .trim()
   .toUpperCase() === 'SERVIE';
 
+const getOrderPaymentTotals = (orders: NonNullable<CaisseManagerProps['allOrders']>) => {
+  const totals = new Map<string, number>();
+  orders.forEach((order) => {
+    const activePayments = (order.payments || []).filter((payment) =>
+      Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id
+    );
+    if (activePayments.length > 0) {
+      activePayments.forEach((payment) => {
+        const method = String(payment.moyen_paiement || '').trim().toUpperCase() || 'ESPECES';
+        totals.set(method, (totals.get(method) || 0) + Number(payment.montant));
+      });
+      return;
+    }
+
+    const method = String(order.moyen_paiement || 'ESPECES').trim().toUpperCase();
+    totals.set(method, (totals.get(method) || 0) + Number(order.total || 0));
+  });
+  return totals;
+};
+
 export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
   const [showModal, setShowModal] = useState(false);
@@ -912,34 +932,6 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     })));
   };
 
-  const handlePrintCloseReport = (closedFund?: number) => {
-    const printWindow = window.open('', '_blank', 'width=420,height=720');
-    if (!printWindow) return;
-
-    const paidOrders = allOrders.filter((order) => order.statut === 'Encaissée');
-    const reportOrders = paidOrders.length > 0 ? paidOrders : allOrders;
-    const paymentTotals = new Map<string, number>();
-    reportOrders.forEach((order) => {
-      const payment = order.moyen_paiement || 'ESPECES';
-      paymentTotals.set(payment, (paymentTotals.get(payment) || 0) + Number(order.total || 0));
-    });
-    const total = reportOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
-    const generatedAt = new Date().toLocaleString('fr-FR');
-    const connectedCashier = [AuthService.getCurrentUser()?.prenom, AuthService.getCurrentUser()?.nom].filter(Boolean).join(' ') || AuthService.getCurrentUser()?.email || 'Utilisateur connecté';
-    const paymentLabels: Record<string, string> = { ESPECES: 'Espèces', CREDIT: 'Crédit', TPE: 'TPE', ORANGE_MONEY: 'Orange Money', MVOLA: 'MVola', GRATUIT: 'Gratuit' };
-    const paymentMethods = ['ESPECES', 'CREDIT', 'TPE', 'ORANGE_MONEY', 'MVOLA', 'GRATUIT'];
-    const paymentRows = paymentMethods.map((payment) => `<div class="row"><span>${paymentLabels[payment]}</span><strong>${formatCurrency(paymentTotals.get(payment) || 0)}</strong></div>`).join('');
-    const openingDate = currentBarSession?.ouverture_at ? new Date(currentBarSession.ouverture_at).toLocaleString('fr-FR') : '-';
-    const closingDate = new Date().toLocaleString('fr-FR');
-    const finalFund = closedFund ?? currentBarSession?.fond_final;
-    const expectedFund = Number(currentBarSession?.fond_initial || 0) + total;
-    const variance = finalFund === undefined ? undefined : finalFund - expectedFund;
-    printWindow.document.write(`<!doctype html><html><head><title>Close Cash Report</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:12px}h1{text-align:center;font-size:18px;margin:4px 0 12px}h2{font-size:13px;margin:14px 0 5px;border-bottom:1px dashed #111;padding-bottom:4px}.center{text-align:center}.row{display:flex;justify-content:space-between;padding:2px 0}.line{border-bottom:1px dashed #111;margin:8px 0}.label{display:flex;justify-content:space-between}.strong{font-weight:bold;font-size:15px}.small{font-size:11px;margin:3px 0}</style></head><body><h1>Close Cash Report</h1><p class="center">Caisse Bar & Lounge</p><p class="small">Caissier : <strong>${connectedCashier}</strong></p><p class="small">Session : ${currentBarSession?.id || '-'}<br>Ouverture : ${openingDate}<br>Clôture : ${closingDate}</p><h2>Payments Report <span style="float:right">Amount</span></h2>${paymentRows || '<div class="row"><span>Aucun paiement</span><strong>${formatCurrency(0)}</strong></div>'}<div class="line"></div><div class="label strong"><span>Total Sales</span><span>${formatCurrency(total)}</span></div><div class="row"><span>Number of Payments:</span><strong>${reportOrders.length}</strong></div><h2>Tax Analysis <span style="float:right">Amount</span></h2><div class="row"><span>Tax Exempt</span><strong>${formatCurrency(0)}</strong></div><div class="line"></div><div class="label strong"><span>Subtotal</span><span>${formatCurrency(total)}</span></div><div class="label"><span>Taxes</span><span>${formatCurrency(0)}</span></div><div class="label strong"><span>Totals</span><span>${formatCurrency(total)}</span></div>${finalFund !== undefined ? `<h2>Cash Control</h2><div class="row"><span>Fond initial</span><strong>${formatCurrency(Number(currentBarSession?.fond_initial || 0))}</strong></div><div class="row"><span>Fond final</span><strong>${formatCurrency(finalFund)}</strong></div><div class="row"><span>Ecart</span><strong>${formatCurrency(variance || 0)}</strong></div>` : ''}<div class="line"></div><p class="small">Terminal : BAR-${currentBarSession?.id || 'CAISSE'}<br>Sequence : ${reportOrders.length}<br>Imprimé le : ${generatedAt}</p></body></html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
-  };
-
   const handleCloseBarSession = async () => {
     if (!currentBarSession) return;
     if (pendingOrders.length > 0) {
@@ -959,7 +951,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     try {
       setIsClosingBarSession(true);
       await barService.closeBarSession({ session_id: currentBarSession.id, fond_final: fondFinal });
-      handlePrintCloseReport(fondFinal);
+      handlePrintClosingReport(fondFinal);
       setCurrentBarSession(null);
       setBackendError(null);
       window.alert('La caisse Bar & Lounge a été clôturée.');
@@ -970,7 +962,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     }
   };
 
-  const handlePrintClosingReport = () => {
+  const handlePrintClosingReport = (closedFund?: number) => {
     const printWindow = window.open('', '_blank', 'width=420,height=720');
     if (!printWindow) return;
 
@@ -979,22 +971,38 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     } as Record<string, string>)[character] || character);
     const connectedCashier = [AuthService.getCurrentUser()?.prenom, AuthService.getCurrentUser()?.nom].filter(Boolean).join(' ') || AuthService.getCurrentUser()?.email || 'Utilisateur connecté';
     const generatedAt = new Date().toLocaleString('fr-FR');
-    const orderDates = allOrders.map((order) => order.created_at).filter(Boolean).sort();
+    const reportOrders = paidOrders;
+    const orderDates = reportOrders.map((order) => order.created_at).filter(Boolean).sort();
     const startDate = orderDates[0] ? new Date(orderDates[0]).toLocaleString('fr-FR') : '-';
     const terminal = isBar && currentBarSession?.id ? `BAR-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
-    const total = allOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
-    const ticketLines = allOrders.reduce((sum, order) => sum + (order.items || []).length, 0);
-    const paidOrders = allOrders.filter((order) => ['Encaissée', 'PAYE', 'PAYEE'].includes(order.statut || ''));
-    const paymentLabels: Record<string, string> = { ESPECES: 'Cash', CREDIT: 'Credit', TPE: 'TPE', ORANGE_MONEY: 'Orange Money', MVOLA: 'Mvola', GRATUIT: 'Gratuit' };
-    const paymentMethods = ['ESPECES', 'CREDIT', 'TPE', 'ORANGE_MONEY', 'MVOLA', 'GRATUIT'];
-    const paymentTotals = new Map<string, number>();
-    allOrders.forEach((order) => {
-      const payment = order.moyen_paiement || 'ESPECES';
-      paymentTotals.set(payment, (paymentTotals.get(payment) || 0) + Number(order.total || 0));
-    });
-    const paymentRows = paymentMethods.map((payment) => `<div class="row two"><span>${paymentLabels[payment]}</span><span>${formatCurrency(paymentTotals.get(payment) || 0)}</span></div>`).join('');
-    const report = `<h1>Partial Cash Report</h1><p>Cashier : ${escapeHtml(connectedCashier)}<br>Terminal : ${escapeHtml(terminal)}<br>Sequence : ${allOrders.length}<br>Start Date : ${escapeHtml(startDate)}<br>End Date : ${escapeHtml(generatedAt)}</p><div class="separator"></div><h2>Lines Removed</h2><div class="row two"><span>${escapeHtml(connectedCashier)}</span><span>${formatCurrency(0)}</span></div><h2>Taxes</h2><div class="row two"><span>Tax Exempt</span><span>${formatCurrency(0)}</span></div><h2>Payments</h2><div class="row two head"><span>Type</span><span>Total</span></div>${paymentRows}<div class="separator"></div><div class="total">Total <strong>${formatCurrency(total)}</strong></div><div class="separator"></div><h2>SUMMARY</h2><div class="row two"><span>Tickets</span><span>${allOrders.length}</span></div><div class="row two"><span>Ticket Lines</span><span>${ticketLines}</span></div><div class="row two"><span>Payments</span><span>${paidOrders.length}</span></div><div class="row two"><span>Net Sales</span><span>${formatCurrency(total)}</span></div><div class="row two"><span>Tax</span><span>${formatCurrency(0)}</span></div>`;
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Closing Cash Report</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:10px;line-height:1.3}h1{text-align:center;font-size:14px;margin:0 0 8px}h2{text-align:center;font-size:11px;margin:10px 0 4px}.separator{border-top:1px dashed #111;margin:7px 0}.row{display:grid;gap:3px;padding:2px 0}.row.two{grid-template-columns:minmax(0,1fr) 90px}.row span:last-child{text-align:right}.head{font-weight:bold;border-bottom:1px solid #111}.total{display:flex;justify-content:space-between;font-weight:bold}.total strong{margin-left:auto}</style></head><body>${report}</body></html>`);
+    const paymentTotals = getOrderPaymentTotals(reportOrders);
+    const total = Array.from(paymentTotals.values()).reduce((sum, amount) => sum + amount, 0);
+    const paymentLabels: Record<string, string> = {
+      ESPECES: 'Espèces', CREDIT: 'Crédit', TPE: 'TPE',
+      ORANGE_MONEY: 'Orange Money', MVOLA: 'MVola', GRATUIT: 'Gratuit',
+    };
+    const paymentMethods = [
+      'ESPECES', 'CREDIT', 'TPE', 'ORANGE_MONEY', 'MVOLA', 'GRATUIT',
+      ...Array.from(paymentTotals.keys()).filter((method) =>
+        !['ESPECES', 'CREDIT', 'TPE', 'ORANGE_MONEY', 'MVOLA', 'GRATUIT'].includes(method)
+      ),
+    ];
+    const paymentRows = paymentMethods.map((payment) =>
+      `<div class="row"><span>${escapeHtml(paymentLabels[payment] || payment)}</span><strong>${formatCurrency(paymentTotals.get(payment) || 0)}</strong></div>`
+    ).join('');
+    const openingDate = currentBarSession?.ouverture_at
+      ? new Date(currentBarSession.ouverture_at).toLocaleString('fr-FR')
+      : startDate;
+    const expectedCash = Number(currentBarSession?.fond_initial || 0) + (paymentTotals.get('ESPECES') || 0);
+    const finalFund = closedFund ?? currentBarSession?.fond_final;
+    const variance = finalFund === undefined ? undefined : finalFund - expectedCash;
+    const cashControl = finalFund === undefined ? '' : `
+      <div class="separator"></div>
+      <div class="row"><span>Fond initial</span><strong>${formatCurrency(Number(currentBarSession?.fond_initial || 0))}</strong></div>
+      <div class="row"><span>Fond final</span><strong>${formatCurrency(finalFund)}</strong></div>
+      <div class="row"><span>Écart caisse</span><strong>${formatCurrency(variance || 0)}</strong></div>`;
+    const report = `<h1>Résumé de clôture</h1><p class="center"><strong>Caisse ${isBar ? 'Bar & Lounge' : 'Restaurant'}</strong></p><p class="meta">Caissier : ${escapeHtml(connectedCashier)}<br>Terminal : ${escapeHtml(terminal)}<br>Début : ${escapeHtml(openingDate)}<br>Clôture : ${escapeHtml(generatedAt)}</p><div class="separator"></div><h2>Totaux par mode de paiement</h2>${paymentRows}<div class="separator"></div><div class="total"><span>Total encaissé</span><strong>${formatCurrency(total)}</strong></div><div class="row"><span>Commandes</span><strong>${reportOrders.length}</strong></div>${cashControl}`;
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Résumé de clôture</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:11px;line-height:1.3}h1{text-align:center;font-size:15px;margin:0 0 8px}h2{font-size:12px;margin:9px 0 4px}.center{text-align:center}.meta{font-size:10px}.separator{border-top:1px dashed #111;margin:7px 0}.row{display:flex;justify-content:space-between;gap:6px;padding:2px 0}.row strong,.total strong{text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:13px}</style></head><body>${report}</body></html>`);
     printWindow.document.close();
     printWindow.focus();
     printWindow.print();
@@ -1066,7 +1074,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
 
     setIsClosingOrders(true);
     try {
-      handlePrintDailyOrderDetails();
+      handlePrintClosingReport();
       await onCloseAllOrders(paidOrders.map((order) => order.id));
       setBackendTransactions([]);
       setTransactionsRefreshTrigger((value) => value + 1);
@@ -1173,7 +1181,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                 <>
                   <p className="font-semibold text-primary">Imprimer puis clôturer ?</p>
                   <p className="mt-1 text-sm leading-relaxed text-secondary">
-                    Les <strong>{paidOrders.length} commande{paidOrders.length > 1 ? 's' : ''} encaissée{paidOrders.length > 1 ? 's' : ''}</strong> seront imprimées individuellement puis clôturées.
+                    Un récapitulatif global des paiements sera imprimé avant la clôture des <strong>{paidOrders.length} commande{paidOrders.length > 1 ? 's' : ''} encaissée{paidOrders.length > 1 ? 's' : ''}</strong>.
                   </p>
                   <p className="mt-2 text-xs leading-relaxed text-muted">Elles resteront disponibles dans l’historique administrateur.</p>
                 </>
