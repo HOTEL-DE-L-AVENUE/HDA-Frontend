@@ -1,15 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Package, RefreshCw, Search, TrendingUp, Trash2 } from 'lucide-react';
+import { CalendarDays, Package, Printer, RefreshCw, Search, TrendingUp, Trash2 } from 'lucide-react';
 import { Button, Input, Modal } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../types';
+import { printThermalText } from '../../../utils/thermalPrint';
 
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 };
+
+const paymentLabels: Record<string, string> = {
+  ESPECES: 'Espèces',
+  CREDIT: 'Crédit',
+  TPE: 'TPE',
+  ORANGE_MONEY: 'Orange Money',
+  MVOLA: 'MVola',
+  GRATUIT: 'Gratuit',
+  CARTE: 'Carte bancaire',
+  VIREMENT: 'Virement',
+};
+
+const formatPaymentModes = (value?: string) => [...new Set(
+  String(value || '').split(',').map((method) => method.trim().toUpperCase()).filter(Boolean)
+)].map((method) => paymentLabels[method] || method).join(', ') || 'Non renseigné';
 
 export const InventaireTab: React.FC = () => {
   const [dateFrom, setDateFrom] = useState('');
@@ -63,6 +79,18 @@ export const InventaireTab: React.FC = () => {
 
   const grandTotalArticles = groups.reduce((sum, g) => sum + g.totalArticles, 0);
   const grandTotalMontant = groups.reduce((sum, g) => sum + g.totalMontant, 0);
+  const printDate = (group: ProductHistoryGroup) => {
+    printThermalText(
+      'Inventaire des ventes Restaurant',
+      [
+      `Date : ${formatDateLong(group.date)}`,
+      `Articles vendus : ${group.totalArticles}`,
+      `Total : ${formatCurrency(group.totalMontant)}`,
+      '',
+      ...group.items.map((item) => `${item.produit} · ${item.quantite_totale} vendu(s) · ${formatPaymentModes(item.modes_paiement)} · ${formatCurrency(item.montant_total)}`),
+      ].join('\n')
+    );
+  };
 
   const hideSale = async () => {
     if (!pendingDelete || isDeleting) return;
@@ -174,7 +202,7 @@ export const InventaireTab: React.FC = () => {
                   <CalendarDays size={16} className="text-accent" />
                   <p className="font-semibold text-primary capitalize">{formatDateLong(group.date)}</p>
                 </div>
-                <div className="flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
                   <span className="rounded-full bg-accent/15 px-3 py-1 font-semibold text-accent">
                     {group.totalArticles} article{group.totalArticles > 1 ? 's' : ''}
                   </span>
@@ -182,6 +210,9 @@ export const InventaireTab: React.FC = () => {
                     <TrendingUp size={13} />
                     {formatCurrency(group.totalMontant)}
                   </span>
+                  <Button type="button" variant="secondary" onClick={() => printDate(group)} aria-label={`Imprimer l'inventaire des ventes Restaurant du ${formatDateLong(group.date)}`}>
+                    <Printer size={14} /> Imprimer
+                  </Button>
                 </div>
               </div>
 
@@ -191,12 +222,15 @@ export const InventaireTab: React.FC = () => {
                     key={`${group.date}-${item.product_id}`}
                     className="flex items-center justify-between gap-3 text-sm"
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex min-w-[3rem] justify-center rounded-md bg-surface-2 px-2 py-0.5 text-xs font-bold text-accent">
-                        {item.quantite_totale}×
-                      </span>
-                      <span className="truncate text-secondary">{item.produit}</span>
-                      <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="inline-flex min-w-[3rem] justify-center rounded-md bg-surface-2 px-2 py-0.5 text-xs font-bold text-accent">
+                          {item.quantite_totale}×
+                        </span>
+                        <span className="truncate text-secondary">{item.produit}</span>
+                        <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted">Paiement : {formatPaymentModes(item.modes_paiement)}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <strong className="text-accent">{formatCurrency(item.montant_total)}</strong>

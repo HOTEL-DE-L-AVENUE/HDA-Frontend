@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { BarCommande, BarTable, BarProduct } from '../../types/bar.type';
 import { formatCurrency, formatDate } from '../../utils/data';
-import { printOrderTicket } from '../../utils/thermalPrint';
+import { openPrintWindow, printOrderReceipt, printOrderTicket } from '../../utils/thermalPrint';
 import api from '../../lib/api';
 import barService from '../../services/bar.service';
 import { BAR_COMMANDES_ACTIONS } from '../../data/Bar.data';
@@ -1219,6 +1219,8 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleConfirmPayment = async (orderId: number, payments: BarPaymentAllocation[]) => {
     if (!paymentOrder || paymentOrder.id !== orderId || isChambreOrder(paymentOrder)) return;
 
+    const printWindow = openPrintWindow();
+    let paymentRecorded = false;
     try {
       setUpdatingId(paymentOrder.id);
       if (onEncaisserCommande) {
@@ -1226,7 +1228,45 @@ export const BarCommandeView: React.FC<Props> = ({
       } else {
         await barService.recordBarOrderPayments(paymentOrder.id, payments);
       }
+      paymentRecorded = true;
+
+      const cashier = [currentUser?.prenom, currentUser?.nom].filter(Boolean).join(' ') || currentUser?.email || 'Utilisateur connecté';
+      const paymentLabels: Record<string, string> = {
+        ESPECES: 'Espèces',
+        TPE: 'TPE',
+        MVOLA: 'MVola',
+        ORANGE_MONEY: 'Orange Money',
+        CREDIT: 'Crédit',
+        GRATUIT: 'Gratuit',
+      };
+      const paymentSummary = payments.map((payment) => {
+        const method = String(payment.moyen_paiement).toUpperCase();
+        const label = paymentLabels[method] || method;
+        const creditPerson = method === 'CREDIT' && payment.credit_person?.trim()
+          ? ` (${payment.credit_person.trim()})`
+          : '';
+        return `${label}${creditPerson} : ${formatCurrency(payment.montant)}`;
+      }).join(' · ');
+      printOrderReceipt({
+        module: 'BAR',
+        orderId: paymentOrder.id,
+        client: getOrderDisplayClientName(paymentOrder),
+        table: tables.find((tableItem) => Number(tableItem.id) === Number(paymentOrder.table))?.numero || `Table ${paymentOrder.table}`,
+        date: new Date(),
+        cashier,
+        terminal: 'BAR-CAISSE',
+        paymentMethod: paymentSummary,
+        items: paymentOrder.items.map((item) => ({
+          name: item.nom,
+          quantity: Number(item.quantite) || 0,
+          unitPrice: Number(item.prix) || 0,
+        })),
+        total: payments.reduce((sum, payment) => sum + Number(payment.montant || 0), 0),
+      }, printWindow);
       await loadTables();
+    } catch (error) {
+      if (!paymentRecorded) printWindow?.close();
+      throw error;
     } finally {
       setUpdatingId(null);
     }

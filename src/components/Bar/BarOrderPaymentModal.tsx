@@ -42,6 +42,10 @@ export const BarOrderPaymentModal: React.FC<Props> = ({ isOpen, order, onClose, 
 
   const confirm = async () => {
     if (!order) return;
+    if (payments.some((payment) => payment.moyen_paiement === 'CREDIT' && !payment.credit_person?.trim())) {
+      setError('Saisissez le nom de la personne pour tout paiement à crédit.');
+      return;
+    }
     if (amountToCollect <= 0 || amountToCollect > balanceDue || payments.some((payment) => !Number.isSafeInteger(Number(payment.montant)) || payment.montant <= 0)) {
       setError('Saisissez des montants entiers positifs, sans dépasser le solde restant.');
       return;
@@ -68,26 +72,34 @@ export const BarOrderPaymentModal: React.FC<Props> = ({ isOpen, order, onClose, 
         </div>
         <div className="space-y-3">
           {payments.map((payment, index) => (
-            <div key={index} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-              <Select
-                label={index === 0 ? 'Mode de paiement' : `Mode ${index + 1}`}
-                value={payment.moyen_paiement}
-                onChange={(event) => setPayments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, moyen_paiement: event.target.value as BarPaymentMethod } : item))}
-                options={PAYMENT_OPTIONS.filter((option) => option.value === payment.moyen_paiement || !payments.some((other, otherIndex) => otherIndex !== index && other.moyen_paiement === option.value))}
-              />
-              <label className="block text-xs text-secondary">
-                <span className="mb-1 block font-medium">Montant</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={payment.montant}
-                  onChange={(event) => setPayments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, montant: Number(event.target.value) } : item))}
-                  className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent"
-                  aria-label={`Montant du mode ${index + 1}`}
+            <div key={index} className="space-y-2">
+              <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                <Select
+                  label={index === 0 ? 'Mode de paiement' : `Mode ${index + 1}`}
+                  value={payment.moyen_paiement}
+                  onChange={(event) => setPayments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, moyen_paiement: event.target.value as BarPaymentMethod } : item))}
+                  options={PAYMENT_OPTIONS.filter((option) => option.value === payment.moyen_paiement || !payments.some((other, otherIndex) => otherIndex !== index && other.moyen_paiement === option.value))}
                 />
-              </label>
-              {payments.length > 1 && <Button type="button" variant="danger" size="sm" aria-label="Retirer ce mode de paiement" onClick={() => setPayments((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={15} /></Button>}
+                <label className="block text-xs text-secondary">
+                  <span className="mb-1 block font-medium">Montant</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={payment.montant}
+                    onChange={(event) => setPayments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, montant: Number(event.target.value) } : item))}
+                    className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent"
+                    aria-label={`Montant du mode ${index + 1}`}
+                  />
+                </label>
+                {payments.length > 1 && <Button type="button" variant="danger" size="sm" aria-label="Retirer ce mode de paiement" onClick={() => setPayments((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={15} /></Button>}
+              </div>
+              {payment.moyen_paiement === 'CREDIT' && (
+                <label className="block text-xs text-secondary">
+                  <span className="mb-1 block font-medium">Nom de la personne à crédit *</span>
+                  <input type="text" maxLength={255} value={payment.credit_person || ''} onChange={(event) => setPayments((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, credit_person: event.target.value } : item))} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" />
+                </label>
+              )}
             </div>
           ))}
           {payments.length < PAYMENT_OPTIONS.length && (
@@ -105,8 +117,8 @@ export const BarOrderPaymentModal: React.FC<Props> = ({ isOpen, order, onClose, 
         {error && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
         <div className="flex gap-3 pt-1">
           <Button variant="secondary" type="button" onClick={onClose} disabled={isProcessing} className="flex-1">Annuler</Button>
-          <Button type="button" onClick={() => void confirm()} disabled={isProcessing || amountToCollect <= 0 || amountToCollect > balanceDue} className="flex-1">
-            {isProcessing ? 'Confirmation...' : 'Confirmer'}
+          <Button type="button" onClick={() => void confirm()} disabled={isProcessing || amountToCollect <= 0 || amountToCollect > balanceDue || payments.some((payment) => payment.moyen_paiement === 'CREDIT' && !payment.credit_person?.trim())} className="flex-1">
+            {isProcessing ? 'Encaissement...' : 'Encaisser et imprimer'}
           </Button>
         </div>
       </div>

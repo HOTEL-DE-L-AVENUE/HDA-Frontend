@@ -55,6 +55,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   const [loadingPaymentsId, setLoadingPaymentsId] = useState<number | null>(null);
   const [paymentToCorrect, setPaymentToCorrect] = useState<{ orderId: number; payment: BarOrderPayment } | null>(null);
   const [correctionMethod, setCorrectionMethod] = useState<BarPaymentMethod>('ESPECES');
+  const [correctionCreditPerson, setCorrectionCreditPerson] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
@@ -213,6 +214,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         const payment = editablePayments[0];
         setPaymentToCorrect({ orderId, payment });
         setCorrectionMethod(payment.moyen_paiement === 'ESPECES' ? 'TPE' : 'ESPECES');
+        setCorrectionCreditPerson('');
         setCorrectionReason('');
         setCorrectionError(null);
       } else if (editablePayments.length > 1) {
@@ -235,7 +237,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       await barService.correctBarOrderPayment(
         paymentToCorrect.orderId,
         paymentToCorrect.payment.id,
-        { moyen_paiement: correctionMethod, motif: correctionReason }
+        { moyen_paiement: correctionMethod, motif: correctionReason, credit_person: correctionCreditPerson }
       );
       const payments = await barService.getBarOrderPayments(paymentToCorrect.orderId);
       setPaymentsByOrder((current) => ({ ...current, [paymentToCorrect.orderId]: payments }));
@@ -353,6 +355,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                           <button type="button" className="rounded border border-accent/40 px-2 py-1 text-accent hover:bg-accent/10" onClick={() => {
                             setPaymentToCorrect({ orderId: transaction.orderId, payment });
                             setCorrectionMethod(payment.moyen_paiement === 'ESPECES' ? 'TPE' : 'ESPECES');
+                            setCorrectionCreditPerson('');
                             setCorrectionReason('');
                             setCorrectionError(null);
                           }}>Modifier le mode</button>
@@ -377,6 +380,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
             { value: 'CREDIT', label: 'Crédit' },
             { value: 'GRATUIT', label: 'Gratuit' },
           ]} />
+          {correctionMethod === 'CREDIT' && <label className="block text-xs text-secondary"><span className="mb-1 block font-medium">Nom de la personne à crédit *</span><input type="text" maxLength={255} value={correctionCreditPerson} onChange={(event) => setCorrectionCreditPerson(event.target.value)} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>}
           <label className="block text-xs text-secondary">
             <span className="mb-1 block font-medium">Motif obligatoire</span>
             <textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} maxLength={500} rows={3} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" />
@@ -384,7 +388,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           {correctionError && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{correctionError}</p>}
           <div className="flex gap-3">
             <Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setPaymentToCorrect(null)} className="flex-1">Annuler</Button>
-            <Button type="button" disabled={isCorrecting || !correctionReason.trim() || correctionMethod === paymentToCorrect?.payment.moyen_paiement} onClick={() => void submitCorrection()} className="flex-1">{isCorrecting ? 'Enregistrement...' : 'Confirmer la correction'}</Button>
+            <Button type="button" disabled={isCorrecting || !correctionReason.trim() || correctionMethod === paymentToCorrect?.payment.moyen_paiement || (correctionMethod === 'CREDIT' && !correctionCreditPerson.trim())} onClick={() => void submitCorrection()} className="flex-1">{isCorrecting ? 'Enregistrement...' : 'Confirmer la correction'}</Button>
           </div>
         </div>
       </Modal>

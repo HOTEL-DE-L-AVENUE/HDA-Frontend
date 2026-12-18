@@ -31,6 +31,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [paymentToCorrect, setPaymentToCorrect] = useState<RestaurantHistoryPayment | null>(null);
   const [correctionMethod, setCorrectionMethod] = useState('ESPECES');
+  const [correctionCreditPerson, setCorrectionCreditPerson] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [isCorrecting, setIsCorrecting] = useState(false);
@@ -81,6 +82,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       const response = await restaurantService.correctPayment(paymentToCorrect.payment_id, {
         moyen_paiement: correctionMethod,
         motif: correctionReason,
+        credit_person: correctionCreditPerson,
       });
       if (!response.success) throw new Error(response.message || 'La correction n’a pas été confirmée.');
       setPaymentToCorrect(null);
@@ -167,6 +169,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                             onClick={() => {
                               setPaymentToCorrect(payment);
                               setCorrectionMethod(payment.moyen_paiement || 'ESPECES');
+                              setCorrectionCreditPerson('');
                               setCorrectionReason('');
                               setCorrectionError(null);
                             }}
@@ -226,6 +229,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
               { value: 'GRATUIT', label: 'Gratuit' },
             ]}
           />
+          {correctionMethod === 'CREDIT' && <label className="block text-xs text-secondary"><span className="mb-1 block font-medium">Nom de la personne à crédit *</span><input type="text" maxLength={255} value={correctionCreditPerson} onChange={(event) => setCorrectionCreditPerson(event.target.value)} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>}
           <label className="block text-xs text-secondary">
             <span className="mb-1 block font-medium">Motif obligatoire</span>
             <textarea
@@ -239,7 +243,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
           {correctionError && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{correctionError}</p>}
           <div className="flex gap-3">
             <Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setPaymentToCorrect(null)} className="flex-1">Annuler</Button>
-            <Button type="button" disabled={isCorrecting || !correctionReason.trim()} onClick={() => void submitCorrection()} className="flex-1">
+            <Button type="button" disabled={isCorrecting || !correctionReason.trim() || (correctionMethod === 'CREDIT' && !correctionCreditPerson.trim())} onClick={() => void submitCorrection()} className="flex-1">
               {isCorrecting ? 'Enregistrement...' : 'Confirmer la correction'}
             </Button>
           </div>

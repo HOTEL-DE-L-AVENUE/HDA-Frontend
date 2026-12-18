@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useHDA } from '../context/HDAContext';
 import { formatCurrency, formatDate } from '../utils/data';
-import { openPrintWindow, printOrderInvoice } from '../utils/thermalPrint';
+import { openPrintWindow, printOrderInvoice, printOrderReceipt } from '../utils/thermalPrint';
 import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2, Plus } from 'lucide-react';
 
 // Composants du module Restaurant
@@ -673,6 +673,7 @@ export const RestaurantPage: React.FC = () => {
     if (!order) {
       throw new Error(`Commande #${numericId} introuvable.`);
     }
+    const printWindow = openPrintWindow();
 
     // Une lecture lancée avant l'encaissement ne doit pas remplacer l'état plus récent.
     ordersRequestVersion.current += 1;
@@ -686,18 +687,51 @@ export const RestaurantPage: React.FC = () => {
         payments,
         client_id: order?.client_id || undefined,
       });
-      if (res && res.success) {
-        await Promise.all([fetchOrders(), fetchTables()]);
-      } else {
-        throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
-      }
+      if (!res?.success) throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
     } catch (err) {
       console.error('Échec de l’encaissement Restaurant:', err);
+      printWindow?.close();
       if ((err as any)?.response?.status === 404) {
         await fetchOrders();
       }
       throw err;
     }
+
+    const paymentLabels: Record<string, string> = {
+      ESPECES: 'Espèces',
+      TPE: 'TPE',
+      MVOLA: 'MVola',
+      ORANGE_MONEY: 'Orange Money',
+      CREDIT: 'Crédit',
+      GRATUIT: 'Gratuit',
+    };
+    const paymentSummary = payments.map((payment) => {
+      const method = String(payment.moyen_paiement).toUpperCase();
+      const label = paymentLabels[method] || method;
+      const creditPerson = method === 'CREDIT' && payment.credit_person?.trim()
+        ? ` (${payment.credit_person.trim()})`
+        : '';
+      return `${label}${creditPerson} : ${formatCurrency(payment.montant)}`;
+    }).join(' · ');
+    printOrderReceipt({
+      module: 'RESTAURANT',
+      orderId: numericId,
+      client: [order.client_prenom, order.client_nom].filter(Boolean).join(' ') || 'Client anonyme',
+      table: order.table?.numero || order.table_numero
+        ? `${getRestaurantTableLabel(order.table?.numero || order.table_numero || '')}${isVipRestaurantTable(order.table?.numero || order.table_numero || '') ? ' · VIP' : ''}`
+        : order.location_type || (order.table_id ? `Table ${order.table_id}` : '—'),
+      date: new Date(),
+      cashier: [state.currentUser?.prenom, state.currentUser?.nom].filter(Boolean).join(' ') || state.currentUser?.email || 'Utilisateur connecté',
+      terminal: 'RESTAURANT-CAISSE',
+      paymentMethod: paymentSummary,
+      items: (order.items || []).map((item) => ({
+        name: item.product_nom || item.product?.nom || products.find((product) => product.id === item.product_id)?.nom || `Article #${item.product_id}`,
+        quantity: Number(item.quantite) || 0,
+        unitPrice: Number(item.prix_unitaire) || 0,
+      })),
+      total: montantEncaisse,
+    }, printWindow);
+    await Promise.all([fetchOrders(), fetchTables()]);
 
     // Enregistrement dans le HDAContext (Caisse)
     if (order || montantEncaisse > 0) {

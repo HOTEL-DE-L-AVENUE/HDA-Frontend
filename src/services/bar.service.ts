@@ -239,7 +239,7 @@ export const getBarOrderPayments = async (id: number): Promise<BarOrderPayment[]
 };
 export const recordBarOrderPayments = (id: number, payments: BarPaymentAllocation[]) =>
   post<{ payment_ids: number[]; montant_encaisse: number; montant_paye: number; solde_restant: number; payee: boolean }>(`/orders/${id}/payments`, { payments });
-export const correctBarOrderPayment = (id: number, paymentId: number, data: { moyen_paiement: BarPaymentMethod; motif: string }) =>
+export const correctBarOrderPayment = (id: number, paymentId: number, data: { moyen_paiement: BarPaymentMethod; motif: string; credit_person?: string }) =>
   post<{ payment_id: number; reversal_id: number; motif: string }>(`/orders/${id}/payments/${paymentId}/correct`, data);
 
 // ==================== HISTORIQUE PRODUITS ====================
