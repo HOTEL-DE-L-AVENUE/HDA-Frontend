@@ -6,6 +6,11 @@ export interface StockLocation {
   nom: string;
 }
 
+export interface StockCategory {
+  id: number;
+  nom: string;
+}
+
 export interface StockItem {
   id: number;
   product_id: number;
@@ -204,6 +209,20 @@ export interface StockInventoryInput {
 const unwrap = <T,>(response: { data?: any }): T => response.data?.data ?? response.data;
 
 export const stockService = {
+  async getCategories(): Promise<StockCategory[]> {
+    const response = await api.get('/api/stock/categories', { params: { limit: 100, sort: 'nom', order: 'ASC' } });
+    return unwrap<StockCategory[]>(response) || [];
+  },
+
+  async createCategory(nom: string): Promise<StockCategory> {
+    const response = await api.post('/api/stock/categories', { nom });
+    return unwrap<StockCategory>(response);
+  },
+
+  async deleteCategory(id: number): Promise<void> {
+    await api.delete(`/api/stock/categories/${id}`);
+  },
+
   // Tous les articles du bar, du restaurant et de l'hôtel avec leur quantité restante.
   // `month` (AAAA-MM) alimente les colonnes mensuelles (début de mois, entrées, sorties, ventes).
   async getOverview(month?: string | null): Promise<StockOverviewItem[]> {

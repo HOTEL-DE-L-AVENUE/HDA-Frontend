@@ -760,10 +760,15 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
   const [unite, setUnite] = useState('');
   const [prixAchat, setPrixAchat] = useState('');
   const [prixVente, setPrixVente] = useState('');
+  const [categories, setCategories] = useState<Array<{ id: number; nom: string }>>([]);
+  const [newCategory, setNewCategory] = useState('');
+  const [categoryBusy, setCategoryBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!item) return;
+    stockService.getCategories().then(setCategories).catch(() => setCategories([]));
+    setNewCategory('');
     setNom(item.nom);
     setCategorie(item.categorie || '');
     setDescription(item.description || '');
@@ -794,6 +799,35 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
     || !maximumValid
     || (maximum !== null && Number.isFinite(threshold) && maximum > 0 && maximum < threshold);
   const difference = Number.isFinite(qty) ? qty - item.quantite : 0;
+
+  const addCategory = async () => {
+    const name = newCategory.trim();
+    if (!name || categoryBusy) return;
+    setCategoryBusy(true);
+    try {
+      const created = await stockService.createCategory(name);
+      setCategories(await stockService.getCategories());
+      setCategorie(created.nom || name);
+      setNewCategory('');
+      toast.success('Cat\u00e9gorie ajout\u00e9e');
+    } catch (err) {
+      toast.error(apiError(err, 'Impossible de cr\u00e9er cette cat\u00e9gorie'));
+    } finally { setCategoryBusy(false); }
+  };
+
+  const removeCategory = async () => {
+    const selected = categories.find(category => category.nom === categorie);
+    if (!selected || categoryBusy || !window.confirm(`Supprimer la cat\u00e9gorie ${selected.nom} ?`)) return;
+    setCategoryBusy(true);
+    try {
+      await stockService.deleteCategory(selected.id);
+      setCategories(await stockService.getCategories());
+      setCategorie('');
+      toast.success('Cat\u00e9gorie supprim\u00e9e');
+    } catch (err) {
+      toast.error(apiError(err, 'Suppression impossible : cat\u00e9gorie utilis\u00e9e par un article'));
+    } finally { setCategoryBusy(false); }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -844,7 +878,20 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block"><span className={labelClass}>Module</span><input value={MODULE_LABELS[item.module] || item.module} readOnly className={inputClass} /></label>
-          {!ingredient && <label className="block"><span className={labelClass}>Catégorie</span><input value={categorie} onChange={e => setCategorie(e.target.value)} className={inputClass} /></label>}
+          <div className="block">
+            <label className="block"><span className={labelClass}>Cat&#233;gorie</span>
+              <select value={categorie} onChange={event => setCategorie(event.target.value)} className={inputClass}>
+                <option value="">Sans cat&#233;gorie</option>
+                {categories.map(category => <option key={category.id} value={category.nom}>{category.nom}</option>)}
+                {categorie && !categories.some(category => category.nom === categorie) && <option value={categorie}>{categorie}</option>}
+              </select>
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <input value={newCategory} onChange={event => setNewCategory(event.target.value)} placeholder="Nouvelle cat&#233;gorie" className={`${inputClass} min-w-0 flex-1`} />
+              <button type="button" onClick={addCategory} disabled={!newCategory.trim() || categoryBusy} className="rounded-lg border border-base px-3 py-2 text-sm text-primary disabled:opacity-50">+ Ajouter</button>
+              <button type="button" onClick={removeCategory} disabled={!categories.some(category => category.nom === categorie) || categoryBusy} className="rounded-lg border border-danger/30 px-3 py-2 text-sm text-danger disabled:opacity-50">Supprimer</button>
+            </div>
+          </div>
         </div>
         <label className="block">
           <span className={labelClass}>Quantité restante ({item.unite || 'unités'})</span>
