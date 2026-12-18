@@ -120,9 +120,9 @@ export const CocktailMenu: React.FC<Props> = ({
       .then((response) => {
         if (!response.success) return;
         setStockIngredients((response.data || []).filter((item) => {
-          const depot = normalizeName(item.emplacement || '');
           const isProductionStock = Number(item.location_id) === 12;
-          return isProductionStock || depot.includes('depot central bar') || depot.includes('depot central cuisine');
+          const isFrigoBarStock = Number(item.location_id) === 10;
+          return isProductionStock || isFrigoBarStock;
         }));
       })
       .catch((error) => { console.error('Erreur chargement des articles du stock:', error); showToast('Impossible de charger les articles du stock.', 'error'); });
