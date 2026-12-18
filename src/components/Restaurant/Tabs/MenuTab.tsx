@@ -54,7 +54,8 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   }, [products]);
 
   const menuProducts = products.filter(p =>
-    ['PRODUIT_FINI', 'BOISSON', 'SERVICE'].includes(p.type_produit)
+    ['MATIERE_PREMIERE', 'PRODUIT_FINI', 'CONSOMMABLE', 'BOISSON', 'SERVICE'].includes(p.type_produit)
+    || p.source_module !== 'RESTAURANT'
   );
 
   const canonicalAccompanimentCategory = categories.find((category) =>
@@ -258,6 +259,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 {filteredProducts.map((p) => {
                   const categoryObj = categories.find(c => c.id === p.category_id);
+                  const isRestaurantProduct = p.source_module === 'RESTAURANT' && p.type_produit === 'PRODUIT_FINI';
 
                   // Récupère la couleur depuis l'objet produit (BDD) ou le localStorage en secours
                   const customBg = p.couleur || productColors[p.id] || productColors[p.nom?.trim().toLowerCase()] || '';
@@ -325,7 +327,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          {p.type_produit === 'PRODUIT_FINI' && (
+                          {isRestaurantProduct && p.type_produit === 'PRODUIT_FINI' && (
                             <Button
                               size="sm"
                               variant="secondary"
@@ -337,7 +339,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                             </Button>
                           )}
                           {/* Boutons de gestion affichés uniquement si l'utilisateur est admin */}
-                          {userIsAdmin && (
+                          {userIsAdmin && isRestaurantProduct && (
                             <>
                               <Button size="sm" variant="secondary" onClick={() => onEditProduct(p)} title="Modifier">
                                 <Edit size={14} />

@@ -66,6 +66,7 @@ export interface Product {
   category_nom?: string;
   code: string;
   nom: string;
+  source_module?: string;
   unite: string;
   prix_achat: number;
   prix_vente: number;

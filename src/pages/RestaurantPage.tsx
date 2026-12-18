@@ -279,7 +279,10 @@ export const RestaurantPage: React.FC = () => {
     const orderProducts = menuRes?.success && Array.isArray(menuRes.data)
       ? menuRes.data as Product[]
       : restaurantProducts.filter((product) => Number(product.actif) === 1);
-    setProducts(restaurantProducts);
+    const visibleMenuProducts = Array.from(new Map<number, Product>(
+      [...restaurantProducts, ...orderProducts].map((product): [number, Product] => [product.id, product])
+    ).values());
+    setProducts(visibleMenuProducts);
     setOrderMenuProducts(orderProducts);
     setCategories(categoriesRes?.success && Array.isArray(categoriesRes.data) ? categoriesRes.data as Category[] : []);
     const stockData = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: Array<{ quantite: number; unite?: string }> }).data;
