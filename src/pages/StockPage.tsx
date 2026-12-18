@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  stockService, StockOverviewItem, StockItemDetails, DailyFridgeInventoryItem, StockStatus, StockHistoryEntry,
+  stockService, StockOverviewItem, StockItemDetails, DailyFridgeInventoryItem, StockStatus, StockHistoryEntry, StockCategory,
   StockInventory, StockModule, StockMovement, StockTransfer, CentralDepotItem,
 } from '../services/stock.service';
 import { escapeHtml, printThermal, thermalHeader } from '../utils/thermalPrint';
@@ -945,7 +945,16 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
   const [prixAchat, setPrixAchat] = useState('0');
   const [prixVente, setPrixVente] = useState('0');
   const [description, setDescription] = useState('');
+  const [categories, setCategories] = useState<StockCategory[]>([]);
+  const [newCategory, setNewCategory] = useState('');
+  const [categoryBusy, setCategoryBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    stockService.getCategories()
+      .then(setCategories)
+      .catch(err => toast.error(apiError(err, 'Impossible de charger les catégories')));
+  }, []);
 
   const whole = module === 'BAR' || module === 'HOTEL';
   const qty = Number(quantite);
@@ -960,6 +969,39 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
     || (whole && (!Number.isInteger(qty) || !Number.isInteger(min)))
     || (max !== null && (!Number.isFinite(max) || max < 0 || (whole && !Number.isInteger(max))))
     || (max !== null && max > 0 && max < min);
+
+  const addCategory = async () => {
+    const name = newCategory.trim();
+    if (!name || categoryBusy) return;
+    setCategoryBusy(true);
+    try {
+      const created = await stockService.createCategory(name);
+      setCategories(await stockService.getCategories());
+      setCategorie(created.nom || name);
+      setNewCategory('');
+      toast.success('Catégorie ajoutée');
+    } catch (err) {
+      toast.error(apiError(err, 'Impossible de créer cette catégorie'));
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
+
+  const removeCategory = async () => {
+    const selected = categories.find(category => category.nom === categorie);
+    if (!selected || categoryBusy || !window.confirm(`Supprimer la catégorie ${selected.nom} ?`)) return;
+    setCategoryBusy(true);
+    try {
+      await stockService.deleteCategory(selected.id);
+      setCategories(await stockService.getCategories());
+      setCategorie('');
+      toast.success('Catégorie supprimée');
+    } catch (err) {
+      toast.error(apiError(err, 'Suppression impossible : catégorie utilisée par un article'));
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1026,10 +1068,35 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
             <input value={nom} onChange={e => setNom(e.target.value)} className={inputClass} autoFocus />
           </label>
 
-          <label className="block">
-            <span className={labelClass}>Catégorie</span>
-            <input value={categorie} onChange={e => setCategorie(e.target.value)} placeholder="Boissons, cuisine, entretien…" className={inputClass} />
-          </label>
+          <div className="block">
+            <label className="block">
+              <span className={labelClass}>Catégorie</span>
+              <select value={categorie} onChange={event => setCategorie(event.target.value)} className={inputClass}>
+                <option value="">Sans catégorie</option>
+                {categories.map(category => <option key={category.id} value={category.nom}>{category.nom}</option>)}
+                {categorie && !categories.some(category => category.nom === categorie) && <option value={categorie}>{categorie}</option>}
+              </select>
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <input
+                value={newCategory}
+                onChange={event => setNewCategory(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void addCategory();
+                  }
+                }}
+                disabled={categoryBusy || saving}
+                placeholder="Nouvelle catégorie"
+                className={`${inputClass} min-w-0 flex-1`}
+              />
+              <button type="button" onClick={addCategory} disabled={!newCategory.trim() || categoryBusy || saving} className="rounded-lg border border-base px-3 py-2 text-sm text-primary disabled:opacity-50">
+                {categoryBusy ? 'En cours…' : '+ Ajouter'}
+              </button>
+              <button type="button" onClick={removeCategory} disabled={!categories.some(category => category.nom === categorie) || categoryBusy || saving} className="rounded-lg border border-danger/30 px-3 py-2 text-sm text-danger disabled:opacity-50">Supprimer</button>
+            </div>
+          </div>
 
           <label className="block">
             <span className={labelClass}>Unité</span>
