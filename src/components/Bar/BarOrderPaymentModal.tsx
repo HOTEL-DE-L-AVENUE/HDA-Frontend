@@ -118,7 +118,7 @@ export const BarOrderPaymentModal: React.FC<Props> = ({ isOpen, order, onClose, 
         <div className="flex gap-3 pt-1">
           <Button variant="secondary" type="button" onClick={onClose} disabled={isProcessing} className="flex-1">Annuler</Button>
           <Button type="button" onClick={() => void confirm()} disabled={isProcessing || amountToCollect <= 0 || amountToCollect > balanceDue || payments.some((payment) => payment.moyen_paiement === 'CREDIT' && !payment.credit_person?.trim())} className="flex-1">
-            {isProcessing ? 'Confirmation...' : 'Confirmer'}
+            {isProcessing ? 'Encaissement...' : 'Encaisser et imprimer'}
           </Button>
         </div>
       </div>

@@ -1,15 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Package, Search, TrendingUp, Trash2 } from 'lucide-react';
+import { CalendarDays, Package, Printer, Search, TrendingUp, Trash2 } from 'lucide-react';
 import barService from '../../services/bar.service';
 import { Modal } from '../UI';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
+import { printThermalText } from '../../utils/thermalPrint';
 
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 };
+
+const paymentLabels: Record<string, string> = {
+  ESPECES: 'Espèces',
+  CREDIT: 'Crédit',
+  TPE: 'TPE',
+  ORANGE_MONEY: 'Orange Money',
+  MVOLA: 'MVola',
+  GRATUIT: 'Gratuit',
+};
+
+const formatPaymentModes = (value?: string) => [...new Set(
+  String(value || '').split(',').map((method) => method.trim().toUpperCase()).filter(Boolean)
+)].map((method) => paymentLabels[method] || method).join(', ') || 'Non renseigné';
 
 export const ProductHistory: React.FC = () => {
   // Comme dans l'inventaire Restaurant, l'ouverture affiche tout l'historique.
@@ -83,6 +97,19 @@ export const ProductHistory: React.FC = () => {
   const grandTotalArticles = groups.reduce((sum, g) => sum + g.totalArticles, 0);
   const grandTotalMontant = groups.reduce((sum, g) => sum + g.totalMontant, 0);
   const grandTotalCommandes = groups.reduce((sum, g) => sum + g.totalCommandes, 0);
+  const printDate = (group: ProductHistoryGroup) => {
+    printThermalText(
+      'Inventaire des ventes Bar',
+      [
+      `Date : ${formatDateLong(group.date)}`,
+      `Commandes : ${group.totalCommandes}`,
+      `Articles vendus : ${group.totalArticles}`,
+      `Total : ${formatCurrency(group.totalMontant)}`,
+      '',
+      ...group.items.map((item) => `${item.produit} · ${item.quantite_totale} vendu(s) · ${formatPaymentModes(item.modes_paiement)} · ${formatCurrency(item.montant_total)}`),
+      ].join('\n')
+    );
+  };
 
   return (
     <section className="space-y-4">
@@ -212,7 +239,7 @@ export const ProductHistory: React.FC = () => {
                   <CalendarDays size={16} className="text-accent" />
                   <p className="font-semibold text-primary capitalize">{formatDateLong(group.date)}</p>
                 </div>
-                <div className="flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
                   <span className="rounded-full border border-base px-3 py-1 text-secondary font-semibold">
                     {group.totalCommandes} commande{group.totalCommandes > 1 ? 's' : ''}
                   </span>
@@ -223,6 +250,9 @@ export const ProductHistory: React.FC = () => {
                     <TrendingUp size={13} />
                     {formatCurrency(group.totalMontant)}
                   </span>
+                  <button type="button" onClick={() => printDate(group)} className="inline-flex items-center gap-1.5 rounded-lg border border-base px-3 py-2 font-semibold text-primary transition hover:border-accent hover:text-accent" aria-label={`Imprimer l'inventaire des ventes Bar du ${formatDateLong(group.date)}`}>
+                    <Printer size={14} /> Imprimer
+                  </button>
                 </div>
               </div>
 
@@ -232,15 +262,18 @@ export const ProductHistory: React.FC = () => {
                     key={`${group.date}-${item.product_id}`}
                     className="flex items-center justify-between gap-3 text-sm"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="inline-flex min-w-[3rem] justify-center rounded-md bg-surface-2 px-2 py-0.5 text-xs font-bold text-accent">
-                        {item.quantite_totale}×
-                      </span>
-                      <span className="text-secondary truncate">{item.produit}</span>
-                      <span className="shrink-0 text-[11px] text-muted">
-                        {item.nb_commandes} commande{item.nb_commandes > 1 ? 's' : ''}
-                      </span>
-                      <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex min-w-[3rem] justify-center rounded-md bg-surface-2 px-2 py-0.5 text-xs font-bold text-accent">
+                          {item.quantite_totale}×
+                        </span>
+                        <span className="text-secondary truncate">{item.produit}</span>
+                        <span className="shrink-0 text-[11px] text-muted">
+                          {item.nb_commandes} commande{item.nb_commandes > 1 ? 's' : ''}
+                        </span>
+                        <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted">Paiement : {formatPaymentModes(item.modes_paiement)}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       <strong className="text-accent">{formatCurrency(item.montant_total)}</strong>

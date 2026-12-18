@@ -22,7 +22,7 @@ import type { Product as RestaurantProduct, Category } from '../components/Resta
 
 const MODULE_LABELS: Record<string, string> = {
   BAR: 'Bar & alcools',
-  RESTAURANT: 'Quintana SKY',
+  RESTAURANT: 'Alcool & Rooftop',
   HOTEL: 'Hôtel',
   HEBERGEMENT: 'Hébergement',
   CASINO: 'Casino',
@@ -1055,7 +1055,7 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
               className={inputClass}
             >
               <option value="BAR">Bar · créer au dépôt central Bar</option>
-              <option value="RESTAURANT">Quintana SKY · créer au dépôt central Cuisine</option>
+              <option value="RESTAURANT">Alcool & Rooftop · créer au dépôt central Cuisine</option>
               <option value="HOTEL">Hôtel</option>
               <option value="HEBERGEMENT">Hébergement</option>
               <option value="CASINO">Casino</option>
@@ -1137,7 +1137,7 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
 
         {whole && <p className="text-muted text-xs">Les quantités {module === 'BAR' ? 'du bar' : 'de l’hôtel'} s’expriment en nombres entiers.</p>}
         {module === 'BAR' && <p className="text-muted text-xs">L’article sera d’abord stocké au dépôt central Bar. Il apparaîtra dans le module Bar après validation du transfert.</p>}
-        {module === 'RESTAURANT' && <p className="text-muted text-xs">L’article sera d’abord stocké au dépôt central Cuisine. Il apparaîtra dans Quintana SKY après validation du transfert.</p>}
+        {module === 'RESTAURANT' && <p className="text-muted text-xs">L’article sera d’abord stocké au dépôt central Cuisine. Il apparaîtra dans Alcool & Rooftop après validation du transfert.</p>}
 
         <div className="flex gap-3 pt-3 border-t border-base">
           <button type="button" onClick={onClose} disabled={saving} className="flex-1 px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-muted hover:text-primary text-sm">Annuler</button>
@@ -1258,7 +1258,7 @@ const StockHistoryModal: React.FC<{ month: string; onClose: () => void }> = ({ m
           <select value={moduleFilter} onChange={e => setModuleFilter(e.target.value)} className="px-3 py-2 bg-surface-2 border border-base rounded-xl text-primary text-sm">
             <option value="tous">Tous les modules</option>
             <option value="BAR">Bar & alcools</option>
-            <option value="RESTAURANT">Quintana SKY</option>
+            <option value="RESTAURANT">Alcool & Rooftop</option>
             <option value="HOTEL">Hôtel</option>
             <option value="HEBERGEMENT">Hébergement</option>
             <option value="CASINO">Casino</option>
@@ -1654,7 +1654,7 @@ export const StockTransfersModal: React.FC<{
               setItemSearch('');
             }} className={transferInputClass}>
               <optgroup label="Services">
-                <option value={1}>Hébergement</option><option value={2}>Quintana SKY</option><option value={3}>Bar</option><option value={10}>Frigo Bar</option><option value={11}>Frigo Rooftop</option>
+                <option value={1}>Hébergement</option><option value={2}>Alcool & Rooftop</option><option value={3}>Bar</option><option value={10}>Frigo Bar</option><option value={11}>Frigo Rooftop</option>
                 <option value={4}>Casino</option><option value={5}>Hôtel</option><option value={8}>Cuisine RDC</option><option value={9}>Cuisine rooftop</option>
               </optgroup>
               <optgroup label="Production"><option value={12}>Dépôt Production</option></optgroup>
@@ -1665,7 +1665,7 @@ export const StockTransfersModal: React.FC<{
             <span className="block text-xs text-secondary mb-1">2. Destination</span>
             <select value={destinationId} onChange={event => setDestinationId(Number(event.target.value))} className={transferInputClass}>
               {[
-                { id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' },
+                { id: 1, label: 'Hébergement' }, { id: 2, label: 'Alcool & Rooftop' }, { id: 3, label: 'Bar' },
                 { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
                 { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' },
               ].filter(location => location.id !== sourceId).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
@@ -1843,7 +1843,7 @@ export const StockTransfersModal: React.FC<{
                 setEditItemKey(first ? `${first.item_type}:${first.item_id}` : '');
                 if (editDestinationId === nextSource) setEditDestinationId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].find(locationId => locationId !== nextSource) || 1);
               }} className={transferInputClass}>
-                {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
+                {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Alcool & Rooftop' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
             </label>
             <div className="relative"><label className="block"><span className="block text-xs text-secondary mb-1">Article</span>
@@ -1869,7 +1869,7 @@ export const StockTransfersModal: React.FC<{
             <label className="block"><span className="block text-xs text-secondary mb-1">Destination</span>
               <select value={editDestinationId} onChange={event => setEditDestinationId(Number(event.target.value))} className={transferInputClass}>
                 {[
-                  { id: 1, label: 'Hébergement' }, { id: 2, label: 'Quintana SKY' }, { id: 3, label: 'Bar' },
+                  { id: 1, label: 'Hébergement' }, { id: 2, label: 'Alcool & Rooftop' }, { id: 3, label: 'Bar' },
                   { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
                 { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' },
                 ].filter(location => location.id !== Number(transferToEdit.source_location_id)).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
@@ -2131,7 +2131,7 @@ const StockCentralDeleteModal: React.FC<{
         <div><p className="text-muted text-xs uppercase tracking-wide">Dépôt principal</p><h3 className="text-primary text-lg font-bold">Retirer cet article ?</h3><p className="text-secondary text-sm mt-1">{item.nom} · {item.depot_nom}</p></div>
         <button type="button" onClick={onClose} className="text-muted hover:text-primary"><X size={20} /></button>
       </div>
-      <p className="text-muted text-sm">L’article sera retiré de ce dépôt. Son catalogue dans le Bar ou Quintana SKY ne sera pas supprimé.</p>
+      <p className="text-muted text-sm">L’article sera retiré de ce dépôt. Son catalogue dans le Bar ou Alcool & Rooftop ne sera pas supprimé.</p>
       <div className="flex gap-3 pt-3 border-t border-base">
         <button type="button" onClick={onClose} disabled={deleting} className="flex-1 px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-muted">Annuler</button>
         <button type="button" onClick={remove} disabled={deleting} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-danger text-white font-medium disabled:opacity-50">
@@ -2535,7 +2535,7 @@ const StockPage: React.FC = () => {
             <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-muted">{selectedCentralItemCount === 0 ? 'Aucun article dans ce dépôt principal.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
               <tr key={`${item.item_type}:${item.item_id}:${item.depot_location_id}`} className="border-t border-base">
                 <td className="p-3 text-secondary">{item.depot_nom}</td><td className="p-3 text-primary font-medium">{item.nom}</td>
-                <td className="p-3 text-secondary">{item.depot_nom || (Number(item.depot_location_id) === 6 ? 'Service Bar' : 'Quintana SKY')}</td>
+                <td className="p-3 text-secondary">{item.depot_nom || (Number(item.depot_location_id) === 6 ? 'Service Bar' : 'Alcool & Rooftop')}</td>
                 <td className="p-3 text-right font-semibold">{formatQty(Number(item.quantite))} {item.unite || ''}</td>
                 <td className="p-3">
                   <div className="flex items-center justify-end gap-1">

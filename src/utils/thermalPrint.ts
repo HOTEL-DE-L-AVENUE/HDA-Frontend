@@ -206,9 +206,9 @@ export const printOrderInvoice = (invoice: ThermalOrderInvoice, target?: Window 
   );
 };
 
-export const printOrderReceipt = (receipt: ThermalOrderReceipt) => {
+export const printOrderReceipt = (receipt: ThermalOrderReceipt, target?: Window | null) => {
   const moduleLabel = receipt.module === 'BAR' ? 'Bar & Lounge' : 'Restaurant';
-  return printThermal(`Reçu ${moduleLabel} — commande #${receipt.orderId}`, renderOrderReceipt(receipt));
+  return printThermal(`Reçu ${moduleLabel} — commande #${receipt.orderId}`, renderOrderReceipt(receipt), { target });
 };
 
 export const printOrderReceipts = (receipts: ThermalOrderReceipt[]) => {

@@ -233,7 +233,7 @@ export type RestaurantDailyReport = {
   reportDate: string;
   personnel: Record<string, string>;
   manual: Record<string, string>;
-  metrics: Record<string, number>;
+  metrics: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -390,6 +390,7 @@ export interface ProductHistoryItem {
   product_id: number;
   produit: string;
   categorie: string;
+  modes_paiement?: string;
   quantite_totale: number;
   montant_total: number;
   nb_commandes: number;
