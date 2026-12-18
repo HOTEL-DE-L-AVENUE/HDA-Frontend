@@ -522,7 +522,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div>
           <h3 className="text-sm font-semibold text-primary">{productionMode ? 'Ingrédients de fabrication' : 'Ingrédients du plat'}</h3>
-          <p className="text-xs text-muted">{productionMode ? 'Seuls les articles stockés dans le dépôt Production sont proposés comme ingrédients.' : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
+          <p className="text-xs text-muted">{productionMode ? 'Seuls les articles du dépôt Production sont proposés. À chaque fabrication, leur stock diminue selon la quantité par pièce multipliée par le nombre fabriqué.' : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
             </div>
             <Button
               variant="secondary"
