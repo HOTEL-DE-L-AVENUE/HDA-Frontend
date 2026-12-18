@@ -12,18 +12,14 @@ type Props = { orders: Order[]; stock: ReportStock[] };
 const personnelFields = [['gerante', 'Gérante'], ['hotesse', 'Hôtesses'], ['cuisine', 'Cuisine'], ['accueil', 'Accueil'], ['securite', 'Sécurité']] as const;
 
 export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
-  const ventes = orders.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut));
   const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
   const [personnel, setPersonnel] = useState({ gerante: 'Mme Malala', hotesse: '', cuisine: '', accueil: '', securite: '' });
   const [manual, setManual] = useState({ gratuit: '', depense: '', bouteille: '', pourboire: '' });
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingReport, setIsLoadingReport] = useState(false);
-  const [isLoadingPayments, setIsLoadingPayments] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [savedReportText, setSavedReportText] = useState('');
   const [copied, setCopied] = useState(false);
-  const [paymentHistory, setPaymentHistory] = useState<Array<{ montant: number; moyen_paiement: string | null }>>([]);
-  const [paymentHistoryError, setPaymentHistoryError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -40,36 +36,17 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     return () => { active = false; };
   }, [reportDate]);
 
-  useEffect(() => {
-    let active = true;
-    setIsLoadingPayments(true);
-    setPaymentHistoryError(null);
-    void restaurantService.getHistoryTotal(reportDate, reportDate)
-      .then((response) => {
-        if (!active) return;
-        if (!response.success) throw new Error(response.message || 'Impossible de charger les encaissements.');
-        setPaymentHistory(response.data?.paid_orders || []);
-      })
-      .catch((error) => {
-        if (!active) return;
-        console.error('Erreur chargement des encaissements pour le rapport:', error);
-        setPaymentHistory([]);
-        setPaymentHistoryError('Les encaissements du jour n’ont pas pu être chargés.');
-      })
-      .finally(() => {
-        if (active) setIsLoadingPayments(false);
-      });
-    return () => { active = false; };
-  }, [reportDate]);
-
   const metrics = useMemo(() => {
-    const ordersForDate = orders.filter((order) => String(order.created_at || '').slice(0, 10) === reportDate);
+    // This list excludes explicitly closed orders, not orders from prior dates.
+    const batchOrders = orders.filter((order) => order.statut !== 'ANNULEE' && order.statut !== 'ANNULEE');
+    const paymentHistory = batchOrders.flatMap((order) => (order.payments || []).map((payment) => ({
+      ...payment,
+      order_id: order.id,
+      location_type: order.location_type,
+    })));
     const isFreeLocation = (order: Order) => ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
-    const ventesForDate = ordersForDate.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut) && !isFreeLocation(order));
-    const freeLocationOrderIds = new Set([
-      ...orders.filter(isFreeLocation).map((order) => Number(order.id)),
-      ...paymentHistory.filter((payment) => ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(payment.location_type || '').trim().toUpperCase())).map((payment) => Number(payment.order_id)),
-    ]);
+    const sales = batchOrders.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut) && !isFreeLocation(order));
+    const freeLocationOrderIds = new Set(batchOrders.filter(isFreeLocation).map((order) => Number(order.id)));
     const isFreePayment = (payment: typeof paymentHistory[number]) =>
       String(payment.moyen_paiement || '').toUpperCase() === 'GRATUIT' || freeLocationOrderIds.has(Number(payment.order_id));
     const amountByPayment = (method: string) => paymentHistory
@@ -78,26 +55,26 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     const freeAmount = paymentHistory
       .filter(isFreePayment)
       .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
-    const unpaidOrders = ordersForDate.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut));
+    const unpaidOrders = batchOrders.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE', 'ANNULEE'].includes(order.statut));
     return {
       c1: amountByPayment('ESPECES'),
       mvola: amountByPayment('MVOLA'),
       tpe: amountByPayment('TPE'),
       orangeMoney: amountByPayment('ORANGE_MONEY'),
       gratuit: freeAmount,
-      tableOccupee: new Set(ventesForDate.map((order) => order.table_id).filter((table) => Number(table) > 0)).size,
+      tableOccupee: new Set(sales.map((order) => order.table_id).filter((table) => Number(table) > 0)).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.montant_total ?? 0), 0),
       credit: amountByPayment('CREDIT'),
-      bouteilles: ordersForDate.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + Number(item.quantite || 0), 0),
+      bouteilles: batchOrders.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + Number(item.quantite || 0), 0),
     };
-  }, [orders, paymentHistory, reportDate, stock]);
+  }, [orders, stock]);
 
   const buildReportText = () => [
     'RAPPORT JOURNALIER - RESTAURANT',
     `Date : ${new Date(`${reportDate}T00:00:00`).toLocaleDateString('fr-FR')}`,
     '', 'PERSONNEL PRESENT',
     `Gerante : ${personnel.gerante || '-'}`, `Hotesse : ${personnel.hotesse || '-'}`, `Cuisine : ${personnel.cuisine || '-'}`, `Accueil : ${personnel.accueil || '-'}`, `Securite : ${personnel.securite || '-'}`,
-    '', 'INDICATEURS DE LA JOURNEE',
+    '', 'INDICATEURS DE LA CAISSE OUVERTE',
     `C1 : ${formatCurrency(metrics.c1)}`, `Mvola : ${formatCurrency(metrics.mvola)}`, `TPE : ${formatCurrency(metrics.tpe)}`, `Orange Money : ${formatCurrency(metrics.orangeMoney)}`, `Gratuit : ${manual.gratuit || formatCurrency(metrics.gratuit)}`, `Tables occupees : ${metrics.tableOccupee}`, `NP : ${formatCurrency(metrics.np)}`, `Credit : ${formatCurrency(metrics.credit)}`, `Bouteilles : ${manual.bouteille || metrics.bouteilles}`, `Depense : ${manual.depense || '0'}`, `Pourboire : ${manual.pourboire || '0'}`,
   ].join('\n');
 
@@ -117,12 +94,11 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     <section className="space-y-4">
       <div className="print:hidden"><p className="text-[11px] uppercase tracking-[0.2em] text-accent font-semibold">Restaurant</p><h2 className="text-2xl font-bold text-primary">Rapports</h2></div>
       <div className="space-y-5 rounded-xl border border-base bg-surface p-5">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="text-lg font-semibold text-primary">Rapport journalier — Restaurant</h3><p className="text-xs text-muted">Personnel, caisse et activités de la journée.</p></div><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></div>
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="text-lg font-semibold text-primary">Rapport de caisse ? Restaurant</h3><p className="text-xs text-muted">Encaissements cumul?s depuis la derni?re cl?ture de caisse.</p></div><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">{personnelFields.map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
-        <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la journée</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}{([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
-        {paymentHistoryError && <p role="alert" className="text-sm text-red-400">{paymentHistoryError}</p>}
-        {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
-        <div className="flex flex-col gap-3 border-t border-base pt-4 print:hidden sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-primary">Actions du rapport</p><p className="text-xs text-muted">Enregistrez vos modifications ou préparez une version papier.</p></div><div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport || isLoadingPayments || Boolean(paymentHistoryError)} aria-label="Enregistrer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-accent/20 transition-all hover:-translate-y-0.5 hover:shadow-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"><Save size={17} aria-hidden="true" /> {isSaving ? 'Enregistrement en cours…' : 'Enregistrer le rapport'}</button><button type="button" onClick={() => printThermalText('Rapport Restaurant', buildReportText())} disabled={isLoadingPayments || Boolean(paymentHistoryError)} aria-label="Imprimer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"><Printer size={17} aria-hidden="true" /> Imprimer le rapport</button></div></div>
+        <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}{([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
+                {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
+        <div className="flex flex-col gap-3 border-t border-base pt-4 print:hidden sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-primary">Actions du rapport</p><p className="text-xs text-muted">Enregistrez vos modifications ou préparez une version papier.</p></div><div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} aria-label="Enregistrer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-accent/20 transition-all hover:-translate-y-0.5 hover:shadow-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"><Save size={17} aria-hidden="true" /> {isSaving ? 'Enregistrement en cours…' : 'Enregistrer le rapport'}</button><button type="button" onClick={() => printThermalText('Rapport Restaurant', buildReportText())}  aria-label="Imprimer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"><Printer size={17} aria-hidden="true" /> Imprimer le rapport</button></div></div>
         {savedReportText && <div className="space-y-2 print:hidden"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold text-primary">Rapport texte copiable</h4><button type="button" className="action secondary" onClick={() => void navigator.clipboard.writeText(savedReportText).then(() => setCopied(true))}><Clipboard size={15} /> {copied ? 'Copié' : 'Copier'}</button></div><textarea readOnly value={savedReportText} aria-label="Rapport Restaurant généré" className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 text-sm leading-6 text-primary outline-none" /></div>}
       </div>
     </section>

@@ -199,7 +199,7 @@ export const RestaurantPage: React.FC = () => {
   const fetchTables = useCallback(async () => {
     const requestVersion = ++tablesRequestVersion.current;
     try {
-      const res = await restaurantService.getTables();
+      const res = await restaurantService.getTables({ limit: 100 });
       if (requestVersion !== tablesRequestVersion.current) return false;
       if (res.success && Array.isArray(res.data)) {
         setTables(buildRestaurantTables(res.data));

@@ -605,7 +605,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       ? 'Transactions Hébergement'
       : isHotel
         ? 'Transactions Hôtel'
-        : 'Transactions Quintana SKY';
+        : isRestaurant
+          ? 'Transactions Restaurant'
+          : 'Transactions Quintana SKY';
 
   useEffect(() => {
     if (!isBackendCaisse) return;
@@ -1486,7 +1488,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                     <p className="text-white font-medium text-sm">
                       Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : isBar ? 'Client : ' : ''}{order.client || 'Client anonyme'}
                     </p>
-                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : 'Vente Quintana SKY'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
+                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : isRestaurant ? 'Vente Restaurant' : 'Vente Quintana SKY'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleDateString('fr-FR')}` : ''}</p>
                     {isPaidOrder(order) && getOrderPaymentDetails(order) && <p className="mt-1 text-xs text-slate-400">Paiement : {getOrderPaymentDetails(order)}</p>}
                   </div>
                 </div>

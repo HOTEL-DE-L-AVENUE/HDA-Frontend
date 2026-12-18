@@ -14,7 +14,7 @@ import type { MonthlyProductSalesItem } from '../types/monthlySales';
 
 // ==================== TABLES ====================
 
-export const getTables = (params?: { statut?: string; capacite_min?: number }) =>
+export const getTables = (params?: { statut?: string; capacite_min?: number; page?: number; limit?: number }) =>
   api.get<ApiResponse<Table[]>>('/api/restaurant/tables', { params }).then(res => res.data);
 
 export const getTableById = (id: number) =>

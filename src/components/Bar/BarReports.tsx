@@ -28,17 +28,6 @@ const getTodayDateString = () => {
   return `${year}-${month}-${day}`;
 };
 
-const isSameDay = (dateStr?: string, targetDate?: string) => {
-  if (!dateStr || !targetDate) return false;
-  if (dateStr.slice(0, 10) === targetDate) return true;
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return false;
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}` === targetDate;
-};
-
 const getEffectivePayments = (order: BarCommande) => {
   if (order.payments && order.payments.length > 0) {
     return order.payments.filter((payment) =>
@@ -57,9 +46,9 @@ const getEffectivePayments = (order: BarCommande) => {
 
 export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
   const [reportDate, setReportDate] = useState(getTodayDateString);
-  const commandesDuJour = useMemo(() => commandes.filter((commande) => {
-    return isSameDay(commande.created_at, reportDate);
-  }), [commandes, reportDate]);
+  // Bar orders returned here are from the active cashier batch. The batch
+  // stays open across midnight and resets only when the cashier closes it.
+  const commandesDuJour = commandes;
   const [personnel, setPersonnel] = useState(defaultPersonnel);
   const [manual, setManual] = useState(defaultManual);
   const [isSaving, setIsSaving] = useState(false);
@@ -91,8 +80,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
 
   const metrics = useMemo(() => {
     const ordersForDate = commandesDuJour;
-    const paymentsForDate = commandes.flatMap((order) => getEffectivePayments(order)
-      .filter((payment) => isSameDay(payment.date_paiement || order.created_at, reportDate))
+    const paymentsForDate = commandesDuJour.flatMap((order) => getEffectivePayments(order)
       .map((payment) => ({ order, payment })));
     const gratuitOrderIds = new Set(paymentsForDate
       .filter(({ order, payment }) => {
@@ -134,7 +122,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       credit: amountByPayment('CREDIT'),
       bouteilles: ordersForDate.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + item.quantite, 0),
     };
-  }, [commandes, commandesDuJour, reportDate, stock]);
+  }, [commandesDuJour, stock]);
 
   const saveReport = async () => {
     setIsSaving(true);
@@ -163,7 +151,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     `Accueil : ${personnel.accueil || '-'}`,
     `Securite : ${personnel.securite || '-'}`,
     '',
-    'INDICATEURS DE LA JOURNEE',
+    'INDICATEURS DE LA CAISSE OUVERTE',
     `C1 : ${formatCurrency(metrics.c1)}`,
     `Mvola : ${formatCurrency(metrics.mvola)}`,
     `TPE : ${formatCurrency(metrics.tpe)}`,
@@ -207,13 +195,13 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       </div>
       <div className="space-y-5 rounded-xl border border-base bg-surface p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div><h3 className="text-lg font-semibold text-primary">Rapport journalier — Le point d’exclamation bar</h3><p className="text-xs text-muted">Personnel, caisse et activités de la journée.</p></div>
+          <div><h3 className="text-lg font-semibold text-primary">Rapport de caisse ? Le point d?exclamation bar</h3><p className="text-xs text-muted">Encaissements cumul?s depuis la derni?re cl?ture de caisse.</p></div>
           <input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
         </div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">
           {([['gerante', 'Gérante'], ['hotesse', 'Hôtesses'], ['cuisine', 'Cuisine'], ['accueil', 'Accueil'], ['securite', 'Sécurité']] as const).map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
         </div></div>
-        <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la journée</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}
           {([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
         </div></div>
