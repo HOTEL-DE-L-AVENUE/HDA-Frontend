@@ -89,6 +89,9 @@ export function canAccessModule(
   // 1. Admin : accès total
   if (role === 'admin') return true;
 
+  // Tout utilisateur authentifie peut consulter le menu et creer une commande Restaurant.
+  if (moduleId === 'restaurant') return true;
+
   // Le rôle Cuisine est lui-même l'autorisation d'accès à la file cuisine.
   // L'ancien tableau de modules du compte ne doit pas bloquer cette route.
   if (role === 'cuisine') return moduleId === 'restaurant' || moduleId === 'bar';
