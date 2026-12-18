@@ -252,7 +252,7 @@ export const RestaurantPage: React.FC = () => {
     const stockRequest = userIsServer || userIsCashier
       ? Promise.resolve([])
       : restaurantService.getStocks();
-    const [productsRes, menuRes, categoriesRes, stockRes, barProducts, alcoholProducts] = await Promise.all([
+    const [productsResult, menuResult, categoriesResult, stockResult, barProductsResult, alcoholProductsResult] = await Promise.allSettled([
       // Charger aussi les produits inactifs pour qu'ils restent visibles dans la gestion du menu.
       // Les écrans de commande filtrent eux-mêmes les produits actifs.
       restaurantService.getProducts(),
@@ -263,9 +263,25 @@ export const RestaurantPage: React.FC = () => {
       alcoholService.getAlcoholProducts(),
     ]);
     if (requestVersion !== catalogRequestVersion.current) return;
-    setProducts(productsRes.success && Array.isArray(productsRes.data) ? productsRes.data as Product[] : []);
-    setOrderMenuProducts(menuRes.success && Array.isArray(menuRes.data) ? menuRes.data as Product[] : []);
-    setCategories(categoriesRes.success && Array.isArray(categoriesRes.data) ? categoriesRes.data as Category[] : []);
+    // A caisse restaurant may not have permission to read the Bar/Alcool
+    // catalogues. Their failure must not prevent the Restaurant menu from loading.
+    const productsRes = productsResult.status === 'fulfilled' ? productsResult.value : null;
+    const menuRes = menuResult.status === 'fulfilled' ? menuResult.value : null;
+    const categoriesRes = categoriesResult.status === 'fulfilled' ? categoriesResult.value : null;
+    const stockRes = stockResult.status === 'fulfilled' ? stockResult.value : [];
+    const barProducts = barProductsResult.status === 'fulfilled' ? barProductsResult.value : [];
+    const alcoholProducts = alcoholProductsResult.status === 'fulfilled' ? alcoholProductsResult.value : [];
+    const restaurantProducts = productsRes?.success && Array.isArray(productsRes.data)
+      ? productsRes.data as Product[]
+      : menuRes?.success && Array.isArray(menuRes.data)
+        ? menuRes.data as Product[]
+        : [];
+    const orderProducts = menuRes?.success && Array.isArray(menuRes.data)
+      ? menuRes.data as Product[]
+      : restaurantProducts.filter((product) => Number(product.actif) === 1);
+    setProducts(restaurantProducts);
+    setOrderMenuProducts(orderProducts);
+    setCategories(categoriesRes?.success && Array.isArray(categoriesRes.data) ? categoriesRes.data as Category[] : []);
     const stockData = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: Array<{ quantite: number; unite?: string }> }).data;
     setRestaurantStock(Array.isArray(stockData) ? stockData : []);
     const barData = Array.isArray(barProducts) ? barProducts : (barProducts as { data?: BarProduct[] }).data;
