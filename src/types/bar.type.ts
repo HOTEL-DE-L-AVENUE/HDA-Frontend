@@ -37,12 +37,14 @@ export type BarPaymentMethod =
 export interface BarPaymentAllocation {
   moyen_paiement: BarPaymentMethod;
   montant: number;
+  credit_person?: string;
 }
 
 export interface BarOrderPayment {
   id: number;
   order_id: number;
   moyen_paiement: BarPaymentMethod;
+  credit_person?: string | null;
   montant: number;
   date_paiement?: string;
   created_by?: number | null;

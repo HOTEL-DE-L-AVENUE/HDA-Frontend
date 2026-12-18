@@ -26,6 +26,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
   const [orderPayments, setOrderPayments] = useState<RestaurantHistoryPayment[]>([]);
   const [selectedPaymentId, setSelectedPaymentId] = useState<number | null>(null);
   const [correctionMethod, setCorrectionMethod] = useState('ESPECES');
+  const [correctionCreditPerson, setCorrectionCreditPerson] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [isLoadingPayments, setIsLoadingPayments] = useState(false);
@@ -53,6 +54,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
       setOrderPayments(editable);
       setSelectedPaymentId(editable[0].payment_id);
       setCorrectionMethod(editable[0].moyen_paiement || 'ESPECES');
+      setCorrectionCreditPerson('');
       setCorrectionReason('');
       setCorrectionOrderId(orderId);
     } catch (loadError) {
@@ -72,6 +74,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
       const response = await restaurantService.correctPayment(selectedPayment.payment_id, {
         moyen_paiement: correctionMethod,
         motif: correctionReason,
+        credit_person: correctionCreditPerson,
       });
       if (!response.success) throw new Error(response.message || 'La correction n’a pas été confirmée.');
       setCorrectionOrderId(null);
@@ -186,6 +189,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
               const payment = orderPayments.find((item) => item.payment_id === Number(event.target.value));
               setSelectedPaymentId(payment?.payment_id ?? null);
               setCorrectionMethod(payment?.moyen_paiement || 'ESPECES');
+              setCorrectionCreditPerson('');
             }} options={orderPayments.map((payment) => ({ value: String(payment.payment_id), label: `#${payment.payment_id} · ${formatCurrency(payment.montant)} · ${payment.moyen_paiement || 'Mode inconnu'}` }))} />
           )}
           {selectedPayment && <p className="text-sm text-secondary">Montant conservé : {formatCurrency(selectedPayment.montant)}.</p>}
@@ -193,9 +197,10 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
             { value: 'ESPECES', label: 'Espèces' }, { value: 'TPE', label: 'TPE' }, { value: 'MVOLA', label: 'MVola' },
             { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'GRATUIT', label: 'Gratuit' },
           ]} />}
+          {selectedPayment && correctionMethod === 'CREDIT' && <label className="block text-xs text-secondary"><span className="mb-1 block font-medium">Nom de la personne à crédit *</span><input type="text" maxLength={255} value={correctionCreditPerson} onChange={(event) => setCorrectionCreditPerson(event.target.value)} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>}
           {selectedPayment && <label className="block text-xs text-secondary"><span className="mb-1 block font-medium">Motif obligatoire</span><textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} maxLength={500} rows={3} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>}
           {correctionError && <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{correctionError}</p>}
-          {!isLoadingPayments && <div className="flex gap-3"><Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setCorrectionOrderId(null)} className="flex-1">Annuler</Button><Button type="button" disabled={isCorrecting || !selectedPayment || !correctionReason.trim() || correctionMethod === selectedPayment.moyen_paiement} onClick={() => void submitPaymentCorrection()} className="flex-1">{isCorrecting ? 'Enregistrement...' : 'Confirmer'}</Button></div>}
+          {!isLoadingPayments && <div className="flex gap-3"><Button type="button" variant="secondary" disabled={isCorrecting} onClick={() => setCorrectionOrderId(null)} className="flex-1">Annuler</Button><Button type="button" disabled={isCorrecting || !selectedPayment || !correctionReason.trim() || correctionMethod === selectedPayment.moyen_paiement || (correctionMethod === 'CREDIT' && !correctionCreditPerson.trim())} onClick={() => void submitPaymentCorrection()} className="flex-1">{isCorrecting ? 'Enregistrement...' : 'Confirmer'}</Button></div>}
         </div>
       </Modal>
     </div>

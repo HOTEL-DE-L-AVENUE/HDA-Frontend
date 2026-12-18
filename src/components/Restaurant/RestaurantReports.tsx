@@ -43,6 +43,8 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       ...payment,
       order_id: order.id,
       location_type: order.location_type,
+      table_numero: order.table?.numero || order.table_numero || null,
+      date_paiement: payment.date_paiement || order.paid_at || order.created_at,
     })));
     const isFreeLocation = (order: Order) => ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
     const sales = batchOrders.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut) && !isFreeLocation(order));
@@ -56,6 +58,15 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       .filter(isFreePayment)
       .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
     const unpaidOrders = batchOrders.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE', 'ANNULEE'].includes(order.statut));
+    const creditDetails = paymentHistory
+      .filter((payment) => !isFreePayment(payment) && String(payment.moyen_paiement || '').toUpperCase() === 'CREDIT' && Number(payment.montant) > 0)
+      .map((payment) => ({
+        orderId: payment.order_id,
+        person: payment.credit_person?.trim() || 'Nom non renseigné',
+        table: payment.table_numero,
+        date: payment.date_paiement,
+        amount: Number(payment.montant || 0),
+      }));
     return {
       c1: amountByPayment('ESPECES'),
       mvola: amountByPayment('MVOLA'),
@@ -65,6 +76,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       tableOccupee: new Set(sales.map((order) => order.table_id).filter((table) => Number(table) > 0)).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.montant_total ?? 0), 0),
       credit: amountByPayment('CREDIT'),
+      creditDetails,
       bouteilles: batchOrders.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + Number(item.quantite || 0), 0),
     };
   }, [orders, stock]);
@@ -75,7 +87,12 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     '', 'PERSONNEL PRESENT',
     `Gerante : ${personnel.gerante || '-'}`, `Hotesse : ${personnel.hotesse || '-'}`, `Cuisine : ${personnel.cuisine || '-'}`, `Accueil : ${personnel.accueil || '-'}`, `Securite : ${personnel.securite || '-'}`,
     '', 'INDICATEURS DE LA CAISSE OUVERTE',
-    `C1 : ${formatCurrency(metrics.c1)}`, `Mvola : ${formatCurrency(metrics.mvola)}`, `TPE : ${formatCurrency(metrics.tpe)}`, `Orange Money : ${formatCurrency(metrics.orangeMoney)}`, `Gratuit : ${manual.gratuit || formatCurrency(metrics.gratuit)}`, `Tables occupees : ${metrics.tableOccupee}`, `NP : ${formatCurrency(metrics.np)}`, `Credit : ${formatCurrency(metrics.credit)}`, `Bouteilles : ${manual.bouteille || metrics.bouteilles}`, `Depense : ${manual.depense || '0'}`, `Pourboire : ${manual.pourboire || '0'}`,
+    `C1 : ${formatCurrency(metrics.c1)}`, `Mvola : ${formatCurrency(metrics.mvola)}`, `TPE : ${formatCurrency(metrics.tpe)}`, `Orange Money : ${formatCurrency(metrics.orangeMoney)}`, `Gratuit : ${manual.gratuit || formatCurrency(metrics.gratuit)}`, `Tables occupees : ${metrics.tableOccupee}`, `NP : ${formatCurrency(metrics.np)}`, `Credit : ${formatCurrency(metrics.credit)}`,
+    '', 'DETAIL DES CREDITS',
+    ...(metrics.creditDetails.length
+      ? metrics.creditDetails.map((payment, index) => `${index + 1} - ${payment.person} · Commande #${payment.orderId}${payment.table ? ` · Table ${payment.table}` : ''} · ${payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : '-'} : ${formatCurrency(payment.amount)}`)
+      : ['Aucun paiement à crédit']),
+    `Bouteilles : ${manual.bouteille || metrics.bouteilles}`, `Depense : ${manual.depense || '0'}`, `Pourboire : ${manual.pourboire || '0'}`,
   ].join('\n');
 
   const saveReport = async () => {
@@ -97,6 +114,10 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="text-lg font-semibold text-primary">Rapport de caisse ? Restaurant</h3><p className="text-xs text-muted">Encaissements cumul?s depuis la derni?re cl?ture de caisse.</p></div><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">{personnelFields.map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
         <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}{([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
+        <div className="rounded-lg border border-base bg-surface-2 p-4">
+          <h4 className="mb-3 font-semibold text-primary">Détail des paiements à crédit</h4>
+          {metrics.creditDetails.length > 0 ? <div className="space-y-2">{metrics.creditDetails.map((payment, index) => <div key={`${payment.orderId}-${index}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-base/60 pb-2 text-sm"><span className="text-secondary">{payment.person} · Commande #{payment.orderId}{payment.table ? ` · Table ${payment.table}` : ''} · {payment.date ? new Date(payment.date).toLocaleDateString('fr-FR') : 'Date inconnue'}</span><strong className="text-accent">{formatCurrency(payment.amount)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucun paiement à crédit.</p>}
+        </div>
                 {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
         <div className="flex flex-col gap-3 border-t border-base pt-4 print:hidden sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-primary">Actions du rapport</p><p className="text-xs text-muted">Enregistrez vos modifications ou préparez une version papier.</p></div><div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} aria-label="Enregistrer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-accent/20 transition-all hover:-translate-y-0.5 hover:shadow-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"><Save size={17} aria-hidden="true" /> {isSaving ? 'Enregistrement en cours…' : 'Enregistrer le rapport'}</button><button type="button" onClick={() => printThermalText('Rapport Restaurant', buildReportText())}  aria-label="Imprimer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"><Printer size={17} aria-hidden="true" /> Imprimer le rapport</button></div></div>
         {savedReportText && <div className="space-y-2 print:hidden"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold text-primary">Rapport texte copiable</h4><button type="button" className="action secondary" onClick={() => void navigator.clipboard.writeText(savedReportText).then(() => setCopied(true))}><Clipboard size={15} /> {copied ? 'Copié' : 'Copier'}</button></div><textarea readOnly value={savedReportText} aria-label="Rapport Restaurant généré" className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 text-sm leading-6 text-primary outline-none" /></div>}
