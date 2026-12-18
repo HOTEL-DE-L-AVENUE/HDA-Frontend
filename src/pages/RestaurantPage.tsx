@@ -725,7 +725,7 @@ export const RestaurantPage: React.FC = () => {
       terminal: 'RESTAURANT-CAISSE',
       paymentMethod: paymentSummary,
       items: (order.items || []).map((item) => ({
-        name: item.product_nom || item.product?.nom || products.find((product) => product.id === item.product_id)?.nom || `Article #${item.product_id}`,
+        name: `${item.product_nom || item.product?.nom || products.find((product) => product.id === item.product_id)?.nom || `Article #${item.product_id}`}${item.cuisson ? ` (${item.cuisson})` : ''}`,
         quantity: Number(item.quantite) || 0,
         unitPrice: Number(item.prix_unitaire) || 0,
       })),

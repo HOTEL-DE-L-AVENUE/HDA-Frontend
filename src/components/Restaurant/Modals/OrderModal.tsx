@@ -135,8 +135,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [selectedProductForCooking, setSelectedProductForCooking] = useState<Product | null>(null);
   const [showPastaChoiceModal, setShowPastaChoiceModal] = useState(false);
   const [selectedProductForPasta, setSelectedProductForPasta] = useState<Product | null>(null);
-  const [selectedPasta, setSelectedPasta] = useState('');
-  const [selectedPastaSauce, setSelectedPastaSauce] = useState('');
+  const [selectedPasta, setSelectedPasta] = useState<string[]>([]);
+  const [selectedPastaSauce, setSelectedPastaSauce] = useState<string[]>([]);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const draftKeyRef = useRef<string | null>(null);
@@ -217,8 +217,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setSelectedProductForCooking(null);
     setShowPastaChoiceModal(false);
     setSelectedProductForPasta(null);
-    setSelectedPasta('');
-    setSelectedPastaSauce('');
+    setSelectedPasta([]);
+    setSelectedPastaSauce([]);
   }, [isOpen, orderToEdit, initialTableId, initialLocation, currentUserId]);
 
   useEffect(() => {
@@ -360,8 +360,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     const category = product.category_nom || product.category?.nom || categories.find((entry) => entry.id === product.category_id)?.nom || '';
     if (category.trim().toLocaleLowerCase('fr-FR') === 'duo del pasta') {
       setSelectedProductForPasta(product);
-      setSelectedPasta('');
-      setSelectedPastaSauce('');
+      setSelectedPasta([]);
+      setSelectedPastaSauce([]);
       setShowPastaChoiceModal(true);
       return;
     }
@@ -375,14 +375,24 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const closePastaChoiceModal = () => {
     setShowPastaChoiceModal(false);
     setSelectedProductForPasta(null);
-    setSelectedPasta('');
-    setSelectedPastaSauce('');
+    setSelectedPasta([]);
+    setSelectedPastaSauce([]);
   };
   const confirmPastaChoice = () => {
-    if (!selectedProductForPasta || !selectedPasta || !selectedPastaSauce) return;
-    addProductToOrder(selectedProductForPasta, `Pâte: ${selectedPasta}, Sauce: ${selectedPastaSauce}`);
+    if (!selectedProductForPasta || selectedPasta.length !== 2 || selectedPastaSauce.length !== 2) return;
+    addProductToOrder(selectedProductForPasta, `Pâtes: ${selectedPasta.join(' + ')} | Sauces: ${selectedPastaSauce.join(' + ')}`);
     closePastaChoiceModal();
   };
+  const togglePastaChoice = (pasta: string) => setSelectedPasta((current) => (
+    current.includes(pasta)
+      ? current.filter((choice) => choice !== pasta)
+      : current.length < 2 ? [...current, pasta] : current
+  ));
+  const togglePastaSauceChoice = (sauce: string) => setSelectedPastaSauce((current) => (
+    current.includes(sauce)
+      ? current.filter((choice) => choice !== sauce)
+      : current.length < 2 ? [...current, sauce] : current
+  ));
   const handleUpdateItemQuantity = (index: number, delta: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.flatMap((item, itemIndex) => { if (itemIndex !== index) return [item]; const quantity = item.quantite + delta; return quantity > 0 ? [{ ...item, quantite: quantity }] : []; })));
   const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index ? { ...item, quantite: Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1 } : item)));
   const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index
@@ -634,7 +644,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <div className="duo-pasta-intro-copy">
               <span>PERSONNALISATION</span>
               <strong>{selectedProductForPasta.nom}</strong>
-              <p>Choisissez une pâte et une sauce pour cette commande.</p>
+              <p>Choisissez deux pâtes et deux sauces pour cette commande.</p>
             </div>
             <div className="duo-pasta-intro-price">{formatCurrency(selectedProductForPasta.prix_vente)}</div>
           </div>
@@ -645,21 +655,22 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                 <span className="duo-pasta-step-number">01</span>
                 <div>
                   <h3 id="duo-pasta-types-heading">Choix des pâtes</h3>
-                  <p>Une sélection obligatoire</p>
+                  <p>Choisissez 2 pâtes</p>
                 </div>
-                <span className={`duo-pasta-step-status ${selectedPasta ? 'is-selected' : ''}`}>{selectedPasta ? 'Choisi' : 'Requis'}</span>
+                <span className={`duo-pasta-step-status ${selectedPasta.length === 2 ? 'is-selected' : ''}`}>{selectedPasta.length}/2</span>
               </div>
               <div className="duo-pasta-options">
                 {PASTA_TYPES.map((pasta) => (
                   <button
                     key={pasta}
                     type="button"
-                    aria-pressed={selectedPasta === pasta}
-                    onClick={() => setSelectedPasta(pasta)}
-                    className={`duo-pasta-option ${selectedPasta === pasta ? 'is-selected' : ''}`}
+                    aria-pressed={selectedPasta.includes(pasta)}
+                    disabled={selectedPasta.length === 2 && !selectedPasta.includes(pasta)}
+                    onClick={() => togglePastaChoice(pasta)}
+                    className={`duo-pasta-option ${selectedPasta.includes(pasta) ? 'is-selected' : ''}`}
                   >
                     <span>{pasta}</span>
-                    {selectedPasta === pasta && <Check size={16} aria-hidden="true" />}
+                    {selectedPasta.includes(pasta) && <Check size={16} aria-hidden="true" />}
                   </button>
                 ))}
               </div>
@@ -670,21 +681,22 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                 <span className="duo-pasta-step-number">02</span>
                 <div>
                   <h3 id="duo-pasta-sauces-heading">Choix de la sauce</h3>
-                  <p>Une sélection obligatoire</p>
+                  <p>Choisissez 2 sauces</p>
                 </div>
-                <span className={`duo-pasta-step-status ${selectedPastaSauce ? 'is-selected' : ''}`}>{selectedPastaSauce ? 'Choisi' : 'Requis'}</span>
+                <span className={`duo-pasta-step-status ${selectedPastaSauce.length === 2 ? 'is-selected' : ''}`}>{selectedPastaSauce.length}/2</span>
               </div>
               <div className="duo-pasta-options">
                 {PASTA_SAUCES.map((sauce) => (
                   <button
                     key={sauce}
                     type="button"
-                    aria-pressed={selectedPastaSauce === sauce}
-                    onClick={() => setSelectedPastaSauce(sauce)}
-                    className={`duo-pasta-option ${selectedPastaSauce === sauce ? 'is-selected' : ''}`}
+                    aria-pressed={selectedPastaSauce.includes(sauce)}
+                    disabled={selectedPastaSauce.length === 2 && !selectedPastaSauce.includes(sauce)}
+                    onClick={() => togglePastaSauceChoice(sauce)}
+                    className={`duo-pasta-option ${selectedPastaSauce.includes(sauce) ? 'is-selected' : ''}`}
                   >
                     <span>{sauce}</span>
-                    {selectedPastaSauce === sauce && <Check size={16} aria-hidden="true" />}
+                    {selectedPastaSauce.includes(sauce) && <Check size={16} aria-hidden="true" />}
                   </button>
                 ))}
               </div>
@@ -693,13 +705,13 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
 
           <div className="duo-pasta-modal-footer">
             <p className="duo-pasta-selection-summary">
-              {selectedPasta && selectedPastaSauce
-                ? <><Check size={15} aria-hidden="true" /> {selectedPasta} · {selectedPastaSauce}</>
-                : 'Sélectionnez une pâte et une sauce pour continuer.'}
+              {selectedPasta.length === 2 && selectedPastaSauce.length === 2
+                ? <><Check size={15} aria-hidden="true" /> {selectedPasta.join(' + ')} · {selectedPastaSauce.join(' + ')}</>
+                : `Choisissez 2 pâtes et 2 sauces (${selectedPasta.length}/2 · ${selectedPastaSauce.length}/2).`}
             </p>
             <div className="duo-pasta-modal-actions">
               <Button type="button" variant="secondary" onClick={closePastaChoiceModal}>Annuler</Button>
-              <Button type="button" onClick={confirmPastaChoice} disabled={!selectedPasta || !selectedPastaSauce}>
+              <Button type="button" onClick={confirmPastaChoice} disabled={selectedPasta.length !== 2 || selectedPastaSauce.length !== 2}>
                 <Plus size={16} /> Ajouter à la commande
               </Button>
             </div>

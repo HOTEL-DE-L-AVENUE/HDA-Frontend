@@ -472,7 +472,7 @@ interface CaisseManagerProps {
     moyen_paiement?: string;
     montant_paye?: number;
     solde_restant?: number;
-    items?: Array<{ nom?: string; product_nom?: string; quantite: number; prix?: number; prix_unitaire?: number }>;
+    items?: Array<{ nom?: string; product_nom?: string; quantite: number; prix?: number; prix_unitaire?: number; cuisson?: string | null }>;
   }>;
   allOrders?: Array<{
     id: number;
@@ -492,7 +492,7 @@ interface CaisseManagerProps {
     montant_paye?: number;
     solde_restant?: number;
     created_at?: string;
-    items?: Array<{ nom?: string; quantite: number; prix?: number; categorie?: string }>;
+    items?: Array<{ nom?: string; quantite: number; prix?: number; categorie?: string; cuisson?: string | null }>;
   }>;
   onEncaisserCommande?: (orderId: number, payment?: string | BarPaymentAllocation[]) => Promise<void> | void;
   onInvoiceOrder?: (orderId: number) => void;
@@ -924,7 +924,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       terminal,
       paymentMethod: order.moyen_paiement,
       items: (order.items || []).map((item) => ({
-        name: item.nom || 'Article',
+        name: `${item.nom || 'Article'}${item.cuisson ? ` (${item.cuisson})` : ''}`,
         quantity: Number(item.quantite) || 0,
         unitPrice: Number(item.prix) || 0,
       })),
@@ -1022,7 +1022,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       terminal,
       paymentMethod: order.moyen_paiement,
       items: (order.items || []).map((item: any) => ({
-        name: item.nom || item.product_nom || 'Article',
+        name: `${item.nom || item.product_nom || 'Article'}${item.cuisson ? ` (${item.cuisson})` : ''}`,
         quantity: Number(item.quantite) || 0,
         unitPrice: Number(item.prix_unitaire ?? item.prix ?? 0),
       })),
