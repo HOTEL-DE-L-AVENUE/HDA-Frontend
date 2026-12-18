@@ -1945,7 +1945,7 @@ const StockCentralArticleEditModal: React.FC<{
     if (invalid || saving || !details) return;
     setSaving(true);
     try {
-      await stockService.updateOverviewItem(details.cle, {
+      const metadata = {
         seuil_minimum: minimum,
         seuil_maximum: maximum,
         unite: unite.trim(),
@@ -1954,8 +1954,13 @@ const StockCentralArticleEditModal: React.FC<{
         prix_achat: purchase,
         ...(item.item_type !== 'INGREDIENT' ? { prix_vente: sale } : {}),
         description: description.trim(),
-      });
-      await stockService.updateCentralDepotItem(item, qty, { motif: 'Modification de l’article' });
+      };
+      if (item.item_type === 'BAR_PRODUCT') {
+        await stockService.updateCentralDepotItem(item, qty, { ...metadata, motif: 'Modification article' });
+      } else {
+        await stockService.updateOverviewItem(details.cle, metadata);
+        await stockService.updateCentralDepotItem(item, qty, { motif: 'Modification article' });
+      }
       toast.success(`Article « ${nom.trim()} » modifié`);
       onSaved();
     } catch (error) {
