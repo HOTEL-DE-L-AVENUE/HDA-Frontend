@@ -92,8 +92,8 @@ export interface DailyFridgeInventoryItem {
   nom: string;
   unite: string | null;
   stock_theorique: number;
-  ventes_jour: number;
-  transferts_jour: number;
+  ventes_depuis_comptage: number;
+  transferts_depuis_comptage: number;
   reste_prevu: number;
 }
 
@@ -268,8 +268,8 @@ export const stockService = {
     }>(response);
   },
 
-  async getDailyFridgeInventory(date: string): Promise<DailyFridgeInventoryItem[]> {
-    const response = await api.get('/api/stock/fridge-inventory/daily', { params: { date } });
+  async getDailyFridgeInventory(): Promise<DailyFridgeInventoryItem[]> {
+    const response = await api.get('/api/stock/fridge-inventory/daily');
     return unwrap<DailyFridgeInventoryItem[]>(response) || [];
   },
 

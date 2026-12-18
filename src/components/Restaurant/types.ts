@@ -64,6 +64,8 @@ export interface Product {
   id: number;
   category_id: number | null;
   category_nom?: string;
+  quantite_stock?: number | null;
+  stock_suivi_recette?: boolean | number;
   code: string;
   nom: string;
   source_module?: string;

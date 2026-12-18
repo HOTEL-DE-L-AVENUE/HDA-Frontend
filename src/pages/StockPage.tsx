@@ -541,10 +541,8 @@ const StockDailyFridgeInventoryModal: React.FC<{
   const [dailyBalances, setDailyBalances] = useState<Record<string, DailyFridgeInventoryItem>>({});
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({});
-  const [date, setDate] = useState(madagascarDate());
   const [regularise, setRegularise] = useState(true);
   const [saving, setSaving] = useState(false);
-  const canRegularise = date === madagascarDate();
   useEffect(() => setLiveItems(items), [items]);
   const availableFridgeLocations = FRIDGE_LOCATIONS.filter(location =>
     liveItems.some(item => Number(item.location_id) === location.id && Number(item.quantite) > 0)
@@ -555,15 +553,12 @@ const StockDailyFridgeInventoryModal: React.FC<{
     }
   }, [availableFridgeLocations, locationId]);
   useEffect(() => {
-    if (!canRegularise) setRegularise(false);
-  }, [canRegularise]);
-  useEffect(() => {
     let active = true;
     const refreshStock = async () => {
       try {
         const [latestItems, dailyRows] = await Promise.all([
           stockService.getOverview(),
-          stockService.getDailyFridgeInventory(date),
+          stockService.getDailyFridgeInventory(),
         ]);
         if (active) {
           setLiveItems(latestItems);
@@ -579,11 +574,11 @@ const StockDailyFridgeInventoryModal: React.FC<{
       active = false;
       window.clearInterval(timer);
     };
-  }, [date]);
+  }, []);
   const fridgeItems = liveItems.filter(item => Number(item.location_id) === locationId)
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const complete = fridgeItems.length > 0 && fridgeItems.every(item => {
-    const countKey = `${date}:${item.cle}`;
+    const countKey = item.cle;
     const value = counts[countKey] ?? String(dailyBalances[item.cle]?.reste_prevu ?? item.quantite);
     return savedKeys[countKey]
       || (value.trim() !== '' && Number.isInteger(Number(value)) && Number(value) >= 0);
@@ -591,11 +586,11 @@ const StockDailyFridgeInventoryModal: React.FC<{
 
   const printDailyInventory = () => {
     const locationLabel = FRIDGE_LOCATIONS.find(location => location.id === locationId)?.label || 'Frigo';
-    const displayDate = date ? date.split('-').reverse().join('/') : madagascarDate().split('-').reverse().join('/');
+    const displayDate = madagascarDate().split('-').reverse().join('/');
     const rows = fridgeItems.map((item, index) => {
       const balance = dailyBalances[item.cle];
       const expectedRemainder = balance?.reste_prevu ?? item.quantite;
-      const transferred = balance?.transferts_jour ?? 0;
+      const transferred = balance?.transferts_depuis_comptage ?? 0;
       return `<tr>
         <td class="number">${index + 1}</td>
         <td>${escapeHtml(item.nom)}<span class="unit">${escapeHtml(item.unite || 'unités')}</span></td>
@@ -643,12 +638,11 @@ const StockDailyFridgeInventoryModal: React.FC<{
     let saved = 0;
     try {
       for (const item of fridgeItems) {
-        const savedKey = `${date}:${item.cle}`;
+        const savedKey = item.cle;
         if (savedKeys[savedKey]) continue;
         await stockService.createInventory(item.cle, {
           stock_reel: Number(counts[savedKey] ?? dailyBalances[item.cle]?.reste_prevu ?? item.quantite),
-          regularise: regularise && canRegularise,
-          inventory_date: date || undefined,
+          regularise,
           motif: FRIDGE_LOCATIONS.find(location => location.id === locationId)?.label,
         });
         setSavedKeys(current => ({ ...current, [savedKey]: true }));
@@ -670,9 +664,9 @@ const StockDailyFridgeInventoryModal: React.FC<{
       <form onSubmit={save} className="p-5 md:p-6 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-muted text-xs uppercase tracking-wide">Comptage journalier</p>
+            <p className="text-muted text-xs uppercase tracking-wide">Comptage physique</p>
             <h3 className="text-primary text-xl font-bold">Inventaire des frigos</h3>
-            <p className="text-muted text-sm mt-1">Le reste prévu tient compte des transferts reçus et des ventes enregistrées. L’écart compare ce reste au comptage physique.</p>
+            <p className="text-muted text-sm mt-1">Le reste prévu suit le stock actuel. Les transferts et ventes sont comptés depuis le dernier inventaire, sans remise à zéro à minuit.</p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
         </div>
@@ -687,9 +681,7 @@ const StockDailyFridgeInventoryModal: React.FC<{
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 text-sm text-secondary">Date
-              <input type="date" value={date} onChange={event => setDate(event.target.value)} className={inputClass} />
-            </label>
+            <span className="text-sm text-secondary">Comptage : {madagascarDate().split('-').reverse().join('/')}</span>
             <button type="button" onClick={printDailyInventory} className="inline-flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-secondary hover:text-primary">
               <Printer size={16} /> Imprimer
             </button>
@@ -711,10 +703,10 @@ const StockDailyFridgeInventoryModal: React.FC<{
               {fridgeItems.length === 0 ? (
                 <tr><td colSpan={5} className="p-8 text-center text-muted">Aucun article dans ce frigo. Transfère d’abord les articles vers cet emplacement.</td></tr>
               ) : fridgeItems.map((item, index) => {
-                const countKey = `${date}:${item.cle}`;
+                const countKey = item.cle;
                 const alreadySaved = savedKeys[countKey];
                 const balance = dailyBalances[item.cle];
-                const transferred = balance?.transferts_jour ?? 0;
+                const transferred = balance?.transferts_depuis_comptage ?? 0;
                 const expectedRemainder = balance?.reste_prevu ?? item.quantite;
                 const entered = alreadySaved ? String(expectedRemainder) : (counts[countKey] ?? String(expectedRemainder));
                 const difference = alreadySaved ? 0 : entered === '' ? null : Number(entered) - expectedRemainder;
@@ -735,8 +727,8 @@ const StockDailyFridgeInventoryModal: React.FC<{
         </div>
 
         <label className="flex items-start gap-2 text-sm text-secondary">
-          <input type="checkbox" checked={regularise} disabled={!canRegularise} onChange={event => setRegularise(event.target.checked)} className="mt-1 accent-accent" />
-          <span>Mettre à jour le stock théorique avec le reste compté{!canRegularise && ' (disponible uniquement pour la date du jour)'}</span>
+          <input type="checkbox" checked={regularise} onChange={event => setRegularise(event.target.checked)} className="mt-1 accent-accent" />
+          <span>Mettre à jour le stock théorique avec le reste compté</span>
         </label>
         <div className="flex justify-end gap-2 border-t border-base pt-3">
           <button type="button" onClick={onClose} disabled={saving} className="px-4 py-2 rounded-lg border border-base text-muted">Annuler</button>
@@ -1398,8 +1390,8 @@ export const StockTransfersModal: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   const role = String(AuthService.getCurrentUser()?.role || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-  const canViewTransferHistory = ['admin', 'super_admin', 'superadmin', 'manager', 'stock_manager'].includes(role);
-  const canReview = canViewTransferHistory;
+  const canReview = ['admin', 'super_admin', 'superadmin', 'manager', 'stock_manager'].includes(role);
+  const canViewTransferHistory = canReview || ['caisse', 'caissier', 'cashier'].includes(role);
   const canDeleteTransfer = ['admin', 'super_admin', 'superadmin'].includes(role);
   const filteredTransfers = useMemo(() => {
     const query = transferSearch.trim().toLocaleLowerCase('fr');

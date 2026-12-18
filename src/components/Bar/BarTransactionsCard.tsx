@@ -72,21 +72,14 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       || '';
   };
 
-  const getTodayDate = () => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  };
-
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      // Use the cashier history feed. Orders disappear from it after cash close;
-      // inventory keeps its separate stock movement record.
-      const orders = await barService.getBarHistory();
-      const today = getTodayDate();
-      const todaysOrders = orders.filter((order) => getPaymentTimestamp(order).slice(0, 10) === today);
-      const rows = todaysOrders.flatMap((order) => {
+      // This feed contains paid orders not yet explicitly closed. Keep them
+      // visible across midnight; the server removes them after cash close.
+      const openCashOrders = await barService.getBarHistory();
+      const rows = openCashOrders.flatMap((order) => {
         const items = order.items?.length ? order.items : [{
           product_id: 0,
           nom: `Commande Bar #${order.id}`,
@@ -299,7 +292,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           <h3 className="text-white font-semibold flex items-center gap-2">
             {title}
           </h3>
-          <span className="text-xs text-slate-400">Ventes encaissées aujourd’hui</span>
+          <span className="text-xs text-slate-400">Ventes encaissées depuis la dernière clôture</span>
           <button
             onClick={() => void refresh()}
             className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
@@ -319,7 +312,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
                   <p className="text-xs text-slate-400">
-                    Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {formatDate(transaction.createdAt)}
+                    Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {new Date(transaction.createdAt).toLocaleDateString('fr-FR')}
                     {formatOrderPayments(transaction.payments, transaction.paymentMethod) ? ` · ${formatOrderPayments(transaction.payments, transaction.paymentMethod)}` : ''}
                   </p>
                 </div>
