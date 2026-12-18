@@ -354,7 +354,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     const category = product.category_nom || categories.find((entry) => entry.id === product.category_id)?.nom;
     const matchesCategory = menuCategory === 'Toutes'
       || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(category) : category === menuCategory);
-    return product.type_produit === 'PRODUIT_FINI' && Number(product.actif) === 1 && matchesCategory
+    return Number(product.actif) === 1 && matchesCategory
       && (!searchTerm.trim() || product.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()));
   });
   const menuBarDrinks = barDrinks.filter((drink) => (menuCategory === 'Toutes' || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(drink.categorie) : (drink.categorie || 'Boisson') === menuCategory)) && (!searchTerm.trim() || drink.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()) || (drink.categorie || '').toLowerCase().includes(searchTerm.trim().toLowerCase())));
