@@ -16,6 +16,16 @@ interface ProductModalProps {
   editingProduct?: Product | null;
   initialProduct?: Partial<Product> | null;
   productionMode?: boolean;
+  productionLocationId?: number;
+  productionCategoryName?: string;
+  productionLabel?: string;
+  productionConsumesIngredients?: boolean;
+  productionCatalog?: {
+    getRestaurantIngredients: typeof restaurantService.getRestaurantIngredients;
+    getUnits: typeof restaurantService.getUnits;
+    getProductRecipe: typeof restaurantService.getProductRecipe;
+    getNextRestaurantProductCode: typeof restaurantService.getNextRestaurantProductCode;
+  };
 }
 
 interface RecipeIngredientDraft {
@@ -82,6 +92,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   editingProduct,
   initialProduct = null,
   productionMode = false,
+  productionLocationId = 12,
+  productionCategoryName = 'Production',
+  productionLabel = 'production',
+  productionConsumesIngredients = true,
+  productionCatalog,
 }) => {
   const { showToast } = useToast();
   const [submissionError, setSubmissionError] = useState<string | null>(null);
@@ -142,7 +157,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         category_nom: initialProduct?.category?.nom || initialProduct?.category_nom || '',
         actif: true,
         afficher_dans_bar: initialProduct?.afficher_dans_bar ?? false,
-        envoyer_en_cuisine: productionMode ? false : (initialProduct?.envoyer_en_cuisine ?? true),
+        envoyer_en_cuisine: productionMode ? false : Boolean(initialProduct?.envoyer_en_cuisine ?? true),
         couleur: ''
       });
     }
@@ -153,7 +168,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
     let cancelled = false;
     setCodePreviewError(null);
-    restaurantService.getNextRestaurantProductCode()
+    (productionCatalog?.getNextRestaurantProductCode || restaurantService.getNextRestaurantProductCode)()
       .then((response) => {
         if (!response.success) throw new Error(response.message || 'Aperçu du code produit indisponible.');
         if (!cancelled) setForm((current) => ({ ...current, code: response.data.code }));
@@ -164,7 +179,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         setCodePreviewError('Le code sera généré automatiquement à l\'enregistrement.');
       });
     return () => { cancelled = true; };
-  }, [isOpen, editingProduct, initialProduct]);
+  }, [isOpen, editingProduct, initialProduct, productionMode, productionCategoryName]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -173,10 +188,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     setIngredientsLoadError(null);
     setSubmissionError(null);
     Promise.all([
-      restaurantService.getRestaurantIngredients(),
-      restaurantService.getUnits(),
+      (productionCatalog?.getRestaurantIngredients || restaurantService.getRestaurantIngredients)(),
+      (productionCatalog?.getUnits || restaurantService.getUnits)(),
       editingProduct
-        ? restaurantService.getProductRecipe(editingProduct.id)
+        ? (productionCatalog?.getProductRecipe || restaurantService.getProductRecipe)(editingProduct.id)
         : Promise.resolve({
           success: true,
           message: undefined,
@@ -202,7 +217,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         }
         if (cancelled) return;
         setAvailableIngredients(ingredientsResponse.data.filter((item) => productionMode
-          ? Number(item.location_id) === 12
+          ? Number(item.location_id) === productionLocationId
           : [8, 9, 12].includes(Number(item.location_id))));
         setUnits(unitsResponse.data);
         setRecipeIngredients(recipeResponse.data.map((ingredient, index) => ({
@@ -224,7 +239,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         if (!cancelled) setIngredientsLoading(false);
       });
     return () => { cancelled = true; };
-  }, [isOpen, editingProduct?.id, productionMode]);
+  }, [isOpen, editingProduct?.id, productionMode, productionLocationId, productionCatalog]);
 
   const createCustomUnit = async (name: string): Promise<restaurantService.RestaurantUnit> => {
     const code = unitCodeFromName(name);
@@ -329,7 +344,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     return [
       { value: '', label: 'Choisir' },
       ...options,
-      { value: NEW_UNIT_VALUE, label: '+ Ajouter une unité' },
+      ...(!productionCatalog ? [{ value: NEW_UNIT_VALUE, label: '+ Ajouter une unité' }] : []),
     ];
   };
 
@@ -376,7 +391,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     try {
       const payload: Record<string, unknown> = {
         nom: form.nom.trim(),
-        ...(productionMode ? { category_nom: 'Production', afficher_dans_bar: true, envoyer_en_cuisine: false } : {}),
+        ...(productionMode ? { category_nom: productionCategoryName, afficher_dans_bar: true, envoyer_en_cuisine: false } : {}),
         ingredients: recipeIngredients.map((ingredient) => ({
           stock_key: ingredient.stock_key,
           unite: ingredient.unite.trim(),
@@ -387,7 +402,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       if (editingProduct) {
         Object.assign(payload, {
           prix_vente: Number(form.prix_vente),
-          category_nom: productionMode ? 'Production' : form.category_nom.trim(),
+          category_nom: productionMode ? productionCategoryName : form.category_nom.trim(),
           actif: form.actif,
           afficher_dans_bar: productionMode ? true : form.afficher_dans_bar,
           envoyer_en_cuisine: productionMode || isBeverageCategory(form.category_nom) ? false : form.envoyer_en_cuisine,
@@ -395,7 +410,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       } else {
         Object.assign(payload, {
           code: form.code,
-          category_nom: productionMode ? 'Production' : form.category_nom.trim(),
+          category_nom: productionMode ? productionCategoryName : form.category_nom.trim(),
           prix_vente: form.prix_vente,
           prix_achat: 0,
           unite: form.unite,
@@ -427,10 +442,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} title={productionMode ? (editingProduct ? 'Modifier une production' : 'Créer une production') : editingProduct ? "Modifier le plat" : initialProduct ? "Convertir en plat" : "Ajouter un plat"} size="lg">
+      <Modal isOpen={isOpen} onClose={onClose} title={productionMode ? (editingProduct ? `Modifier ${productionLabel}` : `Créer ${productionLabel}`) : editingProduct ? "Modifier le plat" : initialProduct ? "Convertir en plat" : "Ajouter un plat"} size="lg">
         <div className="space-y-4">
             <Input
-              label={productionMode ? 'Nom du produit fini' : 'Nom du plat'}
+              label={productionMode ? 'Nom du plat fini' : 'Nom du plat'}
           value={form.nom}
           onChange={(e) => {
             setForm({ ...form, nom: e.target.value });
@@ -523,7 +538,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <div className="flex items-center justify-between gap-3">
             <div>
           <h3 className="text-sm font-semibold text-primary">{productionMode ? 'Ingrédients de fabrication' : 'Ingrédients du plat'}</h3>
-          <p className="text-xs text-muted">{productionMode ? 'Seuls les articles du dépôt Production sont proposés. À chaque fabrication, leur stock diminue selon la quantité par pièce multipliée par le nombre fabriqué.' : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
+          <p className="text-xs text-muted">{productionMode
+            ? productionConsumesIngredients
+              ? `Seuls les articles de ${productionLocationId === 9 ? 'Cuisine Rooftop' : 'Dépôt Production'} sont proposés. À chaque fabrication, leur stock diminue selon la quantité par pièce multipliée par le nombre fabriqué.`
+              : 'Les ingrédients proviennent de Cuisine Rooftop et leur stock diminue lors des ventes au Restaurant ou au Bar.'
+            : 'Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire pour chaque ingrédient.'}</p>
             </div>
             <Button
               variant="secondary"
@@ -782,7 +801,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button>
           <Button onClick={handleSubmit} className="flex-1" disabled={ingredientsLoading || Boolean(ingredientsLoadError) || !form.nom.trim()}>
-            {editingProduct ? 'Modifier' : productionMode ? 'Créer la production' : initialProduct ? 'Convertir en plat' : 'Ajouter'}
+            {editingProduct ? 'Modifier' : productionMode ? `Créer ${productionLabel}` : initialProduct ? 'Convertir en plat' : 'Ajouter'}
           </Button>
         </div>
       </div>

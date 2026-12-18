@@ -358,7 +358,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       && (!searchTerm.trim() || product.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()));
   });
   const menuBarDrinks = barDrinks.filter((drink) => (menuCategory === 'Toutes' || (menuCategory === 'Accompagnements' ? isAccompanimentMenuCategory(drink.categorie) : (drink.categorie || 'Boisson') === menuCategory)) && (!searchTerm.trim() || drink.nom.toLowerCase().includes(searchTerm.trim().toLowerCase()) || (drink.categorie || '').toLowerCase().includes(searchTerm.trim().toLowerCase())));
-  const menuCategories = ['Toutes', ...new Set([...categories.map((category) => category.nom).filter((name) => !isAccompanimentMenuCategory(name)), ...barDrinks.map((drink) => drink.categorie?.trim() || 'Boisson').filter((name) => !isAccompanimentMenuCategory(name)), 'Accompagnements'])];
+  const orderProductCategories = products
+    .filter((product) => Number(product.actif) === 1)
+    .map((product) => (product.category_nom || categories.find((entry) => entry.id === product.category_id)?.nom || '').trim())
+    .filter(Boolean);
+  const orderDrinkCategories = barDrinks.map((drink) => drink.categorie?.trim() || 'Boisson');
+  const availableMenuCategories = [...orderProductCategories, ...orderDrinkCategories];
+  const menuCategories = [
+    'Toutes',
+    ...new Set(availableMenuCategories.filter((name) => !isAccompanimentMenuCategory(name))),
+    ...(availableMenuCategories.some(isAccompanimentMenuCategory) ? ['Accompagnements'] : []),
+  ];
   const selectedTable = tables.find((restaurantTable) => String(restaurantTable.id) === table);
   const selectedLocationLabel = selectedLocation || (selectedTable
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`

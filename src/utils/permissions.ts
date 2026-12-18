@@ -23,7 +23,7 @@ export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
   housekeeping: ['hotel', 'hebergement'],
   croupier: ['casino'],
   serveur: [],
-  cuisine: ['restaurant', 'bar'],
+  cuisine: ['restaurant', 'bar', 'stock'],
 };
 
 /**
@@ -92,9 +92,9 @@ export function canAccessModule(
   // Tout utilisateur authentifie peut consulter le menu et creer une commande Restaurant.
   if (moduleId === 'restaurant') return true;
 
-  // Le rôle Cuisine est lui-même l'autorisation d'accès à la file cuisine.
-  // L'ancien tableau de modules du compte ne doit pas bloquer cette route.
-  if (role === 'cuisine') return moduleId === 'restaurant' || moduleId === 'bar';
+  // Cuisine has a unified Bar/Restaurant preparation queue and limited access
+  // to stock transfer requests and Plat du jour.
+  if (role === 'cuisine') return ['restaurant', 'bar', 'stock'].includes(moduleId);
 
   // 2. Modules réservés strictement à l'admin
   if (ADMIN_ONLY_MODULES.includes(moduleId as ModuleType)) return false;
