@@ -276,6 +276,8 @@ export const stockService = {
 
   async updateCentralDepotItem(item: CentralDepotItem, quantite: number, movement?: {
     date_operation?: string; motif?: string; reference_externe?: string; commentaire?: string;
+    nom?: string; categorie?: string; unite?: string; seuil_minimum?: number;
+    seuil_maximum?: number | null; prix_achat?: number; prix_vente?: number; description?: string;
   }) {
     const response = await api.put(
       `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
