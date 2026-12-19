@@ -14,6 +14,8 @@ export interface Order {
   montant_paye?: number;
   solde_restant?: number;
   statut: 'EN_ATTENTE' | 'EN_COURS' | 'PRETE' | 'SERVIE' | 'PAYE' | 'PAYEE' | 'ANNULEE';
+  cloturee?: boolean | number | string | null;
+  cloture_at?: string | null;
   created_at: string;
   created_by?: number | null;
   started_at?: string | null;

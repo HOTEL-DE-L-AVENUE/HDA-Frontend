@@ -494,6 +494,7 @@ interface CaisseManagerProps {
     created_at?: string;
     items?: Array<{ nom?: string; quantite: number; prix?: number; categorie?: string; cuisson?: string | null }>;
   }>;
+  additionalPaidOrderIds?: number[];
   onEncaisserCommande?: (orderId: number, payment?: string | BarPaymentAllocation[]) => Promise<void> | void;
   onInvoiceOrder?: (orderId: number) => void;
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
@@ -564,7 +565,7 @@ const getOrderPaymentTotals = (orders: NonNullable<CaisseManagerProps['allOrders
   return totals;
 };
 
-export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
+export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], additionalPaidOrderIds = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
   const [showModal, setShowModal] = useState(false);
   const [orderToHide, setOrderToHide] = useState<number | null>(null);
@@ -591,6 +592,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const isRestaurant = module === 'restaurant';
   const isOrderRegister = isBar || isRestaurant;
   const paidOrders = allOrders.filter(isPaidOrder);
+  const paidOrderIds = [...new Set([...paidOrders.map((order) => Number(order.id)), ...additionalPaidOrderIds.map(Number)])];
   const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order));
   const nextUnpaidOrder = unpaidOrders[0];
   const nextUnpaidOrderCanBePaid = nextUnpaidOrder ? isServedOrder(nextUnpaidOrder) : false;
@@ -950,13 +952,18 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
 
     try {
       setIsClosingBarSession(true);
+      if (paidOrders.length > 0) {
+        if (!onCloseAllOrders) throw new Error('Impossible d’archiver les commandes encaissées avant la clôture.');
+        await onCloseAllOrders(paidOrders.map((order) => order.id));
+      }
       await barService.closeBarSession({ session_id: currentBarSession.id, fond_final: fondFinal });
       handlePrintClosingReport(fondFinal);
       setCurrentBarSession(null);
+      await onRefresh?.();
       setBackendError(null);
       window.alert('La caisse Bar & Lounge a été clôturée.');
     } catch (error: any) {
-      setBackendError(error?.response?.data?.message || error?.message || 'Impossible de clôturer la caisse.');
+      setBackendError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Impossible de clôturer la caisse.');
     } finally {
       setIsClosingBarSession(false);
     }
@@ -1052,7 +1059,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   };
 
   const handleCloseAllOrders = async () => {
-    if (!onCloseAllOrders || allOrders.length === 0) return;
+    if (!onCloseAllOrders || (allOrders.length === 0 && paidOrderIds.length === 0)) return;
     setCloseOrdersError(null);
     setShowCloseOrdersModal(true);
   };
@@ -1067,7 +1074,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   };
 
   const confirmCloseAllOrders = async () => {
-    if (!onCloseAllOrders || paidOrders.length === 0 || unpaidOrders.length > 0) {
+    if (!onCloseAllOrders || paidOrderIds.length === 0 || unpaidOrders.length > 0) {
       setCloseOrdersError('Encaissez toutes les commandes une par une avant de clôturer la caisse.');
       return;
     }
@@ -1075,7 +1082,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     setIsClosingOrders(true);
     try {
       handlePrintClosingReport();
-      await onCloseAllOrders(paidOrders.map((order) => order.id));
+      await onCloseAllOrders(paidOrderIds);
       setBackendTransactions([]);
       setTransactionsRefreshTrigger((value) => value + 1);
       await onRefresh?.();
@@ -1181,7 +1188,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                 <>
                   <p className="font-semibold text-primary">Imprimer puis clôturer ?</p>
                   <p className="mt-1 text-sm leading-relaxed text-secondary">
-                    Un récapitulatif global des paiements sera imprimé avant la clôture des <strong>{paidOrders.length} commande{paidOrders.length > 1 ? 's' : ''} encaissée{paidOrders.length > 1 ? 's' : ''}</strong>.
+                    Un récapitulatif global des paiements sera imprimé avant la clôture des <strong>{paidOrderIds.length} commande{paidOrderIds.length > 1 ? 's' : ''} encaissée{paidOrderIds.length > 1 ? 's' : ''}</strong>.
                   </p>
                   <p className="mt-2 text-xs leading-relaxed text-muted">Elles resteront disponibles dans l’historique administrateur.</p>
                 </>
@@ -1225,7 +1232,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
               <Button
                 type="button"
                 onClick={() => void confirmCloseAllOrders()}
-                disabled={isClosingOrders || paidOrders.length === 0}
+                disabled={isClosingOrders || paidOrderIds.length === 0}
                 className="w-full sm:w-auto"
               >
                 <Printer size={16} />
@@ -1305,7 +1312,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
               <Button size="md" variant="secondary" icon={<Printer size={16} />} onClick={() => handlePrintDailyOrderDetails()} disabled={paidOrders.length === 0} className="w-full justify-center">
               Imprimer les reçus de paiement
               </Button>
-              <Button size="md" icon={<LockKeyhole size={16} />} onClick={() => void handleCloseAllOrders()} disabled={!onCloseAllOrders || allOrders.length === 0} className="w-full justify-center">
+              <Button size="md" icon={<LockKeyhole size={16} />} onClick={() => void handleCloseAllOrders()} disabled={!onCloseAllOrders || (allOrders.length === 0 && paidOrderIds.length === 0)} className="w-full justify-center">
                 Clôturer toutes
               </Button>
               {currentBarSession && (
