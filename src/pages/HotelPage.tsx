@@ -197,6 +197,7 @@ const HotelPage: React.FC = () => {
   const [paymentType, setPaymentType] = useState<'TOTAL' | 'PARTIEL'>('TOTAL');
   const [partialPaymentAmount, setPartialPaymentAmount] = useState('');
   const [paymentAllocations, setPaymentAllocations] = useState<Partial<Record<HotelPaymentMethod, string>>>({});
+  const [paymentCreditPerson, setPaymentCreditPerson] = useState('');
   const [paymentRoomOrders, setPaymentRoomOrders] = useState<Array<{
     id: number;
     module: 'BAR' | 'RESTAURANT';
@@ -240,6 +241,7 @@ const HotelPage: React.FC = () => {
       setPaymentReservation(effectiveReservation);
       setPaymentType('TOTAL');
       setPartialPaymentAmount('');
+      setPaymentCreditPerson('');
       setPaymentAllocations(due > 0
         ? { ESPECES: String(due) }
         : { GRATUIT: '0' });
@@ -254,6 +256,7 @@ const HotelPage: React.FC = () => {
   const handleCancelEncaissement = () => {
     setPaymentReservation(null);
     setPaymentRoomOrders([]);
+    setPaymentCreditPerson('');
    
     setPaymentCancelledTrigger(prev => prev + 1);
   };
@@ -280,7 +283,13 @@ const HotelPage: React.FC = () => {
     const amount = paymentType === 'TOTAL' ? due : Number(partialPaymentAmount);
     const modes = Object.entries(paymentAllocations)
       .filter(([, value]) => value !== undefined)
-      .map(([moyen_paiement, value]) => ({ moyen_paiement: moyen_paiement as HotelPaymentMethod, montant: Number(value) }));
+      .map(([moyen_paiement, value]) => ({
+        moyen_paiement: moyen_paiement as HotelPaymentMethod,
+        montant: Number(value),
+        ...(moyen_paiement === 'CREDIT' && paymentCreditPerson.trim()
+          ? { credit_person: paymentCreditPerson.trim() }
+          : {}),
+      }));
     const allocated = modes.reduce((sum, mode) => sum + (Number.isFinite(mode.montant) ? mode.montant : 0), 0);
     if (!Number.isFinite(amount) || amount < 0 || amount > due) {
       showToast('Le montant à régler ne peut pas être négatif ni dépasser le solde restant.', 'error');
@@ -288,6 +297,10 @@ const HotelPage: React.FC = () => {
     }
     if (!modes.length || modes.some(mode => !Number.isFinite(mode.montant) || mode.montant < 0)) {
       showToast('Sélectionnez au moins un mode et saisissez un montant valide pour chacun.', 'error');
+      return;
+    }
+    if (modes.some((mode) => mode.moyen_paiement === 'CREDIT') && !paymentCreditPerson.trim()) {
+      showToast('Indiquez le nom de la personne pour le crédit.', 'error');
       return;
     }
     if (due === 0 && (amount !== 0 || modes.length !== 1 || modes[0].moyen_paiement !== 'GRATUIT' || modes[0].montant !== 0)) {
@@ -734,18 +747,31 @@ const HotelPage: React.FC = () => {
                       {value === 'GRATUIT' && freeDisabled && <span className="text-xs text-muted">(direction uniquement)</span>}
                     </label>
                     {selected && (
-                      <input
-                        type="number"
-                        min={paymentDue === 0 ? "0" : "0.01"}
-                        max={paymentDue}
-                        step="0.01"
-                        value={paymentAllocations[value] ?? ''}
-                        onChange={(event) => { setPaymentAllocations((previous) => ({ ...previous, [value]: event.target.value })); }}
-                        className="input-field mt-2 w-full rounded-lg px-3 py-2 text-sm"
-                        placeholder={`Montant ${label} en Ar`}
-                        disabled={isSubmittingPayment}
-                        aria-label={`Montant ${label}`}
-                      />
+                      <div className="mt-2 space-y-2">
+                        {value === 'CREDIT' && (
+                          <input
+                            type="text"
+                            value={paymentCreditPerson}
+                            onChange={(event) => setPaymentCreditPerson(event.target.value)}
+                            className="input-field w-full rounded-lg px-3 py-2 text-sm"
+                            placeholder="Nom de la personne qui prend le crédit"
+                            disabled={isSubmittingPayment}
+                            aria-label="Nom du bénéficiaire du crédit"
+                          />
+                        )}
+                        <input
+                          type="number"
+                          min={paymentDue === 0 ? "0" : "0.01"}
+                          max={paymentDue}
+                          step="0.01"
+                          value={paymentAllocations[value] ?? ''}
+                          onChange={(event) => { setPaymentAllocations((previous) => ({ ...previous, [value]: event.target.value })); }}
+                          className="input-field w-full rounded-lg px-3 py-2 text-sm"
+                          placeholder={`Montant ${label} en Ar`}
+                          disabled={isSubmittingPayment}
+                          aria-label={`Montant ${label}`}
+                        />
+                      </div>
                     )}
                   </div>
                 );

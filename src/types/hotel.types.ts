@@ -69,7 +69,7 @@ export interface ReservationPayment {
     montant_total: number;
     laundry_price: number;
     services_extras: ReservationExtraService[];
-    modes_paiement?: Array<{ moyen_paiement: string; montant: number }>;
+    modes_paiement?: Array<{ moyen_paiement: string; montant: number; credit_person?: string }>;
     montant_cible?: number;
     statut_paiement_apres_operation?: string;
   } | null;

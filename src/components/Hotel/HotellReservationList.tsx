@@ -81,6 +81,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [historyFromDate, setHistoryFromDate] = useState('');
   const [historyToDate, setHistoryToDate] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [hotelPaymentMethod, setHotelPaymentMethod] = useState('');
+  const [paymentsByReservation, setPaymentsByReservation] = useState<Record<number, ReservationPayment[]>>({});
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
   const isAdminUser = String(AuthService.getCurrentUser()?.role || '').toLowerCase() === 'admin';
 
@@ -144,6 +146,21 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       setEncaissedIds([]);
     }
   }, [paymentCancelledTrigger]);
+
+  useEffect(() => {
+    let isMounted = true;
+    void Promise.all(reservations.map(async (reservation) => {
+      try {
+        const payments = await reservationService.getReservationPayments(reservation.id);
+        return [Number(reservation.id), payments] as const;
+      } catch {
+        return [Number(reservation.id), []] as const;
+      }
+    })).then((entries) => {
+      if (isMounted) setPaymentsByReservation(Object.fromEntries(entries));
+    });
+    return () => { isMounted = false; };
+  }, [reservations, paymentCancelledTrigger]);
 
   useEffect(() => {
     let isMounted = true;
@@ -254,8 +271,16 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       const modifierName = `${res.modified_by_prenom || ''} ${res.modified_by_nom || ''}`.toLowerCase();
       matchesUser = creatorName.includes(userSearchLower) || modifierName.includes(userSearchLower);
     }
+    let matchesPaymentMethod = true;
+    if (view === 'history' && hotelPaymentMethod) {
+      matchesPaymentMethod = (paymentsByReservation[Number(res.id)] || []).some((payment) =>
+        (payment.details?.modes_paiement || []).some((mode) =>
+          String(mode.moyen_paiement || '').trim().toUpperCase() === hotelPaymentMethod
+        )
+      );
+    }
 
-    return matchesSearch && matchesTab && matchesSelectedDate && matchesStayDate && matchesHistoryDateRange && matchesUser;
+    return matchesSearch && matchesTab && matchesSelectedDate && matchesStayDate && matchesHistoryDateRange && matchesUser && matchesPaymentMethod;
   });
   const filteredReservationsTotal = filteredReservations.reduce(
     (total, reservation) => total + (Number(reservation.montant_total) || 0),
@@ -538,6 +563,22 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
             placeholder="Au"
           />
+          <select
+            value={hotelPaymentMethod}
+            onChange={(event) => setHotelPaymentMethod(event.target.value)}
+            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm"
+            aria-label="Filtrer par mode de paiement"
+          >
+            <option value="">Tous les modes</option>
+            <option value="ESPECES">Espèces</option>
+            <option value="CREDIT">Crédit</option>
+            <option value="TPE">TPE</option>
+            <option value="MVOLA">Mvola</option>
+            <option value="ORANGE_MONEY">Orange Money</option>
+            <option value="CARTE">Carte bancaire</option>
+            <option value="VIREMENT">Virement</option>
+            <option value="GRATUIT">Gratuit</option>
+          </select>
         </div>
       )}
 
@@ -817,6 +858,24 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                                       <span>{mode.moyen_paiement.replace('_', ' ')}</span><span>{formatCurrency(mode.montant)}</span>
                                     </div>
                                   )) : <div>{payment.moyen_paiement || 'Mode historique'} · {formatCurrency(payment.montant)}</div>}
+                                  {modes?.some((mode) => String(mode.moyen_paiement).toUpperCase() === 'CREDIT') && (
+                                    <div className="mt-1 space-y-1 border-t border-gray-800 pt-1">
+                                      {modes.filter((mode) => String(mode.moyen_paiement).toUpperCase() === 'CREDIT').map((mode, creditIndex) => (
+                                        <div key={`${payment.id}-credit-${creditIndex}`} className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="text-orange-300">Crédit · {mode.credit_person || 'Personne non renseignée'} · {formatCurrency(mode.montant)}</span>
+                                          {onEncaisser && (
+                                            <button
+                                              type="button"
+                                              onClick={() => onEncaisser(res)}
+                                              className="rounded-lg border border-orange-400/40 px-2 py-1 text-[11px] font-semibold text-orange-300 hover:bg-orange-400/10"
+                                            >
+                                              Payer
+                                            </button>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                   <div className="flex flex-wrap justify-between gap-2 border-t border-gray-800 pt-1">
                                     <span>Reçu {formatCurrency(payment.montant_encaisse ?? payment.montant)}</span>
                                     {Number(payment.montant_credit || 0) > 0 && <span>Crédit {formatCurrency(payment.montant_credit || 0)}</span>}
