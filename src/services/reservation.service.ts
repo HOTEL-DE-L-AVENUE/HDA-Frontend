@@ -114,6 +114,23 @@ export const reservationService = {
     return response.data.data;
   },
 
+  getReservationRoomOrders: async (reservationId: number): Promise<Array<{
+    id: number;
+    module: 'BAR' | 'RESTAURANT';
+    created_at?: string;
+    total: number;
+    items: Array<{ name: string; quantity: number; unitPrice: number; total: number }>;
+  }>> => {
+    const response = await api.get<ApiResponse<{ orders: Array<{
+      id: number;
+      module: 'BAR' | 'RESTAURANT';
+      created_at?: string;
+      total: number;
+      items: Array<{ name: string; quantity: number; unitPrice: number; total: number }>;
+    }> }>>(`${BASE_URL}/${reservationId}/room-orders`);
+    return Array.isArray(response.data.data?.orders) ? response.data.data.orders : [];
+  },
+
   getReservationById: async (id: number): Promise<Reservation> => {
     try {
       const response = await api.get<ApiResponse<Reservation>>(`${BASE_URL}/${id}`);

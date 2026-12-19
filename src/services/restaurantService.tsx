@@ -159,6 +159,8 @@ export const createOrder = (data: {
   moyen_paiement?: string;
   location_type?: string;
   special_person_name?: string;
+  hotel_reservation_id?: number | null;
+  room_id?: number | null;
 }) =>
   api.post<ApiResponse<Order>>('/api/restaurant/orders', data).then(res => res.data);
 
@@ -170,6 +172,8 @@ export const updateOrder = (id: number, data: {
   moyen_paiement?: string;
   location_type?: string;
   special_person_name?: string;
+  hotel_reservation_id?: number | null;
+  room_id?: number | null;
 }) => api.put<ApiResponse<Order>>(`/api/restaurant/orders/${id}`, data).then(res => res.data);
 
 export const updateOrderStatus = (id: number, statut: string) =>

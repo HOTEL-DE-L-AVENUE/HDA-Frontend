@@ -566,6 +566,8 @@ export const RestaurantPage: React.FC = () => {
           moyen_paiement: formData.moyen_paiement,
           location_type: formData.location_type,
           special_person_name: formData.special_person_name,
+          hotel_reservation_id: formData.hotel_reservation_id,
+          room_id: formData.room_id,
         });
         if (!res.success) throw new Error(res.message || 'Modification de la commande impossible.');
         await Promise.all([fetchOrders(), fetchTables()]);
@@ -587,6 +589,8 @@ export const RestaurantPage: React.FC = () => {
         moyen_paiement: formData.moyen_paiement,
         location_type: formData.location_type,
         special_person_name: formData.special_person_name,
+        hotel_reservation_id: formData.hotel_reservation_id,
+        room_id: formData.room_id,
       });
       if (res.success) {
         await Promise.all([fetchOrders(), fetchTables()]);
@@ -626,6 +630,8 @@ export const RestaurantPage: React.FC = () => {
           moyen_paiement: activeOrder.moyen_paiement_prevu || activeOrder.moyen_paiement || undefined,
           location_type: activeOrder.location_type ?? undefined,
           special_person_name: activeOrder.special_person_name,
+          hotel_reservation_id: activeOrder.hotel_reservation_id ?? null,
+          room_id: activeOrder.room_id ?? null,
         });
         if (!appendResponse.success) {
           throw new Error(appendResponse.message || 'Les articles n’ont pas pu être ajoutés au ticket déjà ouvert.');
@@ -656,6 +662,8 @@ export const RestaurantPage: React.FC = () => {
       moyen_paiement: order.moyen_paiement_prevu || order.moyen_paiement || undefined,
       location_type: locationType || (tableId ? undefined : (typeof order.location_type === 'string' ? order.location_type : undefined)),
       special_person_name: order.special_person_name,
+      hotel_reservation_id: order.hotel_reservation_id ?? null,
+      room_id: order.room_id ?? null,
     });
     if (!response.success) throw new Error(response.message || "Le changement d'emplacement a échoué.");
     await Promise.all([fetchOrders(), fetchTables()]);

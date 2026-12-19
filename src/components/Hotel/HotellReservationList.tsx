@@ -70,7 +70,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [expandedPayments, setExpandedPayments] = useState<ReservationPayment[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [enrichedReservations, setEnrichedReservations] = useState<Reservation[]>([]);
-  const [barSpendByReservation, setBarSpendByReservation] = useState<Record<number, number>>({});
+  const [roomSpendByReservation, setRoomSpendByReservation] = useState<Record<number, { bar: number; restaurant: number }>>({});
   const [historyFromDate, setHistoryFromDate] = useState('');
   const [historyToDate, setHistoryToDate] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
@@ -132,42 +132,35 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   useEffect(() => {
     let isMounted = true;
 
-    const loadBarSpendByReservation = async () => {
+    const loadRoomServiceSpendByReservation = async () => {
       try {
-        const response = await api.get('/api/bar/orders');
-        const orders = Array.isArray(response?.data?.data)
-          ? response.data.data
-          : Array.isArray(response?.data)
-            ? response.data
-            : [];
-
-        const totals: Record<number, number> = {};
-
-        for (const order of orders) {
-          const amount = Number(order?.total ?? 0);
-          if (!Number.isFinite(amount) || amount <= 0) continue;
-
-          const reservationId = Number(order?.hotel_reservation_id ?? 0);
-          const roomId = Number(order?.room_id ?? 0);
-
-          if (reservationId > 0) {
-            totals[reservationId] = (totals[reservationId] || 0) + amount;
-          } else if (roomId > 0) {
-            totals[roomId] = (totals[roomId] || 0) + amount;
+        const totals: Record<number, { bar: number; restaurant: number }> = {};
+        await Promise.all(reservations.map(async (reservation) => {
+          try {
+            const response = await api.get(`/api/hebergement/reservations/${reservation.id}/room-orders`);
+            const orders = Array.isArray(response?.data?.data?.orders)
+              ? response.data.data.orders
+              : [];
+            totals[Number(reservation.id)] = {
+              bar: orders.filter((order: any) => order?.module === 'BAR').reduce((sum: number, order: any) => sum + (Number(order?.total) || 0), 0),
+              restaurant: orders.filter((order: any) => order?.module === 'RESTAURANT').reduce((sum: number, order: any) => sum + (Number(order?.total) || 0), 0),
+            };
+          } catch {
+            totals[Number(reservation.id)] = { bar: 0, restaurant: 0 };
           }
-        }
+        }));
 
         if (isMounted) {
-          setBarSpendByReservation(totals);
+          setRoomSpendByReservation(totals);
         }
       } catch (error) {
         if (isMounted) {
-          setBarSpendByReservation({});
+          setRoomSpendByReservation({});
         }
       }
     };
 
-    void loadBarSpendByReservation();
+    void loadRoomServiceSpendByReservation();
 
     return () => {
       isMounted = false;
@@ -575,10 +568,13 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                           {res.pdj_inclus ? 'PDJ inclus' : 'PDJ non inclus'}
                         </span>
                         {(() => {
-                          const barSpend = Number(barSpendByReservation[res.id] ?? barSpendByReservation[res.room_id] ?? 0);
-                          return barSpend > 0 ? (
-                            <span className="text-amber-300">Bar {formatCurrency(barSpend)}</span>
-                          ) : null;
+                          const roomSpend = roomSpendByReservation[res.id];
+                          return (
+                            <>
+                              {Number(roomSpend?.bar || 0) > 0 && <span className="text-amber-300">Bar {formatCurrency(roomSpend?.bar)}</span>}
+                              {Number(roomSpend?.restaurant || 0) > 0 && <span className="text-orange-300">Restaurant {formatCurrency(roomSpend?.restaurant)}</span>}
+                            </>
+                          );
                         })()}
                         {res.moyen_paiement && res.statut === 'TERMINEE' && (
                           <span className="text-sky-300">Paiement : {res.moyen_paiement.replace('_', ' ')}</span>
