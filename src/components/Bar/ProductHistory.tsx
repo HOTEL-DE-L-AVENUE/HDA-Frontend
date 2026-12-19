@@ -25,18 +25,37 @@ const formatPaymentModes = (value?: string) => [...new Set(
   String(value || '').split(',').map((method) => method.trim().toUpperCase()).filter(Boolean)
 )].map((method) => paymentLabels[method] || method).join(', ') || 'Non renseigné';
 
+const parseCreditDetails = (value?: string | null) => {
+  const credits = new Map<string, { orderId: number; paymentId: number; person: string; amount: number }>();
+  for (const entry of String(value || '').split('||').filter(Boolean)) {
+    const [orderIdRaw, paymentIdRaw, person = '', amountRaw = '0'] = entry.split('~');
+    const orderId = Number(orderIdRaw);
+    const paymentId = Number(paymentIdRaw);
+    const amount = Number(amountRaw);
+    if (!Number.isSafeInteger(orderId) || !Number.isSafeInteger(paymentId) || !(amount > 0)) continue;
+    credits.set(`${orderId}:${paymentId}`, { orderId, paymentId, person: person.trim(), amount });
+  }
+  return [...credits.values()];
+};
+
 export const ProductHistory: React.FC = () => {
   // Comme dans l'inventaire Restaurant, l'ouverture affiche tout l'historique.
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [productName, setProductName] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('');
   const [items, setItems] = useState<ProductHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ item: ProductHistoryItem; date: string } | null>(null);
+  const [creditPayment, setCreditPayment] = useState<{ orderId: number; paymentId: number; person: string; amount: number } | null>(null);
+  const [creditMethod, setCreditMethod] = useState('ESPECES');
+  const [creditReason, setCreditReason] = useState('Paiement du crédit depuis l’inventaire');
+  const [payingCredit, setPayingCredit] = useState(false);
+  const [creditError, setCreditError] = useState<string | null>(null);
 
-  const loadHistory = async (filters = { dateFrom, dateTo, productName }) => {
+  const loadHistory = async (filters = { dateFrom, dateTo, productName, paymentMethod }) => {
     setLoading(true);
     setError(null);
     try {
@@ -67,6 +86,25 @@ export const ProductHistory: React.FC = () => {
       setError("Impossible de supprimer cette ligne de l'historique.");
     } finally {
       setDeletingKey(null);
+    }
+  };
+
+  const payCredit = async () => {
+    if (!creditPayment || payingCredit) return;
+    setPayingCredit(true);
+    setCreditError(null);
+    try {
+      await barService.correctBarOrderPayment(creditPayment.orderId, creditPayment.paymentId, {
+        moyen_paiement: creditMethod as any,
+        motif: creditReason.trim() || 'Paiement du crédit depuis l’inventaire',
+        credit_person: creditPayment.person,
+      });
+      setCreditPayment(null);
+      await loadHistory();
+    } catch (error: any) {
+      setCreditError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Impossible d’enregistrer le paiement.');
+    } finally {
+      setPayingCredit(false);
     }
   };
 
@@ -106,7 +144,13 @@ export const ProductHistory: React.FC = () => {
       `Articles vendus : ${group.totalArticles}`,
       `Total : ${formatCurrency(group.totalMontant)}`,
       '',
-      ...group.items.map((item) => `${item.produit} · ${item.quantite_totale} vendu(s) · ${formatPaymentModes(item.modes_paiement)} · ${formatCurrency(item.montant_total)}`),
+      ...group.items.map((item) => {
+        const credits = parseCreditDetails(item.credit_details);
+        const creditText = credits.length
+          ? ` · Crédits : ${credits.map((credit) => `${credit.person || 'Personne non renseignée'} (${formatCurrency(credit.amount)})`).join(', ')}`
+          : '';
+        return `${item.produit} · ${item.quantite_totale} vendu(s) · ${formatPaymentModes(item.modes_paiement)} · ${formatCurrency(item.montant_total)}${creditText}`;
+      }),
       ].join('\n')
     );
   };
@@ -149,7 +193,7 @@ export const ProductHistory: React.FC = () => {
               className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent"
             />
           </label>
-          <label className="text-xs text-secondary lg:col-span-2">
+          <label className="text-xs text-secondary">
             <span className="mb-1 block font-semibold">Nom du produit</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
@@ -162,6 +206,20 @@ export const ProductHistory: React.FC = () => {
                 className="w-full rounded-lg border border-base bg-surface-2 py-2 pl-9 pr-3 text-sm text-primary outline-none focus:border-accent"
               />
             </div>
+          </label>
+          <label className="text-xs text-secondary">
+            <span className="mb-1 block font-semibold">Mode de paiement</span>
+            <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent">
+              <option value="">Tous les modes</option>
+              <option value="ESPECES">Espèces</option>
+              <option value="CREDIT">Crédit</option>
+              <option value="TPE">TPE</option>
+              <option value="MVOLA">Mvola</option>
+              <option value="ORANGE_MONEY">Orange Money</option>
+              <option value="CARTE">Carte bancaire</option>
+              <option value="VIREMENT">Virement</option>
+              <option value="GRATUIT">Gratuit</option>
+            </select>
           </label>
         </div>
 
@@ -181,7 +239,8 @@ export const ProductHistory: React.FC = () => {
               setDateFrom('');
               setDateTo('');
               setProductName('');
-              void loadHistory({ dateFrom: '', dateTo: '', productName: '' });
+              setPaymentMethod('');
+              void loadHistory({ dateFrom: '', dateTo: '', productName: '', paymentMethod: '' });
             }}
             className="rounded-xl border border-base bg-surface-2 px-4 py-2 text-sm text-secondary hover:text-primary"
           >
@@ -258,6 +317,9 @@ export const ProductHistory: React.FC = () => {
 
               <ul className="space-y-1.5">
                 {group.items.map((item) => (
+                  (() => {
+                    const credits = parseCreditDetails(item.credit_details);
+                    return (
                   <li
                     key={`${group.date}-${item.product_id}`}
                     className="flex items-center justify-between gap-3 text-sm"
@@ -274,6 +336,16 @@ export const ProductHistory: React.FC = () => {
                         <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
                       </div>
                       <p className="mt-1 text-[11px] text-muted">Paiement : {formatPaymentModes(item.modes_paiement)}</p>
+                      {credits.length > 0 && (
+                        <div className="mt-1 space-y-1">
+                          {credits.map((credit) => (
+                            <div key={`${credit.orderId}:${credit.paymentId}`} className="flex flex-wrap items-center gap-2 text-[11px] text-orange-300">
+                              <span>Crédit · {credit.person || 'Personne non renseignée'} · {formatCurrency(credit.amount)}</span>
+                              <button type="button" className="rounded-lg border border-orange-400/40 px-2 py-1 font-semibold text-orange-300 hover:bg-orange-400/10" onClick={() => { setCreditError(null); setCreditMethod('ESPECES'); setCreditPayment(credit); }}>Payer</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       <strong className="text-accent">{formatCurrency(item.montant_total)}</strong>
@@ -289,12 +361,36 @@ export const ProductHistory: React.FC = () => {
                       </button>
                     </div>
                   </li>
+                    );
+                  })()
                 ))}
               </ul>
             </article>
           ))}
         </div>
       )}
+      <Modal isOpen={creditPayment !== null} onClose={() => { if (!payingCredit) setCreditPayment(null); }} title="Payer ce crédit" size="sm">
+        {creditPayment && (
+          <div className="space-y-4">
+            <p className="text-sm text-secondary">{creditPayment.person || 'Personne non renseignée'} · <strong className="text-accent">{formatCurrency(creditPayment.amount)}</strong></p>
+            <label className="block text-sm text-secondary">
+              <span className="mb-1 block font-semibold">Mode de paiement</span>
+              <select value={creditMethod} onChange={(event) => setCreditMethod(event.target.value)} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary">
+                {['ESPECES','TPE','MVOLA','ORANGE_MONEY','CARTE','VIREMENT'].map((method) => <option key={method} value={method}>{method.replace('_',' ')}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm text-secondary">
+              <span className="mb-1 block font-semibold">Motif / référence</span>
+              <input value={creditReason} onChange={(event) => setCreditReason(event.target.value)} className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary" />
+            </label>
+            {creditError && <p className="text-sm text-red-400">{creditError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={payingCredit} onClick={() => setCreditPayment(null)} className="action secondary">Annuler</button>
+              <button type="button" disabled={payingCredit} onClick={() => void payCredit()} className="action">{payingCredit ? 'Paiement...' : 'Confirmer le paiement'}</button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <Modal isOpen={pendingDelete !== null} onClose={() => { if (!deletingKey) setPendingDelete(null); }} title="Confirmer la suppression de l’inventaire" size="sm">
         <div className="space-y-5">
           <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4">
