@@ -6,7 +6,7 @@ import type { TableRestaurant, Product, Client, Category } from '../types';
 import type { BarProduct } from '../../../types/bar.type';
 import AuthService from '../../../services/authService';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
-import api, { apiMessage } from '../../../lib/api';
+import { apiMessage } from '../../../lib/api';
 import { reservationService } from '../../../services/reservation.service';
 import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../../utils/accompanimentPricing';
 import './OrderModal.css';
@@ -30,6 +30,8 @@ type ChamberReservationOption = {
   value: string;
   label: string;
   clientId: number;
+  reservationId: number;
+  roomId: number;
 };
 interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
 
@@ -130,6 +132,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [specialPersonName, setSpecialPersonName] = useState('');
   const [chamberReservationOptions, setChamberReservationOptions] = useState<ChamberReservationOption[]>([]);
   const [selectedChamberReservation, setSelectedChamberReservation] = useState('');
+  const [showChamberSuggestions, setShowChamberSuggestions] = useState(false);
   const [isLoadingChamberReservations, setIsLoadingChamberReservations] = useState(false);
   const [notes, setNotes] = useState('');
   const [showNotes, setShowNotes] = useState(false);
@@ -235,46 +238,32 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     if (!isOpen || selectedLocation !== 'Chambre') {
       setChamberReservationOptions([]);
       setSelectedChamberReservation('');
+      setShowChamberSuggestions(false);
       return;
     }
 
     let cancelled = false;
+    setShowChamberSuggestions(true);
     setIsLoadingChamberReservations(true);
     void (async () => {
       try {
-        const [inProgressReservations, checkedInReservations, guestsResponse] = await Promise.all([
-          reservationService.getReservations({ statut: 'EN_COURS', page: 1, limit: 100 }),
-          reservationService.getReservations({ statut: 'CHECKED_IN', page: 1, limit: 100 }),
-          api.get('/api/hebergement/reservation-guests', { params: { page: 1, limit: 100 } }),
-        ]);
-        const reservations = [...inProgressReservations, ...checkedInReservations];
-        const guestsPayload = guestsResponse?.data?.data ?? guestsResponse?.data ?? [];
-        const guestsByReservation = new Map<number, string[]>();
-        for (const guest of Array.isArray(guestsPayload) ? guestsPayload : []) {
-          const reservationId = Number(guest?.reservation_id ?? 0);
-          const name = [guest?.prenom, guest?.nom].filter(Boolean).join(' ').trim();
-          if (!reservationId || !name) continue;
-          const names = guestsByReservation.get(reservationId) ?? [];
-          if (!names.includes(name)) names.push(name);
-          guestsByReservation.set(reservationId, names);
-        }
-
-        const options = reservations
-          .flatMap((reservation) => {
-            const clientName = [
-              reservation.client?.prenom ?? reservation.client_prenom,
-              reservation.client?.nom ?? reservation.client_nom,
-            ].filter(Boolean).join(' ').trim();
-            const roomNumber = reservation.room?.numero ?? reservation.room_numero;
-            const roomLabel = roomNumber ? `Chambre ${roomNumber}` : reservation.room_id ? `Chambre ${reservation.room_id}` : 'Chambre';
-            const names = new Set<string>();
-            if (clientName) names.add(clientName);
-            for (const guestName of guestsByReservation.get(Number(reservation.id)) ?? []) names.add(guestName);
-            if (!names.size) names.add(`Client #${reservation.client_id ?? reservation.id}`);
+        const activeGuests = await reservationService.getActiveRoomGuests();
+        const options = activeGuests
+          .flatMap((guest) => {
+            const reservationId = Number(guest.reservation_id);
+            const roomId = Number(guest.room_id);
+            if (!reservationId || !roomId) return [];
+            const clientName = [guest.client_prenom, guest.client_nom].filter(Boolean).join(' ').trim();
+            const guestName = [guest.guest_prenom, guest.guest_nom].filter(Boolean).join(' ').trim();
+            const roomLabel = guest.room_numero ? `Chambre ${guest.room_numero}` : `Chambre ${roomId}`;
+            const names = new Set([clientName, guestName].filter(Boolean));
+            if (!names.size) names.add(`Client #${guest.client_id || reservationId}`);
             return Array.from(names).map((name) => ({
-              value: `${reservation.id}:${name}`,
+              value: `${reservationId}:${name}`,
               label: `${name} — ${roomLabel}`,
-              clientId: Number(reservation.client_id),
+              clientId: Number(guest.client_id) || 0,
+              reservationId,
+              roomId,
             }));
           })
           .filter((option, index, list) => list.findIndex((entry) => entry.value === option.value) === index)
@@ -283,8 +272,15 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         if (cancelled) return;
         setChamberReservationOptions(options);
         if (orderToEdit) {
-          const existingOption = options.find((option) => option.label === orderToEdit.special_person_name);
-          if (existingOption) setSelectedChamberReservation(existingOption.value);
+          const existingOption = options.find((option) => (
+            Number(orderToEdit.hotel_reservation_id) > 0
+              ? option.reservationId === Number(orderToEdit.hotel_reservation_id)
+              : option.label === orderToEdit.special_person_name
+          ));
+          if (existingOption) {
+            setSelectedChamberReservation(existingOption.value);
+            setShowChamberSuggestions(false);
+          }
         }
       } catch (error) {
         console.error('Erreur chargement réservations hôtel pour Restaurant:', error);
@@ -503,12 +499,18 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     : 'Choisir une table');
   const selectedClient = clients.find((clientItem) => String(clientItem.id) === client);
   const selectedChamberOption = chamberReservationOptions.find((option) => option.value === selectedChamberReservation);
+  const chamberReservationId = selectedChamberOption?.reservationId || Number(orderToEdit?.hotel_reservation_id) || null;
+  const chamberRoomId = selectedChamberOption?.roomId || Number(orderToEdit?.room_id) || null;
   const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(selectedLocation || '').trim().toUpperCase());
   const clientInputValue = selectedLocation === 'Chambre' && selectedChamberOption
     ? selectedChamberOption.label
     : selectedClient
     ? `${selectedClient.nom}${selectedClient.prenom ? ` ${selectedClient.prenom}` : ''}`.trim()
     : client;
+  const chamberSuggestionSearch = selectedChamberOption ? '' : clientInputValue.trim().toLocaleLowerCase('fr-FR');
+  const visibleChamberSuggestions = chamberReservationOptions.filter((option) =>
+    !chamberSuggestionSearch || option.label.toLocaleLowerCase('fr-FR').includes(chamberSuggestionSearch)
+  );
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -520,6 +522,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     }
     if (selectedLocation && !isPokerGratuit && !specialPersonName.trim()) {
       setFeedback('Saisissez le nom de la personne avant de créer la commande.');
+      return;
+    }
+    if (selectedLocation === 'Chambre' && (!chamberReservationId || !chamberRoomId)) {
+      setFeedback('Choisissez un client déjà arrivé dans la liste pour rattacher la commande à sa chambre.');
       return;
     }
     try {
@@ -535,6 +541,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         client_name: matchedClient ? undefined : client.trim() || undefined,
         special_person_name: isPokerGratuit ? undefined : specialPersonName.trim() || undefined,
         location_type: selectedLocation,
+        hotel_reservation_id: selectedLocation === 'Chambre' ? chamberReservationId : null,
+        room_id: selectedLocation === 'Chambre' ? chamberRoomId : null,
         nombre_personnes: Number(nombrePersonnes) || 1,
         moyen_paiement: moyenPaiement,
         notes,
@@ -665,23 +673,54 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                   : undefined;
                 setSelectedChamberReservation(reservationOption?.value || '');
                 if (reservationOption) {
-                  setClient(String(reservationOption.clientId));
+                  setClient(reservationOption.clientId ? String(reservationOption.clientId) : '');
                   setSpecialPersonName(reservationOption.label);
                 } else {
                   setClient(value);
                   if (selectedLocation === 'Chambre') setSpecialPersonName(value);
                 }
+                if (selectedLocation === 'Chambre') setShowChamberSuggestions(true);
               }}
-              list="restaurant-order-client-suggestions"
+              onFocus={() => {
+                if (selectedLocation === 'Chambre') setShowChamberSuggestions(true);
+              }}
+              list={selectedLocation === 'Chambre' ? undefined : 'restaurant-order-client-suggestions'}
               disabled={Boolean(orderToEdit && canOnlyAddItems)}
               placeholder={selectedLocation === 'Chambre'
                 ? isLoadingChamberReservations ? 'Chargement des clients déjà arrivés…' : 'Choisir un client déjà arrivé'
                 : 'Choisir ou saisir un nom ; laisser vide si anonyme'}
             />
+            {selectedLocation === 'Chambre' && showChamberSuggestions && (
+              <div className="restaurant-order-room-suggestions" role="listbox" aria-label="Clients déjà arrivés à l’hôtel">
+                {isLoadingChamberReservations ? (
+                  <p className="restaurant-order-room-suggestion-empty">Chargement des clients déjà arrivés…</p>
+                ) : chamberReservationOptions.length === 0 ? (
+                  <p className="restaurant-order-room-suggestion-empty">Aucun client avec un séjour en cours.</p>
+                ) : visibleChamberSuggestions.length === 0 ? (
+                  <p className="restaurant-order-room-suggestion-empty">Aucun résultat pour cette recherche.</p>
+                ) : visibleChamberSuggestions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={selectedChamberReservation === option.value}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setSelectedChamberReservation(option.value);
+                      setClient(option.clientId ? String(option.clientId) : '');
+                      setSpecialPersonName(option.label);
+                      setShowChamberSuggestions(false);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <datalist id="restaurant-order-client-suggestions">
             {selectedLocation === 'Chambre'
-              ? chamberReservationOptions.map((option) => <option key={option.value} value={option.label} />)
+              ? null
               : clients.map((clientItem) => {
                 const clientName = `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}`.trim();
                 return <option key={clientItem.id} value={clientName} label={clientItem.code_client ? `${clientName} (${clientItem.code_client})` : clientName} />;

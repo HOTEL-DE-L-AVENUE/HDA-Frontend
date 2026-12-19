@@ -24,6 +24,13 @@ export interface HotelReceiptData {
   montantCredit?: number;
   montantGratuit?: number;
   payments: ReservationPayment[];
+  roomServiceOrders?: Array<{
+    id: number;
+    module: 'BAR' | 'RESTAURANT';
+    created_at?: string;
+    total: number;
+    items: Array<{ name: string; quantity: number; unitPrice: number; total: number }>;
+  }>;
   rectificationLines?: Array<{ label: string; montant: number }>;
 }
 
@@ -73,7 +80,7 @@ const paymentsMarkup = (payments: ReservationPayment[]) => payments.map((payment
 const balanceMarkup = (data: HotelReceiptData) => {
   const due = Math.round((data.total - data.montantPaye) * 100) / 100;
   return `
-    <div class="row total"><span>TOTAL RÉSERVATION</span><span>${escapeHtml(formatCurrency(data.total))}</span></div>
+    <div class="row total"><span>${data.roomServiceOrders?.length ? 'TOTAL DU SÉJOUR' : 'TOTAL RÉSERVATION'}</span><span>${escapeHtml(formatCurrency(data.total))}</span></div>
     ${Number(data.montantEncaisse || 0) > 0 ? `<div class="row"><span>Argent encaissé</span><span>${escapeHtml(formatCurrency(data.montantEncaisse || 0))}</span></div>` : ''}
     ${Number(data.montantGratuit || 0) > 0 ? `<div class="row"><span>Couvert gratuitement</span><span>${escapeHtml(formatCurrency(data.montantGratuit || 0))}</span></div>` : ''}
     ${Number(data.montantCredit || 0) > 0 ? `<div class="row"><span>Crédit restant</span><span>${escapeHtml(formatCurrency(data.montantCredit || 0))}</span></div>` : ''}
@@ -89,6 +96,13 @@ export const printReservationTicket = (data: HotelReceiptData) => {
       <div class="row"><span>${item.type === 'TRANSFERT' ? 'Transfert' : 'Excursion'} : ${escapeHtml(item.description)}</span><span>${escapeHtml(formatCurrency(Number(item.prix) || 0))}</span></div>
       ${(item.date || item.heure || item.personnes) ? `<div class="sub">${escapeHtml([item.date ? formatDay(item.date) : '', item.heure, item.personnes ? `${item.personnes} pers.` : ''].filter(Boolean).join(' · '))}</div>` : ''}
     </div>`).join('');
+  const roomServiceOrders = (data.roomServiceOrders || []).map((order) => `
+    <div class="line">
+      <div class="row paid"><span>${order.module === 'BAR' ? 'Bar' : 'Restaurant'} · commande #${order.id}</span><span>${escapeHtml(formatCurrency(order.total))}</span></div>
+      <div class="sub">${escapeHtml(formatDateTimeFr(order.created_at))}</div>
+      ${order.items.map((item) => `<div class="row"><span>${item.quantity} × ${escapeHtml(item.name)}</span><span>${escapeHtml(formatCurrency(item.total))}</span></div>`).join('')}
+    </div>
+  `).join('');
 
   const body = `
     ${headerMarkup('Ticket réservation', data)}
@@ -98,6 +112,7 @@ export const printReservationTicket = (data: HotelReceiptData) => {
     ${data.laundry > 0 ? `<div class="row line"><span>Blanchisserie</span><span>${escapeHtml(formatCurrency(data.laundry))}</span></div>` : ''}
     ${Number(data.remisePourcentage || 0) > 0 ? `<div class="row line"><span>Remise hébergement</span><span>${data.remisePourcentage}%</span></div>` : ''}
     ${extras}
+    ${roomServiceOrders ? `<h2>COMMANDES BAR & RESTAURANT</h2>${roomServiceOrders}` : ''}
     ${data.payments.length ? `<h2>PAIEMENTS</h2>${paymentsMarkup(data.payments)}` : ''}
     ${data.rectificationLines && data.rectificationLines.length ? `<h2>RECTIFICATION</h2>${data.rectificationLines.map((line) => `<div class="row line"><span>${escapeHtml(line.label)}</span><span>${line.montant > 0 ? '+' : ''}${escapeHtml(formatCurrency(line.montant))}</span></div>`).join('')}` : ''}
     ${balanceMarkup(data)}
@@ -121,7 +136,11 @@ export const printPaymentHistoryTicket = (data: HotelReceiptData) => {
 
 // Construit les données du ticket depuis une réservation telle que renvoyée par l'API
 // (utilisé depuis la liste des réservations).
-export const receiptDataFromReservation = (reservation: Reservation & { client_nom?: string | null; client_prenom?: string | null; room_numero?: string | null }, payments: ReservationPayment[]): HotelReceiptData => {
+export const receiptDataFromReservation = (
+  reservation: Reservation & { client_nom?: string | null; client_prenom?: string | null; room_numero?: string | null },
+  payments: ReservationPayment[],
+  roomServiceOrders: NonNullable<HotelReceiptData['roomServiceOrders']> = [],
+): HotelReceiptData => {
   let extras: ReservationExtraService[] = [];
   if (Array.isArray(reservation.services_extras)) extras = reservation.services_extras;
   else if (reservation.services_extras) {
@@ -129,7 +148,8 @@ export const receiptDataFromReservation = (reservation: Reservation & { client_n
   }
   const extrasTotal = extras.reduce((sum, item) => sum + (Number(item.prix) || 0), 0);
   const laundry = reservation.laundry_included ? Number(reservation.laundry_price || 0) : 0;
-  const total = Number(reservation.montant_total || 0);
+  const reservationTotal = Number(reservation.montant_total || 0);
+  const roomServiceTotal = roomServiceOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0);
   const clientName = reservation.client
     ? `${reservation.client.prenom || ''} ${reservation.client.nom || ''}`.trim()
     : `${reservation.client_prenom || ''} ${reservation.client_nom || ''}`.trim();
@@ -141,15 +161,16 @@ export const receiptDataFromReservation = (reservation: Reservation & { client_n
     dateDepart: reservation.date_depart,
     typeReservation: reservation.type_reservation,
     pdjInclus: Boolean(reservation.pdj_inclus),
-    hebergement: Math.max(0, total - extrasTotal - laundry),
+    hebergement: Math.max(0, reservationTotal - extrasTotal - laundry),
     laundry,
     remisePourcentage: Number(reservation.remise_pourcentage || 0),
     extras,
-    total,
+    total: reservationTotal + roomServiceTotal,
     montantPaye: Number(reservation.montant_paye || 0),
     montantEncaisse: Number(reservation.montant_encaisse ?? reservation.montant_paye ?? 0),
     montantCredit: Number(reservation.montant_credit || 0),
     montantGratuit: Number(reservation.montant_gratuit || 0),
     payments,
+    roomServiceOrders,
   };
 };

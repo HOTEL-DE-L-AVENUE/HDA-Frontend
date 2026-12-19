@@ -43,6 +43,8 @@ export interface Order {
   notes?: string;
   location_type?: string;
   special_person_name?: string;
+  hotel_reservation_id?: number | null;
+  room_id?: number | null;
 }
 
 export interface OrderItem {

@@ -57,6 +57,10 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
   const currentUser = AuthService.getCurrentUser();
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
+  const isChambreOrder = (order: Order) =>
+    String(order.location_type || '').trim().toUpperCase() === 'CHAMBRE'
+    || Number(order.hotel_reservation_id) > 0
+    || Number(order.room_id) > 0;
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
   const currentUserId = Number(currentUser?.id_admin ?? currentUser?.id);
@@ -192,7 +196,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         {canCancelOrder(order) && (
           <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => onCancel(order.id)} title="Annuler la commande" aria-label="Annuler la commande" />
         )}
-        {canEncaisser && order.statut === 'SERVIE' && (
+        {canEncaisser && order.statut === 'SERVIE' && !isChambreOrder(order) && (
           <Button
             type="button"
             size="sm"

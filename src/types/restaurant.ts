@@ -76,6 +76,8 @@ export interface Order {
   notes?: string;
   location_type?: string | null;
   special_person_name?: string;
+  hotel_reservation_id?: number | null;
+  room_id?: number | null;
 }
 
 export type ActiveRestaurantOrder =
