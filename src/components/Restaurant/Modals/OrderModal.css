@@ -305,6 +305,35 @@
   padding: 8px 16px 10px;
 }
 
+.restaurant-order-room-suggestions {
+  max-height: 180px;
+  margin-top: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-2);
+}
+
+.restaurant-order-room-suggestions button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  color: var(--color-primary);
+  text-align: left;
+}
+
+.restaurant-order-room-suggestions button:hover,
+.restaurant-order-room-suggestions button[aria-selected="true"] {
+  background: var(--color-accent);
+  color: #000;
+}
+
+.restaurant-order-room-suggestion-empty {
+  padding: 9px 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
 .restaurant-order-fields {
   display: grid;
   flex: 0 0 auto;

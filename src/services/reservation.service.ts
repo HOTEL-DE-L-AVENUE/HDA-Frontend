@@ -3,6 +3,17 @@ import { Reservation, ReservationPayment } from '../types/hotel.types';
 
 export type HotelPaymentMethod = 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT' | 'CREDIT' | 'GRATUIT';
 
+export interface ActiveRoomGuest {
+  reservation_id: number;
+  client_id: number | null;
+  room_id: number;
+  room_numero: string | null;
+  client_nom: string | null;
+  client_prenom: string | null;
+  guest_nom: string | null;
+  guest_prenom: string | null;
+}
+
 export interface ReservationPaymentInput {
   montant: number;
   modes_paiement: Array<{ moyen_paiement: HotelPaymentMethod; montant: number }>;
@@ -96,6 +107,11 @@ export const reservationService = {
       console.error('❌ Erreur getReservations:', error);
       throw error;
     }
+  },
+
+  getActiveRoomGuests: async (): Promise<ActiveRoomGuest[]> => {
+    const response = await api.get<ApiResponse<ActiveRoomGuest[]>>(`${BASE_URL}/active-room-guests`);
+    return response.data.data;
   },
 
   getReservationById: async (id: number): Promise<Reservation> => {
