@@ -74,6 +74,9 @@ type OccupiedBarTableDetails = {
   tableLabel: string;
   isLoading: boolean;
   creatorName?: string;
+  client?: string | null;
+  roomGuestName?: string | null;
+  roomLabel?: string | null;
   status?: string;
   detailsAvailable?: boolean;
   createdAt?: string;
@@ -239,7 +242,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
   const [client, setClient] = useState('');
   const [clients, setClients] = useState<Client[]>([]);
-  const [chamberReservationOptions, setChamberReservationOptions] = useState<Array<{ value: string; label: string; reservationId: number; clientId: number | null; roomLabel: string }>>([]);
+  const [chamberReservationOptions, setChamberReservationOptions] = useState<Array<{ value: string; label: string; reservationId: number; clientId: number | null; roomId: number | null; roomLabel: string }>>([]);
   const [chamberReservationSearch, setChamberReservationSearch] = useState('');
   const [selectedChamberRoomLabel, setSelectedChamberRoomLabel] = useState<string>('');
   const [showChamberSuggestions, setShowChamberSuggestions] = useState(false);
@@ -256,6 +259,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const [createTableError, setCreateTableError] = useState('');
   const [isRefreshingTables, setIsRefreshingTables] = useState(false);
   const [tableRefreshFailed, setTableRefreshFailed] = useState(false);
+  const [tableRefreshError, setTableRefreshError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLocationSelectionOpen, setIsLocationSelectionOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<OrderLocationOption | null>(null);
@@ -437,10 +441,21 @@ export const BarCommandeView: React.FC<Props> = ({
       const normalizedTables = normalizeBarTables(tablesList);
       setTables(normalizedTables);
       setTableRefreshFailed(false);
+      setTableRefreshError('');
       return normalizedTables;
     } catch (error) {
       console.error('Erreur chargement tables bar:', error);
       setTableRefreshFailed(true);
+      const requestError = error as {
+        message?: string;
+        response?: { data?: { error?: { message?: string }; message?: string } };
+      };
+      setTableRefreshError(
+        requestError.response?.data?.error?.message
+        || requestError.response?.data?.message
+        || requestError.message
+        || ''
+      );
       return null;
     }
   };
@@ -557,10 +572,12 @@ export const BarCommandeView: React.FC<Props> = ({
 
   const loadChamberReservationOptions = async () => {
     try {
-      const [reservations, reservationGuestsResponse] = await Promise.all([
-        reservationService.getReservations(),
-        api.get('/api/hebergement/reservation-guests'),
+      const [inProgressReservations, checkedInReservations, reservationGuestsResponse] = await Promise.all([
+        reservationService.getReservations({ statut: 'EN_COURS', page: 1, limit: 100 }),
+        reservationService.getReservations({ statut: 'CHECKED_IN', page: 1, limit: 100 }),
+        api.get('/api/hebergement/reservation-guests', { params: { page: 1, limit: 100 } }),
       ]);
+      const reservations = [...inProgressReservations, ...checkedInReservations];
 
       const guestsPayload = reservationGuestsResponse?.data?.data ?? reservationGuestsResponse?.data ?? [];
       const guestsByReservation = new Map<number, string[]>();
@@ -575,11 +592,12 @@ export const BarCommandeView: React.FC<Props> = ({
         guestsByReservation.set(reservationId, existing);
       }
 
-      const activeStatuses = ['CONFIRMEE', 'CHECKED_IN', 'EN_COURS'];
+      const activeStatuses = ['CHECKED_IN', 'EN_COURS'];
       const options = reservations
         .filter((reservation) => reservation && reservation.statut && activeStatuses.includes(reservation.statut))
         .flatMap((reservation) => {
-          const roomLabel = reservation.room?.numero ? `Chambre ${reservation.room.numero}` : (reservation.room_id ? `Chambre ${reservation.room_id}` : 'Chambre');
+          const roomNumber = reservation.room?.numero ?? reservation.room_numero;
+          const roomLabel = roomNumber ? `Chambre ${roomNumber}` : (reservation.room_id ? `Chambre ${reservation.room_id}` : 'Chambre');
           const primaryClientName = resolveReservationClientLabel(reservation);
           const names = new Set<string>();
           if (primaryClientName && primaryClientName !== 'Client chambre') names.add(primaryClientName);
@@ -595,6 +613,7 @@ export const BarCommandeView: React.FC<Props> = ({
             label: `${name} — ${roomLabel}`,
             reservationId: reservation.id,
             clientId: reservation.client_id ?? null,
+            roomId: reservation.room_id ? Number(reservation.room_id) : null,
             roomLabel,
           }));
         })
@@ -728,6 +747,11 @@ export const BarCommandeView: React.FC<Props> = ({
         tableLabel: location.label,
         isLoading: false,
         creatorName: creatorName || 'Non renseigné',
+        client: order.client,
+        roomGuestName: order.room_guest_name,
+        roomLabel: order.room_numero
+          ? `Chambre ${order.room_numero}`
+          : order.room_id ? `Chambre ${order.room_id}` : null,
         status: order.statut,
         detailsAvailable: order.details_available,
         createdAt: order.created_at,
@@ -1071,7 +1095,7 @@ export const BarCommandeView: React.FC<Props> = ({
           items: selectedItems,
           observation: selectedLocation?.kind === 'special' ? selectedLocation.label === 'Pocker gratuit' ? 'POCKER' : selectedLocation.label.toUpperCase() : undefined,
           hotel_reservation_id: linkedReservation?.reservationId ?? null,
-          room_id: linkedReservation ? Number(linkedReservation.roomLabel.replace(/\D/g, '')) || null : null,
+          room_id: linkedReservation?.roomId ?? null,
           room_guest_name: selectedLocation?.label === 'Chambre' ? rawPersonName : null,
           room_account_paid: false,
         });
@@ -1087,7 +1111,7 @@ export const BarCommandeView: React.FC<Props> = ({
           items: selectedItems,
           observation: selectedLocation?.kind === 'special' ? selectedLocation.label === 'Pocker gratuit' ? 'POCKER' : selectedLocation.label.toUpperCase() : undefined,
           hotel_reservation_id: linkedReservation?.reservationId ?? null,
-          room_id: linkedReservation ? Number(linkedReservation.roomLabel.replace(/\D/g, '')) || null : null,
+          room_id: linkedReservation?.roomId ?? null,
           room_guest_name: selectedLocation?.label === 'Chambre' ? rawPersonName : null,
           room_account_paid: false,
         });
@@ -1668,7 +1692,10 @@ export const BarCommandeView: React.FC<Props> = ({
           {isRefreshingTables && <p role="status" className="text-sm text-secondary">Actualisation des statuts des tables…</p>}
           {tableRefreshFailed && (
             <div className="space-y-2">
-              <p role="alert" className="text-sm text-red-400">Impossible d’actualiser les statuts des tables. Réessayez avant de choisir un emplacement.</p>
+              <p role="alert" className="text-sm text-red-400">
+                Impossible d’actualiser les statuts des tables. Réessayez avant de choisir un emplacement.
+                {tableRefreshError && <span className="block mt-1">{tableRefreshError}</span>}
+              </p>
               <Button
                 type="button"
                 variant="secondary"
@@ -1798,6 +1825,15 @@ export const BarCommandeView: React.FC<Props> = ({
                     <p className="text-xs text-muted">Statut de la commande</p>
                     <p className="mt-1 font-semibold text-primary">
                       {BAR_ORDER_STATUS_LABELS[occupiedTableDetails.status] || occupiedTableDetails.status}
+                    </p>
+                  </div>
+                )}
+                {(occupiedTableDetails.client || occupiedTableDetails.roomGuestName || occupiedTableDetails.roomLabel) && (
+                  <div className="rounded-lg border border-base bg-surface-2 p-3">
+                    <p className="text-xs text-muted">Client / chambre</p>
+                    <p className="mt-1 font-semibold text-primary">
+                      {occupiedTableDetails.roomGuestName || occupiedTableDetails.client || 'Client'}
+                      {occupiedTableDetails.roomLabel ? ` — ${occupiedTableDetails.roomLabel}` : ''}
                     </p>
                   </div>
                 )}

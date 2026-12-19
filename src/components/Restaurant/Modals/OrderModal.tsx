@@ -6,7 +6,8 @@ import type { TableRestaurant, Product, Client, Category } from '../types';
 import type { BarProduct } from '../../../types/bar.type';
 import AuthService from '../../../services/authService';
 import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/restaurantTables';
-import { apiMessage } from '../../../lib/api';
+import api, { apiMessage } from '../../../lib/api';
+import { reservationService } from '../../../services/reservation.service';
 import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../../utils/accompanimentPricing';
 import './OrderModal.css';
 
@@ -24,6 +25,11 @@ type IngredientStockDetail = {
   requis: number;
   suffisant: boolean;
   articles: { product_id: number; nom: string; quantite: number; unite: string }[];
+};
+type ChamberReservationOption = {
+  value: string;
+  label: string;
+  clientId: number;
 };
 interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
 
@@ -122,6 +128,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
   const [moyenPaiement, setMoyenPaiement] = useState('ESPECES');
   const [specialPersonName, setSpecialPersonName] = useState('');
+  const [chamberReservationOptions, setChamberReservationOptions] = useState<ChamberReservationOption[]>([]);
+  const [selectedChamberReservation, setSelectedChamberReservation] = useState('');
+  const [isLoadingChamberReservations, setIsLoadingChamberReservations] = useState(false);
   const [notes, setNotes] = useState('');
   const [showNotes, setShowNotes] = useState(false);
   const [selectedItems, setSelectedItems] = useState<SelectedItem[]>([]);
@@ -195,6 +204,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setNombrePersonnes(restoredDraft?.nombrePersonnes ?? String(orderToEdit?.nombre_personnes || 1));
     setMoyenPaiement(restoredDraft?.moyenPaiement ?? orderToEdit?.moyen_paiement ?? orderToEdit?.moyen_paiement_prevu ?? 'ESPECES');
     setSpecialPersonName(restoredDraft?.specialPersonName ?? orderToEdit?.special_person_name ?? '');
+    setSelectedChamberReservation('');
     setNotes(restoredDraft?.notes ?? orderToEdit?.notes ?? '');
     setShowNotes(Boolean(restoredDraft?.notes || orderToEdit?.notes));
     setSelectedItems(restoredDraft?.selectedItems ?? mapOrderItems(orderToEdit?.items || [], productsRef.current));
@@ -220,6 +230,75 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setSelectedPasta([]);
     setSelectedPastaSauce([]);
   }, [isOpen, orderToEdit, initialTableId, initialLocation, currentUserId]);
+
+  useEffect(() => {
+    if (!isOpen || selectedLocation !== 'Chambre') {
+      setChamberReservationOptions([]);
+      setSelectedChamberReservation('');
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingChamberReservations(true);
+    void (async () => {
+      try {
+        const [inProgressReservations, checkedInReservations, guestsResponse] = await Promise.all([
+          reservationService.getReservations({ statut: 'EN_COURS', page: 1, limit: 100 }),
+          reservationService.getReservations({ statut: 'CHECKED_IN', page: 1, limit: 100 }),
+          api.get('/api/hebergement/reservation-guests', { params: { page: 1, limit: 100 } }),
+        ]);
+        const reservations = [...inProgressReservations, ...checkedInReservations];
+        const guestsPayload = guestsResponse?.data?.data ?? guestsResponse?.data ?? [];
+        const guestsByReservation = new Map<number, string[]>();
+        for (const guest of Array.isArray(guestsPayload) ? guestsPayload : []) {
+          const reservationId = Number(guest?.reservation_id ?? 0);
+          const name = [guest?.prenom, guest?.nom].filter(Boolean).join(' ').trim();
+          if (!reservationId || !name) continue;
+          const names = guestsByReservation.get(reservationId) ?? [];
+          if (!names.includes(name)) names.push(name);
+          guestsByReservation.set(reservationId, names);
+        }
+
+        const options = reservations
+          .flatMap((reservation) => {
+            const clientName = [
+              reservation.client?.prenom ?? reservation.client_prenom,
+              reservation.client?.nom ?? reservation.client_nom,
+            ].filter(Boolean).join(' ').trim();
+            const roomNumber = reservation.room?.numero ?? reservation.room_numero;
+            const roomLabel = roomNumber ? `Chambre ${roomNumber}` : reservation.room_id ? `Chambre ${reservation.room_id}` : 'Chambre';
+            const names = new Set<string>();
+            if (clientName) names.add(clientName);
+            for (const guestName of guestsByReservation.get(Number(reservation.id)) ?? []) names.add(guestName);
+            if (!names.size) names.add(`Client #${reservation.client_id ?? reservation.id}`);
+            return Array.from(names).map((name) => ({
+              value: `${reservation.id}:${name}`,
+              label: `${name} — ${roomLabel}`,
+              clientId: Number(reservation.client_id),
+            }));
+          })
+          .filter((option, index, list) => list.findIndex((entry) => entry.value === option.value) === index)
+          .sort((first, second) => first.label.localeCompare(second.label, 'fr'));
+
+        if (cancelled) return;
+        setChamberReservationOptions(options);
+        if (orderToEdit) {
+          const existingOption = options.find((option) => option.label === orderToEdit.special_person_name);
+          if (existingOption) setSelectedChamberReservation(existingOption.value);
+        }
+      } catch (error) {
+        console.error('Erreur chargement réservations hôtel pour Restaurant:', error);
+        if (!cancelled) {
+          setChamberReservationOptions([]);
+          setFeedback('La liste des clients de réservation n’a pas pu être chargée.');
+        }
+      } finally {
+        if (!cancelled) setIsLoadingChamberReservations(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [isOpen, selectedLocation, orderToEdit]);
 
   useEffect(() => {
     if (!isOpen || orderToEdit) return;
@@ -423,8 +502,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     ? `Table ${getRestaurantTableLabel(selectedTable.numero)}${isVipRestaurantTable(selectedTable.numero) ? ' · VIP' : ''}`
     : 'Choisir une table');
   const selectedClient = clients.find((clientItem) => String(clientItem.id) === client);
+  const selectedChamberOption = chamberReservationOptions.find((option) => option.value === selectedChamberReservation);
   const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(selectedLocation || '').trim().toUpperCase());
-  const clientInputValue = selectedClient
+  const clientInputValue = selectedLocation === 'Chambre' && selectedChamberOption
+    ? selectedChamberOption.label
+    : selectedClient
     ? `${selectedClient.nom}${selectedClient.prenom ? ` ${selectedClient.prenom}` : ''}`.trim()
     : client;
 
@@ -574,26 +656,43 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           </div>
           <div className="restaurant-order-client">
             <Input
-              label="Client (facultatif)"
+              label={selectedLocation === 'Chambre' ? 'Client déjà arrivé à la chambre' : 'Client (facultatif)'}
               value={clientInputValue}
-              onChange={(event) => setClient(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                const reservationOption = selectedLocation === 'Chambre'
+                  ? chamberReservationOptions.find((option) => option.label === value)
+                  : undefined;
+                setSelectedChamberReservation(reservationOption?.value || '');
+                if (reservationOption) {
+                  setClient(String(reservationOption.clientId));
+                  setSpecialPersonName(reservationOption.label);
+                } else {
+                  setClient(value);
+                  if (selectedLocation === 'Chambre') setSpecialPersonName(value);
+                }
+              }}
               list="restaurant-order-client-suggestions"
               disabled={Boolean(orderToEdit && canOnlyAddItems)}
-              placeholder="Choisir ou saisir un nom ; laisser vide si anonyme"
+              placeholder={selectedLocation === 'Chambre'
+                ? isLoadingChamberReservations ? 'Chargement des clients déjà arrivés…' : 'Choisir un client déjà arrivé'
+                : 'Choisir ou saisir un nom ; laisser vide si anonyme'}
             />
           </div>
           <datalist id="restaurant-order-client-suggestions">
-            {clients.map((clientItem) => {
-              const clientName = `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}`.trim();
-              return <option key={clientItem.id} value={clientName} label={clientItem.code_client ? `${clientName} (${clientItem.code_client})` : clientName} />;
-            })}
+            {selectedLocation === 'Chambre'
+              ? chamberReservationOptions.map((option) => <option key={option.value} value={option.label} />)
+              : clients.map((clientItem) => {
+                const clientName = `${clientItem.nom}${clientItem.prenom ? ` ${clientItem.prenom}` : ''}`.trim();
+                return <option key={clientItem.id} value={clientName} label={clientItem.code_client ? `${clientName} (${clientItem.code_client})` : clientName} />;
+              })}
           </datalist>
           <div className="restaurant-order-fields">
             <Input label="Personnes" type="number" min="1" value={nombrePersonnes} onChange={(event) => setNombrePersonnes(event.target.value)} />
             <Select label="Paiement prévu" value={moyenPaiement} onChange={(event) => setMoyenPaiement(event.target.value)} options={[{ value: 'ESPECES', label: 'Espèces' }, { value: 'CREDIT', label: 'Crédit' }, { value: 'TPE', label: 'TPE' }, { value: 'ORANGE_MONEY', label: 'Orange Money' }, { value: 'MVOLA', label: 'MVola' }, { value: 'GRATUIT', label: 'Gratuit' }]} />
           </div>
-          {selectedLocation && !isPokerGratuit && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={selectedLocation === 'Chambre' ? 'Ex. Nom du client' : 'Ex. Théophile'} /></div>}
-          {orderToEdit && selectedLocation && !isPokerGratuit && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
+          {selectedLocation && selectedLocation !== 'Chambre' && !isPokerGratuit && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder="Ex. Théophile" /></div>}
+          {orderToEdit && selectedLocation && selectedLocation !== 'Chambre' && !isPokerGratuit && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
           <section className="restaurant-order-summary">
             <div className="restaurant-order-ticket-heading"><h3>TICKET</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div>
             <div className="restaurant-order-items">

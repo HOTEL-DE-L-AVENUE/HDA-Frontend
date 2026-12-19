@@ -121,7 +121,7 @@ export const printPaymentHistoryTicket = (data: HotelReceiptData) => {
 
 // Construit les données du ticket depuis une réservation telle que renvoyée par l'API
 // (utilisé depuis la liste des réservations).
-export const receiptDataFromReservation = (reservation: Reservation & { client_nom?: string; client_prenom?: string; room_numero?: string }, payments: ReservationPayment[]): HotelReceiptData => {
+export const receiptDataFromReservation = (reservation: Reservation & { client_nom?: string | null; client_prenom?: string | null; room_numero?: string | null }, payments: ReservationPayment[]): HotelReceiptData => {
   let extras: ReservationExtraService[] = [];
   if (Array.isArray(reservation.services_extras)) extras = reservation.services_extras;
   else if (reservation.services_extras) {

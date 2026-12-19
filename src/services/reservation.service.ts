@@ -76,6 +76,8 @@ export const reservationService = {
     room_id?: number;
     date_arrivee?: string;
     date_depart?: string;
+    page?: number;
+    limit?: number;
   }): Promise<Reservation[]> => {
     try {
       const params = new URLSearchParams();
@@ -84,6 +86,8 @@ export const reservationService = {
       if (filters?.room_id) params.append('room_id', String(filters.room_id));
       if (filters?.date_arrivee) params.append('date_arrivee', filters.date_arrivee);
       if (filters?.date_depart) params.append('date_depart', filters.date_depart);
+      if (filters?.page) params.append('page', String(filters.page));
+      if (filters?.limit) params.append('limit', String(filters.limit));
 
       const url = `${BASE_URL}${params.toString() ? `?${params.toString()}` : ''}`;
       const response = await api.get<ApiResponse<Reservation[]>>(url);
