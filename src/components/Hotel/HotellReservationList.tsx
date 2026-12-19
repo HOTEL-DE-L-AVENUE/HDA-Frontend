@@ -258,10 +258,20 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   // Ticket 80 mm de la réservation (prestations + historique des paiements)
   const handlePrintTicket = async (res: Reservation) => {
     try {
-      const payments = await reservationService.getReservationPayments(res.id);
-      printReservationTicket(receiptDataFromReservation(res, payments));
-    } catch {
-      toast.error("Impossible de préparer le ticket d'impression");
+      const [payments, roomOrdersResponse] = await Promise.all([
+        reservationService.getReservationPayments(res.id),
+        api.get(`/api/hebergement/reservations/${res.id}/room-orders`),
+      ]);
+      const roomOrders = roomOrdersResponse?.data?.data?.orders;
+      if (!Array.isArray(roomOrders)) throw new Error('Les commandes de chambre sont indisponibles.');
+      printReservationTicket(receiptDataFromReservation(res, payments, roomOrders));
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.message
+        || error?.response?.data?.error?.message
+        || error?.message
+        || "Impossible de préparer le ticket d'impression"
+      );
     }
   };
 

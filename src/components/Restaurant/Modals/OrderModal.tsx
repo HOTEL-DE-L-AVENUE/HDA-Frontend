@@ -30,6 +30,8 @@ type ChamberReservationOption = {
   value: string;
   label: string;
   clientId: number;
+  reservationId: number;
+  roomId: number;
 };
 interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; barDrinks: BarProduct[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
 
@@ -275,6 +277,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
               value: `${reservation.id}:${name}`,
               label: `${name} — ${roomLabel}`,
               clientId: Number(reservation.client_id),
+              reservationId: Number(reservation.id),
+              roomId: Number(reservation.room_id ?? reservation.room?.id),
             }));
           })
           .filter((option, index, list) => list.findIndex((entry) => entry.value === option.value) === index)
@@ -283,7 +287,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         if (cancelled) return;
         setChamberReservationOptions(options);
         if (orderToEdit) {
-          const existingOption = options.find((option) => option.label === orderToEdit.special_person_name);
+          const existingOption = options.find((option) => (
+            Number(orderToEdit.hotel_reservation_id) > 0
+              ? option.reservationId === Number(orderToEdit.hotel_reservation_id)
+              : option.label === orderToEdit.special_person_name
+          ));
           if (existingOption) setSelectedChamberReservation(existingOption.value);
         }
       } catch (error) {
@@ -503,6 +511,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     : 'Choisir une table');
   const selectedClient = clients.find((clientItem) => String(clientItem.id) === client);
   const selectedChamberOption = chamberReservationOptions.find((option) => option.value === selectedChamberReservation);
+  const chamberReservationId = selectedChamberOption?.reservationId || Number(orderToEdit?.hotel_reservation_id) || null;
+  const chamberRoomId = selectedChamberOption?.roomId || Number(orderToEdit?.room_id) || null;
   const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(selectedLocation || '').trim().toUpperCase());
   const clientInputValue = selectedLocation === 'Chambre' && selectedChamberOption
     ? selectedChamberOption.label
@@ -522,6 +532,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       setFeedback('Saisissez le nom de la personne avant de créer la commande.');
       return;
     }
+    if (selectedLocation === 'Chambre' && (!chamberReservationId || !chamberRoomId)) {
+      setFeedback('Choisissez un client déjà arrivé dans la liste pour rattacher la commande à sa chambre.');
+      return;
+    }
     try {
       const normalizedClientInput = client.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR');
       const matchedClient = clients.find((clientItem) => (
@@ -535,6 +549,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         client_name: matchedClient ? undefined : client.trim() || undefined,
         special_person_name: isPokerGratuit ? undefined : specialPersonName.trim() || undefined,
         location_type: selectedLocation,
+        hotel_reservation_id: selectedLocation === 'Chambre' ? chamberReservationId : null,
+        room_id: selectedLocation === 'Chambre' ? chamberRoomId : null,
         nombre_personnes: Number(nombrePersonnes) || 1,
         moyen_paiement: moyenPaiement,
         notes,

@@ -982,7 +982,10 @@ export const BarCommandeView: React.FC<Props> = ({
     };
   };
 
-  const isChambreOrder = (commande: BarCommande) => commande.observation?.trim().toUpperCase() === 'CHAMBRE';
+  const isChambreOrder = (commande: BarCommande) =>
+    commande.observation?.trim().toUpperCase() === 'CHAMBRE'
+    || Number(commande.hotel_reservation_id) > 0
+    || Number(commande.room_id) > 0;
   const filteredChamberReservationOptions = chamberReservationOptions.filter((option) => {
     const searchValue = chamberReservationSearch.trim().toLowerCase();
     if (!searchValue) return true;
