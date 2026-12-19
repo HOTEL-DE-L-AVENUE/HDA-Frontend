@@ -7,7 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed, ClipboardList,
   Wine, Dices, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown, ChefHat
+  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown
 } from 'lucide-react';
 import logo from '../assets/logo_s.png';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -31,7 +31,6 @@ const navItems: NavItem[] = [
   { id: 'hotel', label: 'Hôtel', icon: <Hotel size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/hotel", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'stock_manager'] },
   { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
   { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine'] },
-  { id: 'plat_du_jour', accessModuleId: 'stock', label: 'Plat du jour', icon: <ChefHat size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/plat-du-jour", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'cuisine'] },
   { id: 'casino', label: 'Casino', icon: <Dices size={20} />, iconColor: '#00e5ff', gradient: 'from-accent to-accent-2', path: "/casino", roles: ['admin', 'manager', 'caisse', 'caissier', 'croupier'] },
   { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping', 'caisse', 'caissier'] },
   { id: 'stock_transfers', accessModuleId: 'stock', label: 'Demandes de transfert', icon: <ClipboardList size={20} />, iconColor: '#a77b28', gradient: 'from-accent to-accent-2', path: "/stock/transferts", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping', 'caisse', 'caissier'] },
@@ -46,7 +45,7 @@ const desktopNavGroups: { label: string; ids: string[] }[] = [
   { label: 'PILOTAGE', ids: ['dashboard', 'planning'] },
   { label: 'HÔTEL', ids: ['hotel'] },
   { label: 'RELATION CLIENT', ids: ['clients'] },
-  { label: 'VENTES', ids: ['restaurant', 'bar', 'plat_du_jour', 'casino'] },
+  { label: 'VENTES', ids: ['restaurant', 'bar', 'casino'] },
   { label: 'GESTION', ids: ['finances', 'stock', 'stock_transfers', 'rh', 'utilisateurs'] },
 ];
 

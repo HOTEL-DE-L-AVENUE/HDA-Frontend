@@ -93,7 +93,7 @@ export function canAccessModule(
   if (moduleId === 'restaurant') return true;
 
   // Cuisine has a unified Bar/Restaurant preparation queue and limited access
-  // to stock transfer requests and Plat du jour.
+  // to stock transfer requests.
   if (role === 'cuisine') return ['restaurant', 'bar', 'stock'].includes(moduleId);
 
   // 2. Modules réservés strictement à l'admin

@@ -22,13 +22,12 @@ import { RHPage } from "./pages/RHPage";
 import PlanningPage from "./pages/PlanningPage";
 import StockPage from "./pages/StockPage";
 import TransferRequestsPage from "./pages/TransferRequestsPage";
-import PlatDuJourPage from "./pages/PlatDuJourPage";
 import AuthService from './services/authService';
 import { RealtimeBridge } from './components/RealtimeBridge';
 
 const routeTitles: Record<string, string> = {
   '/dashboard': 'Tableau de bord', '/hotel': 'Hôtel', '/hebergement': 'Hébergement',
-  '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/alcool': 'Boissons', '/plat-du-jour': 'Plat du jour',
+  '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/alcool': 'Boissons',
   '/casino': 'Casino', '/stock': 'Stock', '/stock/transferts': 'Demandes de transfert', '/finances': 'Finances',
   '/planning': 'Planning', '/rh': 'Ressources humaines', '/clients': 'Clients',
   '/utilisateurs': 'Utilisateurs', '/profile': 'Profil', '/settings': 'Paramètres',
@@ -171,10 +170,6 @@ function App() {
                 <Route path="/stock" element={<StockPage />} />
                 <Route path="/stock/transferts" element={<TransferRequestsPage />} />
               </Route>
-              <Route element={<ProtectedRoute moduleId="stock" allowedRoles={['admin', 'super_admin', 'superadmin', 'super admin', 'cuisine']} />}>
-                <Route path="/plat-du-jour" element={<PlatDuJourPage />} />
-              </Route>
-
               <Route
                 element={
                   <ProtectedRoute
@@ -227,6 +222,8 @@ function App() {
               </Route>
             </Route>
           </Route>
+
+          <Route path="/plat-du-jour" element={<Navigate to="/restaurant" replace />} />
 
           {/* Redirection par défaut */}
           <Route path="*" element={<Navigate to="/" replace />} />
