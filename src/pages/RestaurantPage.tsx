@@ -65,6 +65,8 @@ const DEFAULT_RESTAURANT_STAFF_STYLE = {
 interface OccupiedTableOrderDetails {
   tableLabel: string;
   creatorName: string | null;
+  clientName?: string | null;
+  specialPersonName?: string | null;
   status: string;
   detailsAvailable: boolean;
   createdAt?: string;
@@ -426,6 +428,8 @@ export const RestaurantPage: React.FC = () => {
         setOccupiedTableOrderDetails({
           tableLabel: getRestaurantTableLabel(restaurantTable.numero),
           creatorName: response.data.creator_name,
+          clientName: [response.data.client_prenom, response.data.client_nom].filter(Boolean).join(' ').trim() || null,
+          specialPersonName: response.data.special_person_name,
           status: response.data.statut,
           detailsAvailable: response.data.details_available,
           createdAt: response.data.created_at,
@@ -1339,6 +1343,14 @@ export const RestaurantPage: React.FC = () => {
                 </p>
               </div>
             </div>
+            {(occupiedTableOrderDetails.clientName || occupiedTableOrderDetails.specialPersonName) && (
+              <div className="rounded-lg border border-base bg-surface-2 p-3">
+                <p className="text-xs text-muted">Client / chambre</p>
+                <p className="mt-1 font-semibold text-primary">
+                  {occupiedTableOrderDetails.specialPersonName || occupiedTableOrderDetails.clientName}
+                </p>
+              </div>
+            )}
             {occupiedTableOrderDetails.createdAt && (
               <p className="text-sm text-secondary">Créée le {formatDate(occupiedTableOrderDetails.createdAt)}</p>
             )}

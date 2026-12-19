@@ -111,6 +111,9 @@ export interface Reservation {
   est_payee?: boolean | number;
   client?: Client;
   room?: Room;
+  client_nom?: string | null;
+  client_prenom?: string | null;
+  room_numero?: string | null;
   created_by?: number | null;
   modified_by?: number | null;
   created_by_nom?: string;

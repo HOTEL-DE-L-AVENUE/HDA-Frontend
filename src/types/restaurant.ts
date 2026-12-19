@@ -90,6 +90,9 @@ export type ActiveRestaurantOrder =
       creator_prenom?: string | null;
       creator_role?: string | null;
       details_available: boolean;
+      client_nom?: string | null;
+      client_prenom?: string | null;
+      special_person_name?: string | null;
       created_at?: string;
       montant_total?: number;
       items?: Array<{
