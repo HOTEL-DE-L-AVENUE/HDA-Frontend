@@ -11,6 +11,12 @@ export interface StockCategory {
   nom: string;
 }
 
+export interface StockUnit {
+  id: number;
+  code: string;
+  nom: string;
+}
+
 export interface StockItem {
   id: number;
   product_id: number;
@@ -172,6 +178,11 @@ export interface CentralDepotItem {
   depot_location_id: number;
   depot_nom: string;
   quantite: number;
+  prix_achat?: number | null;
+  prix_vente?: number | null;
+  description?: string | null;
+  seuil_minimum?: number | null;
+  seuil_maximum?: number | null;
 }
 
 export interface StockArticleInput {
@@ -209,10 +220,28 @@ export interface StockInventoryInput {
 
 const unwrap = <T,>(response: { data?: any }): T => response.data?.data ?? response.data;
 
+const getAllCrudRows = async <T,>(path: string): Promise<T[]> => {
+  const params = { limit: 100, page: 1, sort: 'nom', order: 'ASC' };
+  const firstResponse = await api.get(path, { params });
+  const firstPage = unwrap<T[]>(firstResponse) || [];
+  const totalPages = Math.max(1, Number(firstResponse.data?.meta?.totalPages) || 1);
+  if (totalPages === 1) return firstPage;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, index) =>
+      api.get(path, { params: { ...params, page: index + 2 } })
+    )
+  );
+  return firstPage.concat(...remainingPages.map(response => unwrap<T[]>(response) || []));
+};
+
 export const stockService = {
   async getCategories(): Promise<StockCategory[]> {
-    const response = await api.get('/api/stock/categories', { params: { limit: 100, sort: 'nom', order: 'ASC' } });
-    return unwrap<StockCategory[]>(response) || [];
+    return getAllCrudRows<StockCategory>('/api/stock/categories');
+  },
+
+  async getUnits(): Promise<StockUnit[]> {
+    return getAllCrudRows<StockUnit>('/api/stock/units');
   },
 
   async createCategory(nom: string): Promise<StockCategory> {

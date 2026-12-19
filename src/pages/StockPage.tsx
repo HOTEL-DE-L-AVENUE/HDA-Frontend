@@ -82,7 +82,6 @@ const wholeUnitsOnly = (item: StockOverviewItem) => item.module === 'BAR' || ite
 
 const inputClass = 'w-full px-4 py-2.5 bg-surface-2 border border-base rounded-xl text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition';
 const labelClass = 'block text-sm text-secondary mb-1.5';
-const CUSTOM_UNIT = '__custom_unit__';
 const STOCK_UNITS = [
   { value: 'unités', label: 'Unités' },
   { value: 'pièces', label: 'Pièces' },
@@ -126,29 +125,130 @@ const STOCK_UNITS = [
   { value: 'jours', label: 'Jours' },
   { value: 'heures', label: 'Heures' },
 ];
+const STOCK_UNIT_CODE_ALIASES: Record<string, string> = {
+  PIECE: 'pièces',
+  PORTION: 'portions',
+  BOUTEILLE: 'bouteilles',
+  BOITE: 'boîtes',
+  SACHET: 'sachets',
+};
 
-const StockUnitSelect: React.FC<{ value: string; onChange: (value: string) => void }> = ({ value, onChange }) => {
-  const isCustom = Boolean(value) && !STOCK_UNITS.some(unit => unit.value === value);
+type SearchableStockOption = { value: string; label: string };
+
+const SearchableStockDropdown: React.FC<{
+  value: string;
+  options: SearchableStockOption[];
+  onChange: (value: string) => void;
+  placeholder: string;
+  emptyLabel?: string;
+  allowCustom?: boolean;
+}> = ({ value, options, onChange, placeholder, emptyLabel, allowCustom = false }) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const selectedLabel = options.find(option => option.value === value)?.label || value || emptyLabel || '';
+  const filteredOptions = options.filter(option => option.label.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')));
+  const customOption = allowCustom && query.trim()
+    && !options.some(option => [option.value, option.label].some(candidate => candidate.toLocaleLowerCase('fr') === query.trim().toLocaleLowerCase('fr')))
+    ? { value: query.trim(), label: `Utiliser « ${query.trim()} »` }
+    : null;
+  const choose = (option: SearchableStockOption) => {
+    onChange(option.value);
+    setQuery('');
+    setOpen(false);
+  };
+
   return (
-    <div className="space-y-2">
-      <select
-        value={isCustom || value === '' ? CUSTOM_UNIT : value}
-        onChange={event => onChange(event.target.value === CUSTOM_UNIT ? '' : event.target.value)}
-        className={inputClass}
-      >
-        {STOCK_UNITS.map(unit => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
-        <option value={CUSTOM_UNIT}>Autre unité…</option>
-      </select>
-      {(isCustom || value === '') && (
-        <input
-          value={value}
-          onChange={event => onChange(event.target.value)}
-          placeholder="Saisir une unité personnalisée"
-          className={inputClass}
-        />
-      )}
+    <div className="relative">
+      <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+      <input
+        type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-autocomplete="list"
+        value={open ? query : selectedLabel}
+        onFocus={() => { setQuery(''); setOpen(true); }}
+        onChange={event => {
+          setQuery(event.target.value);
+          setOpen(true);
+          if (allowCustom) onChange(event.target.value);
+        }}
+        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            setOpen(false);
+            setQuery('');
+          } else if (event.key === 'Enter' && open) {
+            event.preventDefault();
+            if (customOption) choose(customOption);
+            else if (filteredOptions[0]) choose(filteredOptions[0]);
+          } else if (event.key === 'ArrowDown') {
+            setOpen(true);
+          }
+        }}
+        placeholder={open ? placeholder : selectedLabel || placeholder}
+        autoComplete="off"
+        className={`${inputClass} pl-10 pr-10`}
+      />
+      <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+      {open && <div role="listbox" className="absolute z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-base bg-surface py-1 shadow-xl">
+        {emptyLabel && <button
+          type="button"
+          role="option"
+          aria-selected={value === ''}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => choose({ value: '', label: emptyLabel })}
+          className="w-full px-3 py-2 text-left text-sm text-secondary hover:bg-surface-2"
+        >{emptyLabel}</button>}
+        {filteredOptions.map(option => <button
+          key={option.value}
+          type="button"
+          role="option"
+          aria-selected={option.value === value}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => choose(option)}
+          className="w-full px-3 py-2 text-left text-sm text-primary hover:bg-surface-2"
+        >{option.label}</button>)}
+        {customOption && <button
+          type="button"
+          role="option"
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => choose(customOption)}
+          className="w-full border-t border-base px-3 py-2 text-left text-sm text-accent hover:bg-surface-2"
+        >{customOption.label}</button>}
+        {filteredOptions.length === 0 && !customOption && <p className="px-3 py-2 text-sm text-muted">Aucun résultat</p>}
+      </div>}
     </div>
   );
+};
+
+const StockUnitSelect: React.FC<{ value: string; onChange: (value: string) => void }> = ({ value, onChange }) => {
+  const [units, setUnits] = useState<SearchableStockOption[]>(STOCK_UNITS);
+  useEffect(() => {
+    let active = true;
+    stockService.getUnits().then(rows => {
+      if (!active) return;
+      const databaseUnits = rows.map(unit => {
+        const standard = STOCK_UNITS.find(option => option.value.toLocaleLowerCase('fr') === unit.code.toLocaleLowerCase('fr'));
+        const value = standard?.value || STOCK_UNIT_CODE_ALIASES[unit.code.toUpperCase()] || unit.nom;
+        return { value, label: unit.nom };
+      });
+      setUnits([...STOCK_UNITS, ...databaseUnits.filter(unit => !STOCK_UNITS.some(option => option.value === unit.value))]);
+    }).catch(error => {
+      if (active) toast.error(apiError(error, 'Impossible de charger les unités'));
+    });
+    return () => { active = false; };
+  }, []);
+
+  const options = units.some(unit => unit.value === value) || !value
+    ? units
+    : [...units, { value, label: value }];
+  return <SearchableStockDropdown
+    value={value}
+    options={options}
+    onChange={onChange}
+    placeholder="Rechercher une unité…"
+    allowCustom
+  />;
 };
 
 const MovementBadge: React.FC<{ movement: StockMovement }> = ({ movement }) => {
@@ -759,7 +859,12 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
 
   useEffect(() => {
     if (!item) return;
-    stockService.getCategories().then(setCategories).catch(() => setCategories([]));
+    let active = true;
+    stockService.getCategories().then(rows => {
+      if (active) setCategories(rows);
+    }).catch(error => {
+      if (active) toast.error(apiError(error, 'Impossible de charger les catégories'));
+    });
     setNewCategory('');
     setNom(item.nom);
     setCategorie(item.categorie || '');
@@ -770,9 +875,14 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
     setUnite(item.unite || 'unités');
     setPrixAchat(String(item.prix_achat ?? 0));
     setPrixVente(String(item.prix_vente ?? 0));
+    return () => { active = false; };
   }, [item]);
 
   if (!item) return null;
+  const categoryOptions: SearchableStockOption[] = [
+    ...categories.map(category => ({ value: category.nom, label: category.nom })),
+    ...(categorie && !categories.some(category => category.nom === categorie) ? [{ value: categorie, label: categorie }] : []),
+  ];
   const ingredient = item.item_type === 'INGREDIENT';
   const whole = wholeUnitsOnly(item);
   const qty = Number(quantite);
@@ -871,12 +981,14 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block"><span className={labelClass}>Module</span><input value={MODULE_LABELS[item.module] || item.module} readOnly className={inputClass} /></label>
           <div className="block">
-            <label className="block"><span className={labelClass}>Cat&#233;gorie</span>
-              <select value={categorie} onChange={event => setCategorie(event.target.value)} className={inputClass}>
-                <option value="">Sans cat&#233;gorie</option>
-                {categories.map(category => <option key={category.id} value={category.nom}>{category.nom}</option>)}
-                {categorie && !categories.some(category => category.nom === categorie) && <option value={categorie}>{categorie}</option>}
-              </select>
+            <label className="block"><span className={labelClass}>Catégorie</span>
+              <SearchableStockDropdown
+                value={categorie}
+                options={categoryOptions}
+                onChange={setCategorie}
+                placeholder="Rechercher une catégorie…"
+                emptyLabel="Sans catégorie"
+              />
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
               <input value={newCategory} onChange={event => setNewCategory(event.target.value)} placeholder="Nouvelle cat&#233;gorie" className={`${inputClass} min-w-0 flex-1`} />
@@ -1071,11 +1183,16 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
           <div className="block">
             <label className="block">
               <span className={labelClass}>Catégorie</span>
-              <select value={categorie} onChange={event => setCategorie(event.target.value)} className={inputClass}>
-                <option value="">Sans catégorie</option>
-                {categories.map(category => <option key={category.id} value={category.nom}>{category.nom}</option>)}
-                {categorie && !categories.some(category => category.nom === categorie) && <option value={categorie}>{categorie}</option>}
-              </select>
+              <SearchableStockDropdown
+                value={categorie}
+                options={[
+                  ...categories.map(category => ({ value: category.nom, label: category.nom })),
+                  ...(categorie && !categories.some(category => category.nom === categorie) ? [{ value: categorie, label: categorie }] : []),
+                ]}
+                onChange={setCategorie}
+                placeholder="Rechercher une catégorie…"
+                emptyLabel="Sans catégorie"
+              />
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
               <input
@@ -1979,12 +2096,9 @@ const StockCentralEditModal: React.FC<{
 
 const StockCentralArticleEditModal: React.FC<{
   item: CentralDepotItem | null;
-  overviewItem: StockOverviewItem | null;
   onClose: () => void;
   onSaved: () => void;
-}> = ({ item, overviewItem, onClose, onSaved }) => {
-  const [loadedOverviewItem, setLoadedOverviewItem] = useState<StockOverviewItem | null>(null);
-  const [loadingDetails, setLoadingDetails] = useState(false);
+}> = ({ item, onClose, onSaved }) => {
   const [nom, setNom] = useState('');
   const [categorie, setCategorie] = useState('');
   const [unite, setUnite] = useState('unités');
@@ -1994,52 +2108,41 @@ const StockCentralArticleEditModal: React.FC<{
   const [prixAchat, setPrixAchat] = useState('0');
   const [prixVente, setPrixVente] = useState('0');
   const [description, setDescription] = useState('');
+  const [categories, setCategories] = useState<StockCategory[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    setLoadedOverviewItem(null);
     if (!item) return;
-    if (overviewItem) {
-      setLoadedOverviewItem(overviewItem);
-      return;
-    }
-    const key = item.item_type === 'BAR_PRODUCT' ? `BAR-${item.item_id}`
-      : item.item_type === 'INGREDIENT' ? `ING-${item.item_id}-${item.depot_location_id}` : null;
-    if (!key) return;
-    setLoadingDetails(true);
-    stockService.getStockItemDetails(key).then(details => {
-      if (!cancelled) setLoadedOverviewItem(details);
-    }).catch(() => {
-      if (!cancelled) setLoadedOverviewItem(null);
-    }).finally(() => {
-      if (!cancelled) setLoadingDetails(false);
+    let active = true;
+    stockService.getCategories().then(rows => {
+      if (active) setCategories(rows);
+    }).catch(error => {
+      if (active) toast.error(apiError(error, 'Impossible de charger les catégories'));
     });
-    return () => { cancelled = true; };
-  }, [item, overviewItem]);
-
-  const details = overviewItem || loadedOverviewItem;
-  useEffect(() => {
-    if (!item || !details) return;
-    setNom(details.nom);
-    setCategorie(details.categorie || '');
-    setUnite(details.unite || 'unités');
+    setNom(item.nom);
+    setCategorie(item.categorie || '');
+    setUnite(item.unite || 'unités');
     setQuantite(String(item.quantite));
-    setSeuil(String(details.seuil_minimum ?? 0));
-    setSeuilMax(details.seuil_maximum == null ? '' : String(details.seuil_maximum));
-    setPrixAchat(String(details.prix_achat ?? 0));
-    setPrixVente(String(details.prix_vente ?? 0));
-    setDescription(details.description || '');
-  }, [item, details]);
+    setSeuil(String(item.seuil_minimum ?? 0));
+    setSeuilMax(item.seuil_maximum == null ? '' : String(item.seuil_maximum));
+    setPrixAchat(String(item.prix_achat ?? 0));
+    setPrixVente(String(item.prix_vente ?? 0));
+    setDescription(item.description || '');
+    return () => { active = false; };
+  }, [item]);
 
   if (!item) return null;
+  const categoryOptions: SearchableStockOption[] = [
+    ...categories.map(category => ({ value: category.nom, label: category.nom })),
+    ...(categorie && !categories.some(category => category.nom === categorie) ? [{ value: categorie, label: categorie }] : []),
+  ];
   const whole = [6, 10, 11].includes(Number(item.depot_location_id)) || item.item_type === 'BAR_PRODUCT';
   const qty = Number(quantite);
   const minimum = Number(seuil);
   const maximum = seuilMax === '' ? null : Number(seuilMax);
   const purchase = Number(prixAchat);
   const sale = Number(prixVente);
-  const invalid = !details || !nom.trim() || !unite.trim() || quantite === '' || !Number.isFinite(qty) || qty < 0
+  const invalid = !nom.trim() || !unite.trim() || quantite === '' || !Number.isFinite(qty) || qty < 0
     || seuil === '' || !Number.isFinite(minimum) || minimum < 0
     || prixAchat === '' || !Number.isFinite(purchase) || purchase < 0
     || (item.item_type !== 'INGREDIENT' && (prixVente === '' || !Number.isFinite(sale) || sale < 0))
@@ -2048,7 +2151,7 @@ const StockCentralArticleEditModal: React.FC<{
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (invalid || saving || !details) return;
+    if (invalid || saving) return;
     setSaving(true);
     try {
       const metadata = {
@@ -2061,12 +2164,7 @@ const StockCentralArticleEditModal: React.FC<{
         ...(item.item_type !== 'INGREDIENT' ? { prix_vente: sale } : {}),
         description: description.trim(),
       };
-      if (item.item_type === 'BAR_PRODUCT') {
-        await stockService.updateCentralDepotItem(item, qty, { ...metadata, motif: 'Modification article' });
-      } else {
-        await stockService.updateOverviewItem(details.cle, metadata);
-        await stockService.updateCentralDepotItem(item, qty, { motif: 'Modification article' });
-      }
+      await stockService.updateCentralDepotItem(item, qty, { ...metadata, motif: 'Modification article' });
       toast.success(`Article « ${nom.trim()} » modifié`);
       onSaved();
     } catch (error) {
@@ -2082,10 +2180,9 @@ const StockCentralArticleEditModal: React.FC<{
         <div><p className="text-muted text-xs uppercase tracking-wide">Dépôt principal · {item.depot_nom}</p><h3 className="text-primary text-lg font-bold">Modifier l’article</h3></div>
         <button type="button" onClick={onClose} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
       </div>
-      {!details && <p className="text-muted text-sm">{loadingDetails ? 'Chargement des informations�' : 'Les informations de cet article sont introuvables dans le stock.'}</p>}
       <label className="block"><span className={labelClass}>Nom *</span><input value={nom} onChange={event => setNom(event.target.value)} className={inputClass} autoFocus /></label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="block"><span className={labelClass}>Catégorie</span><input value={categorie} onChange={event => setCategorie(event.target.value)} className={inputClass} /></label>
+        {item.item_type !== 'INGREDIENT' && <label className="block"><span className={labelClass}>Catégorie</span><SearchableStockDropdown value={categorie} options={categoryOptions} onChange={setCategorie} placeholder="Rechercher ou saisir une catégorie…" allowCustom /></label>}
         <label className="block"><span className={labelClass}>Unité *</span><StockUnitSelect value={unite} onChange={setUnite} /></label>
       </div>
       <label className="block"><span className={labelClass}>Quantité du dépôt principal ({unite})</span><input type="number" min="0" step={whole ? 1 : 0.01} value={quantite} onChange={event => setQuantite(event.target.value)} className={inputClass} /></label>
@@ -2180,6 +2277,8 @@ const StockPage: React.FC = () => {
   const [productionCategories, setProductionCategories] = useState<Category[]>([]);
   const [productionEditorOpen, setProductionEditorOpen] = useState(false);
   const [productionEditing, setProductionEditing] = useState<RestaurantProduct | null>(null);
+  const [productionPendingDelete, setProductionPendingDelete] = useState<RestaurantProduct | null>(null);
+  const [productionDeleteSaving, setProductionDeleteSaving] = useState(false);
   const [productionBatchItem, setProductionBatchItem] = useState<StockOverviewItem | null>(null);
   const [productionBatchQuantity, setProductionBatchQuantity] = useState('1');
   const [productionBatchSaving, setProductionBatchSaving] = useState(false);
@@ -2245,6 +2344,22 @@ const StockPage: React.FC = () => {
     const productsResponse = await restaurantService.getProducts({ actif: true });
     if (productsResponse.success) setProductionProducts(productsResponse.data as RestaurantProduct[]);
     toast.success(productionEditing ? 'Production modifiée.' : 'Production créée.');
+  };
+
+  const deleteProductionProduct = async () => {
+    if (!productionPendingDelete || productionDeleteSaving) return;
+    setProductionDeleteSaving(true);
+    try {
+      await restaurantService.deleteProduct(productionPendingDelete.id);
+      setProductionProducts((current) => current.filter((product) => product.id !== productionPendingDelete.id));
+      setProductionPendingDelete(null);
+      await load();
+      toast.success(`Production « ${productionPendingDelete.nom} » supprimée.`);
+    } catch (error) {
+      toast.error(apiError(error, 'Impossible de supprimer cette production.'));
+    } finally {
+      setProductionDeleteSaving(false);
+    }
   };
 
   const submitProductionBatch = async (event: React.FormEvent) => {
@@ -2587,6 +2702,7 @@ const StockPage: React.FC = () => {
                     <div className="flex flex-wrap gap-2">
                       <button type="button" onClick={() => { setProductionBatchItem(item); setProductionBatchQuantity('1'); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white sm:flex-none"><Plus size={16} /> Fabriquer</button>
                       {product && <button type="button" onClick={() => { setProductionEditing(product); setProductionEditorOpen(true); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-medium text-secondary hover:text-primary sm:flex-none"><Pencil size={15} /> Recette</button>}
+                      {product && <button type="button" onClick={() => setProductionPendingDelete(product)} title={`Supprimer ${product.nom}`} aria-label={`Supprimer la production ${product.nom}`} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger transition hover:bg-danger/20 sm:flex-none"><Trash2 size={15} /> Supprimer</button>}
                     </div>
                   </article>;
                 })}
@@ -2657,14 +2773,17 @@ const StockPage: React.FC = () => {
           />
         </div>
         <div className="flex gap-2 flex-wrap">
-          <select
-            value={categoryFilter}
-            onChange={e => setCategoryFilter(e.target.value)}
-            className="px-4 py-2.5 bg-surface border border-base rounded-xl text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition max-w-[240px]"
-          >
-            <option value="toutes">Toutes les catégories</option>
-            {categories.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <div className="w-full md:w-[240px]">
+            <SearchableStockDropdown
+              value={categoryFilter}
+              options={[
+                { value: 'toutes', label: 'Toutes les catégories' },
+                ...categories.map(category => ({ value: category, label: category })),
+              ]}
+              onChange={setCategoryFilter}
+              placeholder="Rechercher une catégorie…"
+            />
+          </div>
           <select
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value as typeof statusFilter)}
@@ -2819,6 +2938,45 @@ const StockPage: React.FC = () => {
         initialProduct={productionEditing ? null : { category_nom: 'Production', afficher_dans_bar: true, envoyer_en_cuisine: false }}
         productionMode
       />
+      {productionPendingDelete && <Modal
+        isOpen
+        onClose={() => { if (!productionDeleteSaving) setProductionPendingDelete(null); }}
+        size="sm"
+      >
+        <div className="space-y-4 p-5">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger/10 text-danger">
+              <Trash2 size={19} />
+            </div>
+            <div>
+              <h3 className="font-semibold text-primary">Supprimer cette production ?</h3>
+              <p className="mt-1 break-words text-sm text-secondary">{productionPendingDelete.nom}</p>
+            </div>
+          </div>
+          <p className="text-sm text-muted">
+            Le produit, son stock de production et sa recette seront supprimés. Les lignes de ventes et les mouvements historiques conserveront leur libellé.
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setProductionPendingDelete(null)}
+              disabled={productionDeleteSaving}
+              className="min-h-11 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-medium text-secondary disabled:opacity-50"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={() => void deleteProductionProduct()}
+              disabled={productionDeleteSaving}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {productionDeleteSaving && <Loader size={16} className="animate-spin" />}
+              {productionDeleteSaving ? 'Suppression…' : 'Supprimer'}
+            </button>
+          </div>
+        </div>
+      </Modal>}
       {productionBatchItem && <Modal isOpen onClose={() => setProductionBatchItem(null)} size="sm">
         <form onSubmit={submitProductionBatch} className="space-y-4 p-5">
           <div>
@@ -2847,11 +3005,6 @@ const StockPage: React.FC = () => {
       />
       {centralEditMode === 'edit' ? <StockCentralArticleEditModal
         item={centralEditing}
-        overviewItem={centralEditing ? items.find(overviewItem => centralEditing.item_type === 'BAR_PRODUCT'
-          ? overviewItem.cle === `BAR-${centralEditing.item_id}`
-          : centralEditing.item_type === 'INGREDIENT'
-            ? overviewItem.cle === `ING-${centralEditing.item_id}-${centralEditing.depot_location_id}`
-            : overviewItem.item_type === 'PRODUCT' && Number(overviewItem.product_id) === Number(centralEditing.item_id) && Number(overviewItem.location_id) === Number(centralEditing.depot_location_id)) || null : null}
         onClose={() => setCentralEditing(null)}
         onSaved={() => { setCentralEditing(null); load(); }}
       /> : <StockCentralEditModal
