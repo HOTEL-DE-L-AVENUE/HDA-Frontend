@@ -138,6 +138,10 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
     table: getOrderTableLabel(order),
     total: getOrderTotal(order),
     statut: order.statut,
+    observation: order.location_type,
+    location_type: order.location_type,
+    hotel_reservation_id: order.hotel_reservation_id,
+    room_id: order.room_id,
     created_by: order.created_by,
     created_at: order.paid_at || order.created_at,
     moyen_paiement: order.moyen_paiement,
@@ -171,6 +175,9 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         pendingOrders={orders.filter((order) =>
           ['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(String(order.statut || '').toUpperCase())
           && !hiddenOrderIds.includes(Number(order.id))
+          && String(order.location_type || '').trim().toUpperCase() !== 'CHAMBRE'
+          && !Number(order.hotel_reservation_id)
+          && !Number(order.room_id)
         ).map((order) => ({
           id: Number(order.id),
           statut: order.statut,

@@ -656,7 +656,12 @@ export const BarPage: React.FC = () => {
             categories={['Ventes Bar', 'Stock', 'Personnel', 'Événement', 'Autre']}
             title="Caisse Bar & Lounge"
             gradient="from-accent to-accent-2"
-            pendingOrders={commandes.filter((commande) => commande.statut === 'Servie').map((commande) => ({
+            pendingOrders={commandes.filter((commande) =>
+              commande.statut === 'Servie'
+              && String(commande.observation || '').trim().toUpperCase() !== 'CHAMBRE'
+              && !Number(commande.hotel_reservation_id)
+              && !Number(commande.room_id)
+            ).map((commande) => ({
               id: commande.id,
               client: getOrderDisplayClientName(commande),
               creator: getOrderCreatorName(commande),
@@ -677,6 +682,9 @@ export const BarPage: React.FC = () => {
               table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,
               statut: commande.statut,
+              observation: commande.observation,
+              hotel_reservation_id: commande.hotel_reservation_id,
+              room_id: commande.room_id,
               moyen_paiement: commande.moyen_paiement,
               solde_restant: commande.solde_restant,
               montant_paye: commande.montant_paye,

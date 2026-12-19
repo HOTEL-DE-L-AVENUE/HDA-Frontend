@@ -5,6 +5,7 @@ import { printThermalText } from '../../utils/thermalPrint';
 import { Clipboard, Printer, Save } from 'lucide-react';
 import barService from '../../services/bar.service';
 import { reservationService } from '../../services/reservation.service';
+import { madagascarDate } from '../../lib/timezone';
 
 interface Props {
   commandes: BarCommande[];
@@ -20,14 +21,6 @@ const defaultPersonnel = {
 };
 
 const defaultManual = { depense: '', bouteille: '', pourboire: '' };
-
-const getTodayDateString = () => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
 
 const getEffectivePayments = (order: BarCommande) => {
   if (order.payments && order.payments.length > 0) {
@@ -47,7 +40,7 @@ const getEffectivePayments = (order: BarCommande) => {
 };
 
 export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
-  const [reportDate, setReportDate] = useState(getTodayDateString);
+  const [reportDate] = useState(madagascarDate());
   // Bar orders returned here are from the active cashier batch. The batch
   // stays open across midnight and resets only when the cashier closes it.
   const commandesDuJour = commandes;
@@ -112,7 +105,11 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
   }, [reportDate]);
 
   const metrics = useMemo(() => {
-    const ordersForDate = commandesDuJour;
+    const isRoomChargeOrder = (order: BarCommande) =>
+      String(order.observation || '').trim().toUpperCase() === 'CHAMBRE'
+      || Number(order.hotel_reservation_id) > 0
+      || Number(order.room_id) > 0;
+    const ordersForDate = commandesDuJour.filter((order) => !isRoomChargeOrder(order));
     const paymentsForDate = commandesDuJour.flatMap((order) => getEffectivePayments(order)
       .map((payment) => ({ order, payment })));
     const gratuitOrderIds = new Set(paymentsForDate
@@ -187,7 +184,6 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
 
   const buildReportText = () => [
     'RAPPORT JOURNALIER - LE POINT D\'EXCLAMATION BAR',
-    `Date : ${new Date(`${reportDate}T00:00:00`).toLocaleDateString('fr-FR')}`,
     '',
     'PERSONNEL PRESENT',
     `Gerante : ${personnel.gerante || '-'}`,
@@ -251,7 +247,6 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       <div className="space-y-5 rounded-xl border border-base bg-surface p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div><h3 className="text-lg font-semibold text-primary">Rapport de caisse ? Le point d?exclamation bar</h3><p className="text-xs text-muted">Encaissements cumul?s depuis la derni?re cl?ture de caisse.</p></div>
-          <input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
         </div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">
           {([['gerante', 'Gérante'], ['hotesse', 'Hôtesses'], ['cuisine', 'Cuisine'], ['accueil', 'Accueil'], ['securite', 'Sécurité']] as const).map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
@@ -278,7 +273,6 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
         <div className="flex justify-end gap-2 print:hidden"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} className="action secondary"><Save size={15} /> {isSaving ? 'Enregistrement...' : 'Enregistrer le rapport'}</button><button type="button" onClick={printReport} className="action"><Printer size={15} /> Imprimer</button></div>
         {savedReportText && <div className="space-y-2 print:hidden"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold text-primary">Rapport texte copiable</h4><button type="button" className="action secondary" onClick={() => void copyReport()}><Clipboard size={15} /> {copied ? 'Copié' : 'Copier'}</button></div><textarea readOnly value={savedReportText} aria-label="Rapport Bar généré" className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 text-sm leading-6 text-primary outline-none" /></div>}
-        <div className="hidden print:block text-sm text-black"><h3 className="text-xl font-bold">Le point d’exclamation bar — {new Date(reportDate).toLocaleDateString('fr-FR')}</h3><p className="mt-3"><strong>Gérante :</strong> {personnel.gerante || '—'}</p><p><strong>Hôtesse :</strong> {personnel.hotesse || '—'}</p><p><strong>Cuisine :</strong> {personnel.cuisine || '—'}</p><p><strong>Accueil :</strong> {personnel.accueil || '—'}</p><p><strong>Sécurité :</strong> {personnel.securite || '—'}</p><hr className="my-3" /><p>C1 : {formatCurrency(metrics.c1)}</p><p>Mvola : {formatCurrency(metrics.mvola)}</p><p>TPE : {formatCurrency(metrics.tpe)}</p><p>Orange Money : {formatCurrency(metrics.orangeMoney)}</p><p>Gratuit : {formatCurrency(metrics.gratuit)}</p><p><strong>Détail gratuit :</strong></p>{(metrics.gratuitDetails || []).map((order, index) => <p key={`${order.name}-print-${index}`}>{order.name} : {formatCurrency(order.total)}</p>)}<p>Table occupée : {metrics.tableOccupee}</p><p>NP : {formatCurrency(metrics.np)}</p><p>Crédit : {formatCurrency(metrics.credit)}</p><p><strong>Détail des crédits :</strong></p>{metrics.creditDetails.map((payment, index) => <p key={`${payment.orderId}-credit-print-${index}`}>{payment.person} : {formatCurrency(payment.amount)}</p>)}<p>Dépense : {manual.depense || '0'}</p><p>Bouteille : {manual.bouteille || metrics.bouteilles}</p><p>Pourboire : {manual.pourboire || '0'}</p></div>
       </div>
     </section>
   );

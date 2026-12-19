@@ -197,6 +197,12 @@ const HotelPage: React.FC = () => {
   const [paymentType, setPaymentType] = useState<'TOTAL' | 'PARTIEL'>('TOTAL');
   const [partialPaymentAmount, setPartialPaymentAmount] = useState('');
   const [paymentAllocations, setPaymentAllocations] = useState<Partial<Record<HotelPaymentMethod, string>>>({});
+  const [paymentRoomOrders, setPaymentRoomOrders] = useState<Array<{
+    id: number;
+    module: 'BAR' | 'RESTAURANT';
+    total: number;
+    items: Array<{ name: string; quantity: number; unitPrice: number; total: number }>;
+  }>>([]);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const paymentRequestLock = useRef(false);
   const paymentIdempotencyKey = useRef('');
@@ -223,20 +229,29 @@ const HotelPage: React.FC = () => {
   const finalSolde = (caisseData.solde && caisseData.solde > 0) ? caisseData.solde : calculatedRevenue;
 
   // Mise à jour du statut vers TERMINEE pour l'encaissement
-  const handleEncaisser = (res: Reservation) => {
-    const due = Math.max(0, Number(res.montant_total || 0) - Number(res.montant_paye || 0));
-    setPaymentReservation(res);
-    setPaymentType('TOTAL');
-    setPartialPaymentAmount('');
-    setPaymentAllocations({ ESPECES: due > 0 ? String(due) : '' });
-   
-    paymentIdempotencyKey.current = globalThis.crypto?.randomUUID?.()
-      || `hotel-${res.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const handleEncaisser = async (res: Reservation) => {
+    try {
+      const roomOrders = await reservationService.getReservationRoomOrders(res.id);
+      setPaymentRoomOrders(roomOrders);
+      const roomTotal = roomOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
+      const effectiveTotal = Number(res.montant_total || 0) + roomTotal;
+      const effectiveReservation = { ...res, montant_total: effectiveTotal };
+      const due = Math.max(0, effectiveTotal - Number(res.montant_paye || 0));
+      setPaymentReservation(effectiveReservation);
+      setPaymentType('TOTAL');
+      setPartialPaymentAmount('');
+      setPaymentAllocations({ ESPECES: due > 0 ? String(due) : '' });
+      paymentIdempotencyKey.current = globalThis.crypto?.randomUUID?.()
+        || `hotel-${res.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Impossible de charger les commandes Bar/Restaurant de la chambre.', 'error');
+    }
   };
 
   // Annulation de l'encaissement
   const handleCancelEncaissement = () => {
     setPaymentReservation(null);
+    setPaymentRoomOrders([]);
    
     setPaymentCancelledTrigger(prev => prev + 1);
   };
@@ -633,7 +648,28 @@ const HotelPage: React.FC = () => {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
             <div className="mb-4 space-y-1 rounded-lg bg-surface-2 p-3 text-sm">
-              <div className="flex justify-between text-muted"><span>Total de la réservation</span><span>{formatCurrency(paymentReservation.montant_total || 0)}</span></div>
+              <div className="flex justify-between text-muted"><span>Total hébergement</span><span>{formatCurrency(Math.max(0, Number(paymentReservation.montant_total || 0) - paymentRoomOrders.reduce((sum, order) => sum + Number(order.total || 0), 0)))}</span></div>
+              {paymentRoomOrders.length > 0 && (
+                <div className="space-y-1 border-y border-base py-2">
+                  {paymentRoomOrders.map((order) => (
+                    <details key={`${order.module}-${order.id}`} className="rounded-lg bg-surface px-2 py-1.5">
+                      <summary className="cursor-pointer font-medium text-primary">
+                        {order.module === 'BAR' ? 'Bar' : 'Restaurant'} · Commande #{order.id}
+                        <strong className="float-right text-accent">{formatCurrency(order.total)}</strong>
+                      </summary>
+                      <div className="mt-1 space-y-0.5 pl-2 text-xs text-muted">
+                        {order.items.map((item, index) => (
+                          <div key={`${order.id}-${index}`} className="flex justify-between gap-2">
+                            <span>{item.quantity} × {item.name}</span>
+                            <span>{formatCurrency(item.total)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              )}
+              <div className="flex justify-between text-muted"><span>Total global</span><span>{formatCurrency(paymentReservation.montant_total || 0)}</span></div>
               <div className="flex justify-between text-emerald-400"><span>Déjà encaissé</span><span>{formatCurrency(paymentReservation.montant_encaisse ?? paymentReservation.montant_paye ?? 0)}</span></div>
               {Number(paymentReservation.montant_gratuit || 0) > 0 && <div className="flex justify-between text-violet-300"><span>Couvert gratuitement</span><span>{formatCurrency(paymentReservation.montant_gratuit || 0)}</span></div>}
               {Number(paymentReservation.montant_credit || 0) > 0 && <div className="flex justify-between text-orange-300"><span>Crédit restant dû</span><span>{formatCurrency(paymentReservation.montant_credit || 0)}</span></div>}

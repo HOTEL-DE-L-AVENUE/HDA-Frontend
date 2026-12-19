@@ -68,6 +68,13 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [isProcessing, setIsProcessing] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [expandedPayments, setExpandedPayments] = useState<ReservationPayment[]>([]);
+  const [expandedRoomOrders, setExpandedRoomOrders] = useState<Array<{
+    id: number;
+    module: 'BAR' | 'RESTAURANT';
+    created_at?: string;
+    total: number;
+    items: Array<{ name: string; quantity: number; unitPrice: number; total: number }>;
+  }>>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [enrichedReservations, setEnrichedReservations] = useState<Reservation[]>([]);
   const [roomSpendByReservation, setRoomSpendByReservation] = useState<Record<number, { bar: number; restaurant: number }>>({});
@@ -80,13 +87,22 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   useEffect(() => {
     if (expandedId === null) {
       setExpandedPayments([]);
+      setExpandedRoomOrders([]);
       return;
     }
     let cancelled = false;
     setPaymentsLoading(true);
-    reservationService.getReservationPayments(expandedId)
-      .then((rows) => { if (!cancelled) setExpandedPayments(rows); })
-      .catch(() => { if (!cancelled) setExpandedPayments([]); })
+    Promise.all([
+      reservationService.getReservationPayments(expandedId),
+      reservationService.getReservationRoomOrders(expandedId),
+    ])
+      .then(([payments, roomOrders]) => {
+        if (!cancelled) {
+          setExpandedPayments(payments);
+          setExpandedRoomOrders(roomOrders);
+        }
+      })
+      .catch(() => { if (!cancelled) { setExpandedPayments([]); setExpandedRoomOrders([]); } })
       .finally(() => { if (!cancelled) setPaymentsLoading(false); });
     return () => { cancelled = true; };
   }, [expandedId]);
@@ -730,6 +746,27 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </div>
                     </div>
                     <div className="mt-3 border-t border-gray-800 pt-2">
+                      {expandedRoomOrders.length > 0 && (
+                        <div className="mb-3 space-y-2">
+                          <p className="mb-1 font-semibold text-gray-300">Détail Bar & Restaurant</p>
+                          {expandedRoomOrders.map((order) => (
+                            <details key={`${order.module}-${order.id}`} className="rounded-lg border border-gray-800 bg-gray-900/40 p-2.5">
+                              <summary className="cursor-pointer text-gray-300">
+                                {order.module === 'BAR' ? 'Bar' : 'Restaurant'} · Commande #{order.id}
+                                <strong className="float-right text-amber-300">{formatCurrency(order.total)}</strong>
+                              </summary>
+                              <div className="mt-2 space-y-1 text-gray-400">
+                                {order.items.map((item, index) => (
+                                  <div key={`${order.id}-${index}`} className="flex justify-between gap-2">
+                                    <span>{item.quantity} × {item.name}</span>
+                                    <span>{formatCurrency(item.total)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </details>
+                          ))}
+                        </div>
+                      )}
                       <p className="mb-2 font-semibold text-gray-300">Historique des encaissements</p>
                       {paymentsLoading ? <p className="text-gray-500">Chargement…</p> : expandedPayments.length === 0 ? (
                         <p className="text-gray-500">Aucun encaissement enregistré.</p>

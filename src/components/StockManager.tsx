@@ -492,6 +492,10 @@ interface CaisseManagerProps {
     client?: string;
     creator?: string;
     table?: string | number;
+    observation?: string;
+    location_type?: string;
+    hotel_reservation_id?: number | null;
+    room_id?: number | null;
     total: number;
     statut?: string;
     moyen_paiement?: string;
@@ -611,7 +615,12 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const isOrderRegister = isBar || isRestaurant;
   const paidOrders = allOrders.filter(isPaidOrder);
   const paidOrderIds = [...new Set([...paidOrders.map((order) => Number(order.id)), ...additionalPaidOrderIds.map(Number)])];
-  const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order));
+  const isRoomChargeOrder = (order: { observation?: string; location_type?: string; hotel_reservation_id?: number | null; room_id?: number | null }) =>
+    String(order.observation || '').trim().toUpperCase() === 'CHAMBRE'
+    || String(order.location_type || '').trim().toUpperCase() === 'CHAMBRE'
+    || Number(order.hotel_reservation_id) > 0
+    || Number(order.room_id) > 0;
+  const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order) && !isRoomChargeOrder(order));
   const ordersReadyToPay = pendingOrders.filter((order) => String(order.statut || '').toUpperCase() === 'SERVIE');
   const nextUnpaidOrder = unpaidOrders[0];
   const nextUnpaidOrderCanBePaid = nextUnpaidOrder ? isServedOrder(nextUnpaidOrder) : false;
@@ -1123,7 +1132,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   };
 
   const confirmCloseAllOrders = async () => {
-    if (!onCloseAllOrders || paidOrderIds.length === 0 || unpaidOrders.length > 0) {
+    if (!onCloseAllOrders || unpaidOrders.length > 0) {
       setCloseOrdersError('Encaissez toutes les commandes une par une avant de clôturer la caisse.');
       return;
     }
@@ -1281,7 +1290,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
               <Button
                 type="button"
                 onClick={() => void confirmCloseAllOrders()}
-                disabled={isClosingOrders || paidOrderIds.length === 0}
+                disabled={isClosingOrders}
                 className="w-full sm:w-auto"
               >
                 <Printer size={16} />

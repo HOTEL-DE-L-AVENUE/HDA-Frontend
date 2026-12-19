@@ -4,6 +4,7 @@ import { formatCurrency } from '../../utils/data';
 import { printThermalText } from '../../utils/thermalPrint';
 import * as restaurantService from '../../services/restaurantService';
 import { reservationService } from '../../services/reservation.service';
+import { madagascarDate } from '../../lib/timezone';
 import type { Order } from './types';
 
 type ReportStock = { quantite: number; unite?: string };
@@ -13,7 +14,7 @@ type Props = { orders: Order[]; stock: ReportStock[] };
 const personnelFields = [['gerante', 'Gérante'], ['hotesse', 'Hôtesses'], ['cuisine', 'Cuisine'], ['accueil', 'Accueil'], ['securite', 'Sécurité']] as const;
 
 export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
-  const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reportDate] = useState(madagascarDate());
   const [personnel, setPersonnel] = useState({ gerante: 'Mme Malala', hotesse: '', cuisine: '', accueil: '', securite: '' });
   const [manual, setManual] = useState({ depense: '', bouteille: '', pourboire: '' });
   const [isSaving, setIsSaving] = useState(false);
@@ -69,9 +70,14 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
   }, [reportDate]);
 
   const metrics = useMemo(() => {
+    const isRoomChargeOrder = (order: Order) =>
+      String(order.location_type || '').trim().toUpperCase() === 'CHAMBRE'
+      || Number(order.hotel_reservation_id) > 0
+      || Number(order.room_id) > 0;
     // This list excludes explicitly closed orders, not orders from prior dates.
     const batchOrders = orders.filter((order) =>
-      order.statut !== 'ANNULEE'
+      !isRoomChargeOrder(order)
+      && order.statut !== 'ANNULEE'
       && String(order.statut).toUpperCase() !== 'CLOTUREE'
       && !Number(order.cloturee)
       && !order.cloture_at
@@ -146,7 +152,6 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
 
   const buildReportText = () => [
     'RAPPORT JOURNALIER - RESTAURANT',
-    `Date : ${new Date(`${reportDate}T00:00:00`).toLocaleDateString('fr-FR')}`,
     '', 'PERSONNEL PRESENT',
     `Gerante : ${personnel.gerante || '-'}`, `Hotesse : ${personnel.hotesse || '-'}`, `Cuisine : ${personnel.cuisine || '-'}`, `Accueil : ${personnel.accueil || '-'}`, `Securite : ${personnel.securite || '-'}`,
     '', 'INDICATEURS DE LA CAISSE OUVERTE',
@@ -182,7 +187,6 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     <section className="space-y-4">
       <div className="print:hidden"><p className="text-[11px] uppercase tracking-[0.2em] text-accent font-semibold">Restaurant</p><h2 className="text-2xl font-bold text-primary">Rapports</h2></div>
       <div className="space-y-5 rounded-xl border border-base bg-surface p-5">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="text-lg font-semibold text-primary">Rapport de caisse ? Restaurant</h3><p className="text-xs text-muted">Encaissements cumul?s depuis la derni?re cl?ture de caisse.</p></div><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">{personnelFields.map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
         <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}{([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">
