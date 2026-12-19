@@ -52,7 +52,6 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       date_paiement: payment.date_paiement || order.paid_at || order.created_at,
     })));
     const isFreeLocation = (order: Order) => ['GRATUIT', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
-    const sales = batchOrders.filter((order) => ['PAYE', 'PAYEE'].includes(order.statut) && !isFreeLocation(order));
     const freeLocationOrderIds = new Set(batchOrders.filter(isFreeLocation).map((order) => Number(order.id)));
     const isFreePayment = (payment: typeof paymentHistory[number]) =>
       String(payment.moyen_paiement || '').toUpperCase() === 'GRATUIT' || freeLocationOrderIds.has(Number(payment.order_id));
@@ -62,7 +61,30 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     const freeAmount = paymentHistory
       .filter(isFreePayment)
       .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
-    const unpaidOrders = batchOrders.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE', 'ANNULEE'].includes(order.statut));
+    const gratuitDetails = batchOrders
+      .filter((order) =>
+        (isFreeLocation(order) && ['PAYE', 'PAYEE'].includes(order.statut))
+        || (order.payments || []).some((payment) => String(payment.moyen_paiement || '').toUpperCase() === 'GRATUIT')
+      )
+      .map((order) => {
+        const location = String(order.location_type || '').trim().toUpperCase();
+        const isPoker = ['POKER', 'POCKER', 'POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER'].includes(location);
+        const clientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim()
+          || order.special_person_name?.trim();
+        const totalFromPayments = paymentHistory
+          .filter((payment) => Number(payment.order_id) === Number(order.id) && isFreePayment(payment))
+          .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+        return {
+          orderId: order.id,
+          name: isPoker ? 'Poker gratuit' : clientName || `Commande #${order.id}`,
+          table: order.table?.numero || order.table_numero || '',
+          items: (order.items || []).map((item) =>
+            `${Number(item.quantite || 0)} × ${item.product_nom || item.product?.nom || `Article #${item.product_id}`}`
+          ),
+          total: totalFromPayments || Number(order.montant_total || 0),
+        };
+      });
+    const unpaidOrders = batchOrders.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut));
     const occupiedTableOrders = unpaidOrders.filter((order) => Number(order.table_id) > 0);
     const creditDetails = paymentHistory
       .filter((payment) => !isFreePayment(payment) && String(payment.moyen_paiement || '').toUpperCase() === 'CREDIT' && Number(payment.montant) > 0)
@@ -78,7 +100,8 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       mvola: amountByPayment('MVOLA'),
       tpe: amountByPayment('TPE'),
       orangeMoney: amountByPayment('ORANGE_MONEY'),
-      gratuit: freeAmount,
+      gratuit: Math.max(freeAmount, gratuitDetails.reduce((sum, order) => sum + order.total, 0)),
+      gratuitDetails,
       tableOccupee: new Set(occupiedTableOrders.map((order) => Number(order.table_id))).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.montant_total ?? 0), 0),
       credit: amountByPayment('CREDIT'),
@@ -94,6 +117,10 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     `Gerante : ${personnel.gerante || '-'}`, `Hotesse : ${personnel.hotesse || '-'}`, `Cuisine : ${personnel.cuisine || '-'}`, `Accueil : ${personnel.accueil || '-'}`, `Securite : ${personnel.securite || '-'}`,
     '', 'INDICATEURS DE LA CAISSE OUVERTE',
     `C1 : ${formatCurrency(metrics.c1)}`, `Mvola : ${formatCurrency(metrics.mvola)}`, `TPE : ${formatCurrency(metrics.tpe)}`, `Orange Money : ${formatCurrency(metrics.orangeMoney)}`, `Gratuit : ${formatCurrency(metrics.gratuit)}`, `Tables occupees : ${metrics.tableOccupee}`, `NP : ${formatCurrency(metrics.np)}`, `Credit : ${formatCurrency(metrics.credit)}`,
+    '', 'DETAIL DES COMMANDES GRATUITES',
+    ...(metrics.gratuitDetails.length
+      ? metrics.gratuitDetails.map((order) => `Commande #${order.orderId} - ${order.name}${order.table ? ` - ${order.table}` : ''}${order.items.length ? ` - ${order.items.join(', ')}` : ''} : ${formatCurrency(order.total)}`)
+      : ['Aucune commande gratuite']),
     '', 'DETAIL DES CREDITS',
     ...(metrics.creditDetails.length
       ? metrics.creditDetails.map((payment) => `${payment.person} : ${formatCurrency(payment.amount)}`)
@@ -120,6 +147,10 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="text-lg font-semibold text-primary">Rapport de caisse ? Restaurant</h3><p className="text-xs text-muted">Encaissements cumul?s depuis la derni?re cl?ture de caisse.</p></div><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">{personnelFields.map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
         <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}{([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
+        <div className="rounded-lg border border-base bg-surface-2 p-4">
+          <h4 className="mb-3 font-semibold text-primary">Détail des commandes gratuites</h4>
+          {metrics.gratuitDetails.length > 0 ? <div className="space-y-2">{metrics.gratuitDetails.map((order) => <div key={order.orderId} className="flex flex-col gap-1 border-b border-base/60 pb-2 text-sm sm:flex-row sm:items-start sm:justify-between"><div><p className="font-medium text-secondary">{order.name}{order.table ? ` · ${order.table}` : ''}</p>{order.items.length > 0 && <p className="text-xs text-muted">{order.items.join(', ')}</p>}</div><strong className="text-accent">{formatCurrency(order.total)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucune commande gratuite.</p>}
+        </div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">
           <h4 className="mb-3 font-semibold text-primary">Détail des paiements à crédit</h4>
           {metrics.creditDetails.length > 0 ? <div className="space-y-2">{metrics.creditDetails.map((payment, index) => <div key={`${payment.orderId}-${index}`} className="flex items-center justify-between gap-2 border-b border-base/60 pb-2 text-sm"><span className="text-secondary">{payment.person}</span><strong className="text-accent">{formatCurrency(payment.amount)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucun paiement à crédit.</p>}

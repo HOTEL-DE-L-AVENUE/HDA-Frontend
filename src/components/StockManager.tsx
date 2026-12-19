@@ -463,6 +463,8 @@ interface CaisseManagerProps {
   gradient?: string;
   pendingOrders?: Array<{
     id: number;
+    statut?: string;
+    created_by?: number | null;
     client?: string;
     creator?: string;
     table?: string | number;
@@ -472,7 +474,18 @@ interface CaisseManagerProps {
     moyen_paiement?: string;
     montant_paye?: number;
     solde_restant?: number;
-    items?: Array<{ nom?: string; product_nom?: string; quantite: number; prix?: number; prix_unitaire?: number; cuisson?: string | null }>;
+    items?: Array<{
+      id?: number;
+      nom?: string;
+      product_nom?: string;
+      quantite: number;
+      prix?: number;
+      prix_unitaire?: number;
+      cuisson?: string | null;
+      envoyer_en_cuisine?: boolean | number;
+      statut_cuisine?: string | null;
+      statut_service?: string | null;
+    }>;
   }>;
   allOrders?: Array<{
     id: number;
@@ -496,6 +509,8 @@ interface CaisseManagerProps {
   }>;
   additionalPaidOrderIds?: number[];
   onEncaisserCommande?: (orderId: number, payment?: string | BarPaymentAllocation[]) => Promise<void> | void;
+  onUpdateOrderStatus?: (orderId: number, status: 'EN_COURS') => Promise<void> | void;
+  onUpdateOrderItemStatus?: (itemId: number, status: 'PRETE' | 'SERVIE', requiresPreparation?: boolean | number) => Promise<void> | void;
   onInvoiceOrder?: (orderId: number) => void;
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
@@ -565,8 +580,10 @@ const getOrderPaymentTotals = (orders: NonNullable<CaisseManagerProps['allOrders
   return totals;
 };
 
-export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], additionalPaidOrderIds = [], onEncaisserCommande, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
+export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], additionalPaidOrderIds = [], onEncaisserCommande, onUpdateOrderStatus, onUpdateOrderItemStatus, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
+  const connectedUser = AuthService.getCurrentUser();
+  const connectedUserId = Number(connectedUser?.id_admin ?? connectedUser?.id);
   const [showModal, setShowModal] = useState(false);
   const [orderToHide, setOrderToHide] = useState<number | null>(null);
   const [hotelSaleToHide, setHotelSaleToHide] = useState<{ reference_id: number | null; ref_flux_global: string | null } | null>(null);
@@ -586,6 +603,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const [isClosingHotel, setIsClosingHotel] = useState(false);
   const [transactionsRefreshTrigger, setTransactionsRefreshTrigger] = useState(0);
   const [processingOrderId, setProcessingOrderId] = useState<number | null>(null);
+  const [processingItemId, setProcessingItemId] = useState<number | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
 
   const isBar = module === 'bar';
@@ -594,6 +612,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const paidOrders = allOrders.filter(isPaidOrder);
   const paidOrderIds = [...new Set([...paidOrders.map((order) => Number(order.id)), ...additionalPaidOrderIds.map(Number)])];
   const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order));
+  const ordersReadyToPay = pendingOrders.filter((order) => String(order.statut || '').toUpperCase() === 'SERVIE');
   const nextUnpaidOrder = unpaidOrders[0];
   const nextUnpaidOrderCanBePaid = nextUnpaidOrder ? isServedOrder(nextUnpaidOrder) : false;
   const paymentOrder = allOrders.find((order) => order.id === paymentOrderId) ?? null;
@@ -859,6 +878,36 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       } finally {
         setProcessingOrderId(null);
       }
+    }
+  };
+
+  const updatePendingOrderStatus = async (orderId: number) => {
+    if (!onUpdateOrderStatus) return;
+    setProcessingOrderId(orderId);
+    try {
+      await onUpdateOrderStatus(orderId, 'EN_COURS');
+      setBackendError(null);
+    } catch (error) {
+      setBackendError(error instanceof Error ? error.message : 'Impossible de démarrer la commande.');
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
+  const updatePendingOrderItemStatus = async (
+    itemId: number,
+    status: 'PRETE' | 'SERVIE',
+    requiresPreparation?: boolean | number,
+  ) => {
+    if (!onUpdateOrderItemStatus) return;
+    setProcessingItemId(itemId);
+    try {
+      await onUpdateOrderItemStatus(itemId, status, requiresPreparation);
+      setBackendError(null);
+    } catch (error) {
+      setBackendError(error instanceof Error ? error.message : 'Impossible de mettre à jour l’article.');
+    } finally {
+      setProcessingItemId(null);
     }
   };
 
@@ -1367,12 +1416,12 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       <section className="overflow-hidden rounded-2xl border border-base bg-surface shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base px-4 py-4 sm:px-5">
           <div>
-            <h3 className="font-semibold text-primary">Commandes à encaisser</h3>
-            <p className="mt-0.5 text-xs text-muted">Commandes servies en attente de paiement</p>
+            <h3 className="font-semibold text-primary">{isRestaurant ? 'Suivi et encaissement des commandes' : 'Commandes à encaisser'}</h3>
+            <p className="mt-0.5 text-xs text-muted">{isRestaurant ? 'Démarrer, préparer, servir puis encaisser les commandes.' : 'Commandes servies en attente de paiement'}</p>
           </div>
           <div className="flex items-center gap-2">
             <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300 tabular-nums">
-              {pendingOrders.length} à encaisser
+              {isRestaurant ? `${pendingOrders.length} commandes · ${ordersReadyToPay.length} à encaisser` : `${pendingOrders.length} à encaisser`}
             </span>
             {onRefresh && (
               <button type="button" onClick={() => void onRefresh()} title="Actualiser les commandes" aria-label="Actualiser les commandes" className="flex h-10 w-10 items-center justify-center rounded-xl border border-base bg-surface-2 text-muted transition-colors hover:bg-surface-3 hover:text-primary">
@@ -1387,7 +1436,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
               <DollarSign size={20} />
             </span>
             <p className="text-sm font-medium text-primary">Tout est à jour</p>
-            <p className="mt-1 text-xs text-muted">Aucune commande servie n’attend d’encaissement.</p>
+            <p className="mt-1 text-xs text-muted">{isRestaurant ? 'Aucune commande à traiter ou à encaisser.' : 'Aucune commande servie n’attend d’encaissement.'}</p>
           </div>
         ) : (
           <div className="grid gap-3 p-3 sm:p-4">
@@ -1398,13 +1447,19 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                 VIREMENT: 'Virement', CHEQUE: 'Chèque', ESPECES: 'Espèces',
               };
               const isProcessing = processingOrderId === order.id;
+              const statusLabels: Record<string, string> = {
+                EN_ATTENTE: 'En attente',
+                EN_COURS: 'En préparation',
+                PRETE: 'Prête',
+                SERVIE: 'Servie',
+              };
               return (
                 <article key={order.id} className="rounded-xl border border-base bg-surface-2/60 p-4 transition-colors hover:border-accent/30 sm:p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-md bg-accent/10 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-accent">Commande #{order.id}</span>
-                        <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-1 text-[10px] font-semibold text-emerald-300">Servie</span>
+                        <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-1 text-[10px] font-semibold text-emerald-300">{statusLabels[String(order.statut || '').toUpperCase()] || 'Servie'}</span>
                         {order.created_at && <span className="inline-flex items-center gap-1 text-[11px] text-muted"><Clock3 size={12} />{new Date(order.created_at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
                       </div>
                       <h4 className="mt-2 truncate text-base font-semibold text-primary">
@@ -1424,10 +1479,26 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                         <div className="mt-4 space-y-2 border-t border-base pt-3">
                           {order.items.map((item, index) => {
                             const unitPrice = Number(item.prix_unitaire ?? item.prix ?? 0);
+                            const itemId = item.id;
                             return (
-                              <div key={`${order.id}-item-${index}`} className="flex items-start justify-between gap-3 text-xs">
-                                <span className="min-w-0 text-secondary"><span className="mr-2 inline-flex min-w-7 justify-center rounded-md bg-surface-3 px-1.5 py-0.5 font-semibold text-primary tabular-nums">{item.quantite}×</span>{item.nom || item.product_nom || 'Article'}</span>
+                              <div key={`${order.id}-item-${index}`} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="min-w-0 text-secondary"><span className="mr-2 inline-flex min-w-7 justify-center rounded-md bg-surface-3 px-1.5 py-0.5 font-semibold text-primary tabular-nums">{item.quantite}×</span>{item.nom || item.product_nom || 'Article'}<span className="ml-2 text-muted">{item.statut_service === 'SERVIE' ? 'Servie' : item.statut_cuisine === 'PRETE' ? 'Prête' : 'À préparer'}</span></span>
                                 <span className="shrink-0 text-muted tabular-nums">{formatCurrency(unitPrice * Number(item.quantite || 0))}</span>
+                                {isRestaurant && onUpdateOrderItemStatus && ['EN_COURS', 'PRETE'].includes(String(order.statut || '').toUpperCase()) && itemId && item.statut_service !== 'SERVIE' && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={item.statut_cuisine === 'PRETE' ? 'secondary' : 'primary'}
+                                    onClick={() => void updatePendingOrderItemStatus(
+                                      itemId,
+                                      item.statut_cuisine === 'PRETE' ? 'SERVIE' : 'PRETE',
+                                      item.envoyer_en_cuisine
+                                    )}
+                                    disabled={processingItemId !== null}
+                                  >
+                                    {processingItemId === itemId ? 'Mise à jour…' : item.statut_cuisine === 'PRETE' ? 'Servir' : 'Marquer prête'}
+                                  </Button>
+                                )}
                               </div>
                             );
                           })}
@@ -1440,6 +1511,17 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                         <p className="mt-0.5 text-xl font-bold text-accent tabular-nums">{formatCurrency(isBar ? order.solde_restant ?? order.total : order.total)}</p>
                       </div>
                       <div className="flex w-full gap-2 lg:w-auto">
+                        {isRestaurant && order.statut === 'EN_ATTENTE' && Number(order.created_by) === connectedUserId && connectedUserId > 0 && onUpdateOrderStatus && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => void updatePendingOrderStatus(order.id)}
+                            disabled={isProcessing}
+                            className="min-h-10 flex-1 lg:flex-none"
+                          >
+                            {isProcessing ? 'Démarrage…' : 'Démarrer'}
+                          </Button>
+                        )}
                         {onInvoiceOrder && (
                           <Button
                             size="sm"
@@ -1451,7 +1533,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                             Facture
                           </Button>
                         )}
-                        {onEncaisserCommande && <Button size="sm" icon={isProcessing ? <Loader2 size={14} className="animate-spin" /> : <DollarSign size={14} />} onClick={() => {
+                        {onEncaisserCommande && (!isRestaurant || order.statut === 'SERVIE') && <Button size="sm" icon={isProcessing ? <Loader2 size={14} className="animate-spin" /> : <DollarSign size={14} />} onClick={() => {
                           if (isBar) {
                             startOrderPayment(order.id);
                           } else {

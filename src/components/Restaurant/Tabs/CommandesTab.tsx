@@ -59,6 +59,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
+  const currentUserId = Number(currentUser?.id_admin ?? currentUser?.id);
+  const canStartThisOrder = (order: Order) =>
+    canStartOrder && currentUserId > 0 && Number(order.created_by) === currentUserId;
   const handleUpdateItemStatus = async (itemId: number, status: 'PRETE' | 'SERVIE') => {
     if (updatingItemId !== null) return;
     setUpdatingItemId(itemId);
@@ -67,7 +70,6 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       await onUpdateItemStatus(itemId, status);
       setDetailsOrder((current) => current ? {
         ...current,
-        statut: status === 'PRETE' ? 'PRETE' : current.statut,
         items: (current.items || []).map((item) => item.id !== itemId ? item : {
           ...item,
           ...(status === 'PRETE' ? { statut_cuisine: 'PRETE' as const, ready_at: new Date().toISOString(), ready_by_nom: currentUser?.nom, ready_by_prenom: currentUser?.prenom } : { statut_service: 'SERVIE' as const, served_at: new Date().toISOString(), served_by_nom: currentUser?.nom, served_by_prenom: currentUser?.prenom }),
@@ -92,6 +94,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     try {
       setStatusError(null);
       await onUpdateStatus(orderId, status);
+      setDetailsOrder((current) => current?.id === orderId ? { ...current, statut: status } : current);
     } catch (error: any) {
       setStatusError(error?.response?.data?.message || error?.message || 'Le statut de la commande n’a pas pu être mis à jour.');
     }
@@ -176,7 +179,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     )},
     { key: 'actions', label: 'Actions', render: (order: Order) => (
       <div className="flex flex-wrap items-center justify-end gap-1">
-        {canStartOrder && order.statut === 'EN_ATTENTE' && (
+        {canStartThisOrder(order) && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="primary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
         )}
         {['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(order.statut) && (
@@ -281,7 +284,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                   {canUpdateItemStatus && detailsOrder && ['EN_COURS', 'PRETE'].includes(detailsOrder.statut) && item.statut_service !== 'SERVIE' && (
                     <div className="mt-2 flex flex-wrap justify-end gap-1">
                       {item.statut_cuisine !== 'PRETE'
-                        ? (!item.envoyer_en_cuisine || isAdmin(currentUser)) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
+                        ? <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
                         : <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id, 'SERVIE')} disabled={updatingItemId !== null}>Servir</Button>}
                     </div>
                   )}
@@ -292,6 +295,13 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           {detailsOrder?.started_at && <p className="text-xs text-muted">Démarrée : {formatDate(detailsOrder.started_at)} · {[detailsOrder.started_by_prenom, detailsOrder.started_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder?.paid_at && <p className="text-xs text-muted">Dernier encaissement : {formatDate(detailsOrder.paid_at)} · {[detailsOrder.paid_by_prenom, detailsOrder.paid_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder?.notes && <p className="rounded-lg bg-surface-2 p-3 text-sm italic text-secondary">Note : {detailsOrder.notes}</p>}
+          {detailsOrder?.statut === 'EN_ATTENTE' && canStartThisOrder(detailsOrder) && (
+            <div className="flex justify-end border-t border-base pt-3">
+              <Button type="button" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(detailsOrder.id, 'EN_COURS')}>
+                Démarrer
+              </Button>
+            </div>
+          )}
           {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>}
         </div>
       </Modal>

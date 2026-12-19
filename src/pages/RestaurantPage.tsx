@@ -1035,7 +1035,12 @@ export const RestaurantPage: React.FC = () => {
             products={products}
             onUpdateStatus={handleUpdateOrderStatus}
             onUpdateItemStatus={async (itemId, status) => {
-              const response = await restaurantService.updateOrderItemStatus(itemId, status);
+              const requiresPreparation = orders.some((order) =>
+                (order.items || []).some((item) => Number(item.id) === Number(itemId) && Boolean(Number(item.envoyer_en_cuisine)))
+              );
+              const response = status === 'PRETE' && requiresPreparation
+                ? await restaurantService.markKitchenOrderItemReady(itemId, 'RESTAURANT')
+                : await restaurantService.updateOrderItemStatus(itemId, status);
               if (!response.success) throw new Error('Le statut de l’article n’a pas pu être mis à jour.');
               await Promise.all([fetchOrders(), fetchTables()]);
             }}
@@ -1073,13 +1078,14 @@ export const RestaurantPage: React.FC = () => {
           <CaisseTab
             orders={orders}
             onPayment={handlePayment}
+            onUpdateOrderStatus={handleUpdateOrderStatus}
             onCloseAllOrders={async (orderIds) => {
               await restaurantService.closeAllOrders(orderIds);
               const closedIds = new Set(orderIds.map(Number));
               closedIds.forEach((id) => locallyClosedOrderIds.current.add(id));
               setOrders((current) => current.filter((order) => !closedIds.has(Number(order.id))));
             }}
-            onRefresh={async () => { await fetchOrders(); }}
+            onRefresh={async () => { await Promise.all([fetchOrders(), fetchTables()]); }}
             onInvoice={handlePrintInvoice}
           />
         )}
