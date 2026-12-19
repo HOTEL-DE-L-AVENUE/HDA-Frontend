@@ -240,7 +240,9 @@ const HotelPage: React.FC = () => {
       setPaymentReservation(effectiveReservation);
       setPaymentType('TOTAL');
       setPartialPaymentAmount('');
-      setPaymentAllocations({ ESPECES: due > 0 ? String(due) : '' });
+      setPaymentAllocations(due > 0
+        ? { ESPECES: String(due) }
+        : { GRATUIT: '0' });
       paymentIdempotencyKey.current = globalThis.crypto?.randomUUID?.()
         || `hotel-${res.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     } catch (error: any) {
@@ -280,12 +282,16 @@ const HotelPage: React.FC = () => {
       .filter(([, value]) => value !== undefined)
       .map(([moyen_paiement, value]) => ({ moyen_paiement: moyen_paiement as HotelPaymentMethod, montant: Number(value) }));
     const allocated = modes.reduce((sum, mode) => sum + (Number.isFinite(mode.montant) ? mode.montant : 0), 0);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > due) {
-      showToast('Le montant à régler doit être positif et ne peut pas dépasser le solde restant.', 'error');
+    if (!Number.isFinite(amount) || amount < 0 || amount > due) {
+      showToast('Le montant à régler ne peut pas être négatif ni dépasser le solde restant.', 'error');
       return;
     }
-    if (!modes.length || modes.some(mode => !Number.isFinite(mode.montant) || mode.montant <= 0)) {
-      showToast('Sélectionnez au moins un mode et saisissez un montant positif pour chacun.', 'error');
+    if (!modes.length || modes.some(mode => !Number.isFinite(mode.montant) || mode.montant < 0)) {
+      showToast('Sélectionnez au moins un mode et saisissez un montant valide pour chacun.', 'error');
+      return;
+    }
+    if (due === 0 && (amount !== 0 || modes.length !== 1 || modes[0].moyen_paiement !== 'GRATUIT' || modes[0].montant !== 0)) {
+      showToast('Cette réservation est gratuite : confirmez uniquement le mode Gratuit à 0 MGA.', 'error');
       return;
     }
     if (Math.round(allocated * 100) !== Math.round(amount * 100)) {
@@ -690,7 +696,7 @@ const HotelPage: React.FC = () => {
                 <span className="font-medium text-primary">Montant que le client règle maintenant</span>
                 <input
                   type="number"
-                  min="0.01"
+                  min={paymentDue === 0 ? "0" : "0.01"}
                   max={paymentDue}
                   step="0.01"
                   value={partialPaymentAmount}
@@ -730,7 +736,7 @@ const HotelPage: React.FC = () => {
                     {selected && (
                       <input
                         type="number"
-                        min="0.01"
+                        min={paymentDue === 0 ? "0" : "0.01"}
                         max={paymentDue}
                         step="0.01"
                         value={paymentAllocations[value] ?? ''}

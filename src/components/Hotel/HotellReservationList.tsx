@@ -284,6 +284,19 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     }
   };
 
+  const handleSortir = async (res: Reservation) => {
+    try {
+      const stays = await reservationService.getStays({ reservation_id: res.id });
+      const activeStay = stays.find((stay) => !stay.checkout_at) || stays[0];
+      if (!activeStay) throw new Error('Aucun séjour actif pour cette réservation.');
+      await reservationService.checkOut(activeStay.id);
+      await Promise.all([loadReservations(), loadRooms()]);
+      toast.success('Sortie enregistrée. La chambre est maintenant disponible.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible d’enregistrer la sortie.');
+    }
+  };
+
   const getStatusBadge = (statut: string) => {
     const colors: Record<string, string> = {
       CONFIRMEE: 'bg-emerald-500/20 text-emerald-400',
@@ -659,7 +672,24 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </button>
                     )}
                     {/* Bouton Encaisser dynamique - Only show after check-in */}
-                    {onEncaisser && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS') && !encaissedIds.includes(res.id) && (
+                    {(() => {
+                      const roomSpend = roomSpendByReservation[res.id];
+                      const hasRoomOrders = Number(roomSpend?.bar || 0) > 0 || Number(roomSpend?.restaurant || 0) > 0;
+                      const isFreeReservation = res.type_reservation === 'GRATUIT' || Number(res.montant_total || 0) <= 0;
+                      if (!hasRoomOrders && isFreeReservation && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS')) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => void handleSortir(res)}
+                            className="flex items-center gap-1.5 px-2.5 py-1 bg-sky-600/20 hover:bg-sky-600/30 text-sky-400 border border-sky-500/30 text-xs rounded-lg transition-colors font-medium mr-1"
+                            title="Faire sortir le client et libérer la chambre"
+                          >
+                            <DoorOpen size={12} />
+                            <span className="hidden sm:inline">Sortir</span>
+                          </button>
+                        );
+                      }
+                      return onEncaisser && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS') && !encaissedIds.includes(res.id) ? (
                       <button
                         type="button"
                         onClick={() => onEncaisser(res)}
@@ -669,7 +699,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         <CreditCard size={12} />
                         <span className="hidden sm:inline">Encaisser</span>
                       </button>
-                    )}
+                      ) : null;
+                    })()}
                     {/* Réservation déjà payée avec rectification (blanchisserie, transfert...) */}
                     {onEncaisser && res.statut === 'TERMINEE' && Number(res.montant_paye || 0) > 0 && Number(res.montant_total || 0) - Number(res.montant_paye || 0) > 0 && (
                       <button
