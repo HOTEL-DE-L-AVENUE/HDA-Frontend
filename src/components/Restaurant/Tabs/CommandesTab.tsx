@@ -59,6 +59,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
+  const currentUserId = Number(currentUser?.id_admin ?? currentUser?.id);
+  const canStartThisOrder = (order: Order) =>
+    canStartOrder && currentUserId > 0 && Number(order.created_by) === currentUserId;
   const handleUpdateItemStatus = async (itemId: number, status: 'PRETE' | 'SERVIE') => {
     if (updatingItemId !== null) return;
     setUpdatingItemId(itemId);
@@ -176,7 +179,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     )},
     { key: 'actions', label: 'Actions', render: (order: Order) => (
       <div className="flex flex-wrap items-center justify-end gap-1">
-        {canStartOrder && order.statut === 'EN_ATTENTE' && (
+        {canStartThisOrder(order) && order.statut === 'EN_ATTENTE' && (
           <Button size="sm" variant="primary" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(order.id, 'EN_COURS')}>Démarrer</Button>
         )}
         {['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(order.statut) && (
@@ -292,7 +295,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           {detailsOrder?.started_at && <p className="text-xs text-muted">Démarrée : {formatDate(detailsOrder.started_at)} · {[detailsOrder.started_by_prenom, detailsOrder.started_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder?.paid_at && <p className="text-xs text-muted">Dernier encaissement : {formatDate(detailsOrder.paid_at)} · {[detailsOrder.paid_by_prenom, detailsOrder.paid_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder?.notes && <p className="rounded-lg bg-surface-2 p-3 text-sm italic text-secondary">Note : {detailsOrder.notes}</p>}
-          {detailsOrder?.statut === 'EN_ATTENTE' && canStartOrder && (
+          {detailsOrder?.statut === 'EN_ATTENTE' && canStartThisOrder(detailsOrder) && (
             <div className="flex justify-end border-t border-base pt-3">
               <Button type="button" icon={<ChefHat size={14} />} onClick={() => void handleChangeOrderStatus(detailsOrder.id, 'EN_COURS')}>
                 Démarrer

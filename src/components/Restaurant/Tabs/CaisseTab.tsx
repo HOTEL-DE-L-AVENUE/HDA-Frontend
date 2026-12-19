@@ -138,6 +138,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
     table: getOrderTableLabel(order),
     total: getOrderTotal(order),
     statut: order.statut,
+    created_by: order.created_by,
     created_at: order.paid_at || order.created_at,
     moyen_paiement: order.moyen_paiement,
     payments: order.payments,

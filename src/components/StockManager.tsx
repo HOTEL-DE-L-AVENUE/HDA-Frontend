@@ -464,6 +464,7 @@ interface CaisseManagerProps {
   pendingOrders?: Array<{
     id: number;
     statut?: string;
+    created_by?: number | null;
     client?: string;
     creator?: string;
     table?: string | number;
@@ -581,6 +582,8 @@ const getOrderPaymentTotals = (orders: NonNullable<CaisseManagerProps['allOrders
 
 export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], additionalPaidOrderIds = [], onEncaisserCommande, onUpdateOrderStatus, onUpdateOrderItemStatus, onInvoiceOrder, onCloseAllOrders, onRefresh, onCreateBarOrder, onHideOrder, onCorrectOrderPayment, onHideHotelSale }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
+  const connectedUser = AuthService.getCurrentUser();
+  const connectedUserId = Number(connectedUser?.id_admin ?? connectedUser?.id);
   const [showModal, setShowModal] = useState(false);
   const [orderToHide, setOrderToHide] = useState<number | null>(null);
   const [hotelSaleToHide, setHotelSaleToHide] = useState<{ reference_id: number | null; ref_flux_global: string | null } | null>(null);
@@ -1508,7 +1511,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                         <p className="mt-0.5 text-xl font-bold text-accent tabular-nums">{formatCurrency(isBar ? order.solde_restant ?? order.total : order.total)}</p>
                       </div>
                       <div className="flex w-full gap-2 lg:w-auto">
-                        {isRestaurant && order.statut === 'EN_ATTENTE' && onUpdateOrderStatus && (
+                        {isRestaurant && order.statut === 'EN_ATTENTE' && Number(order.created_by) === connectedUserId && connectedUserId > 0 && onUpdateOrderStatus && (
                           <Button
                             type="button"
                             size="sm"
