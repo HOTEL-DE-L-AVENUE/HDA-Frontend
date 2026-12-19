@@ -1482,7 +1482,7 @@ export const StockTransfersModal: React.FC<{
   const matchingItems = useMemo(() => {
     const query = itemSearch.trim().toLocaleLowerCase('fr');
     return sourceItems.filter(item => (showZeroStock || Number(item.quantite) > 0)
-      && (!query || item.nom.toLocaleLowerCase('fr').includes(query)));
+      && (!query || [item.nom, item.categorie || ''].some(value => value.toLocaleLowerCase('fr').includes(query))));
   }, [sourceItems, itemSearch, showZeroStock]);
   const invalid = selectedItems.length === 0 || selectedItems.some(item => {
     const key = `${item.item_type}:${item.item_id}`;
@@ -1686,10 +1686,10 @@ export const StockTransfersModal: React.FC<{
               </div>
             </div>
             <div className="rounded-lg border border-base bg-surface overflow-hidden">
-              <div className="p-2 border-b border-base"><input value={itemSearch} onChange={event => setItemSearch(event.target.value)} placeholder="Rechercher un article par nom..." className={transferInputClass} aria-label="Rechercher les articles à transférer" /></div>
+              <div className="p-2 border-b border-base"><input value={itemSearch} onChange={event => setItemSearch(event.target.value)} placeholder="Rechercher un article ou une catégorie..." className={transferInputClass} aria-label="Rechercher un article ou une catégorie à transférer" /></div>
               <div className="max-h-48 overflow-y-auto p-1">
                 {matchingItems.length === 0 ? <div className="px-3 py-3 text-xs text-muted">
-                  {sourceItems.length === 0 ? 'Aucun article dans ce dépôt.' : showZeroStock ? 'Aucun article ne correspond à la recherche.' : itemSearch ? 'Aucun article en stock ne correspond à la recherche.' : 'Aucun article en stock dans ce dépôt.'}
+                  {sourceItems.length === 0 ? 'Aucun article dans ce dépôt.' : showZeroStock ? 'Aucun article ou catégorie ne correspond à la recherche.' : itemSearch ? 'Aucun article en stock ne correspond à cette recherche.' : 'Aucun article en stock dans ce dépôt.'}
                   {!showZeroStock && sourceItems.some(item => Number(item.quantite) <= 0) && <button type="button" onClick={() => setShowZeroStock(true)} className="ml-1 text-accent hover:underline">Afficher les stocks à zéro</button>}
                 </div> : matchingItems.map(item => {
                   const key = `${item.item_type}:${item.item_id}`;

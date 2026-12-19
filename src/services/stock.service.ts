@@ -167,6 +167,7 @@ export interface CentralDepotItem {
   item_type: 'PRODUCT' | 'BAR_PRODUCT' | 'INGREDIENT';
   item_id: number;
   nom: string;
+  categorie: string | null;
   unite: string | null;
   depot_location_id: number;
   depot_nom: string;
