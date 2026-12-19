@@ -140,6 +140,7 @@ export const RestaurantPage: React.FC = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [restaurantStock, setRestaurantStock] = useState<Array<{ quantite: number; unite?: string }>>([]);
   const ordersRequestVersion = useRef(0);
+  const locallyClosedOrderIds = useRef(new Set<number>());
   const tablesRequestVersion = useRef(0);
   const catalogRequestVersion = useRef(0);
 
@@ -188,7 +189,11 @@ export const RestaurantPage: React.FC = () => {
     try {
       const res = await restaurantService.getOrders({ source_module: 'RESTAURANT' });
       if (requestVersion !== ordersRequestVersion.current || !res.success || !Array.isArray(res.data)) return false;
-      setOrders(res.data as Order[]);
+      setOrders((res.data as Order[]).filter((order) =>
+        !locallyClosedOrderIds.current.has(Number(order.id))
+        && !Number(order.cloturee)
+        && !order.cloture_at
+      ));
       return true;
     } catch (error) {
       console.warn('Erreur lors du chargement des commandes live:', error);
@@ -1070,6 +1075,9 @@ export const RestaurantPage: React.FC = () => {
             onPayment={handlePayment}
             onCloseAllOrders={async (orderIds) => {
               await restaurantService.closeAllOrders(orderIds);
+              const closedIds = new Set(orderIds.map(Number));
+              closedIds.forEach((id) => locallyClosedOrderIds.current.add(id));
+              setOrders((current) => current.filter((order) => !closedIds.has(Number(order.id))));
             }}
             onRefresh={async () => { await fetchOrders(); }}
             onInvoice={handlePrintInvoice}

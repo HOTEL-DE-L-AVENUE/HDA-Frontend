@@ -149,6 +149,13 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
     })),
   }));
 
+  const hiddenPaidOrderIds = orders
+    .filter((order) =>
+      hiddenOrderIds.includes(Number(order.id))
+      && ['PAYE', 'PAYEE'].includes(String(order.statut || '').trim().toUpperCase())
+    )
+    .map((order) => Number(order.id));
+
   return (
     <div className="w-full">
       <CaisseManager
@@ -175,6 +182,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         } : undefined}
         onInvoiceOrder={onInvoice}
         onCloseAllOrders={onCloseAllOrders}
+        additionalPaidOrderIds={hiddenPaidOrderIds}
         onRefresh={onRefresh}
       />
       <RestaurantPaymentModal

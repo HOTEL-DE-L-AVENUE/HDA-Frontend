@@ -131,7 +131,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       tableOccupee: new Set(paidOrdersForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.total), 0),
       credit: amountByPayment('CREDIT'),
-      bouteilles: ordersForDate.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + item.quantite, 0),
+      bouteilles: stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + item.quantite, 0),
     };
   }, [commandesDuJour, stock]);
 

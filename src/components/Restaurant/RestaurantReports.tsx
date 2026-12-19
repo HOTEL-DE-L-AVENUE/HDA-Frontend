@@ -38,7 +38,12 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
 
   const metrics = useMemo(() => {
     // This list excludes explicitly closed orders, not orders from prior dates.
-    const batchOrders = orders.filter((order) => order.statut !== 'ANNULEE');
+    const batchOrders = orders.filter((order) =>
+      order.statut !== 'ANNULEE'
+      && String(order.statut).toUpperCase() !== 'CLOTUREE'
+      && !Number(order.cloturee)
+      && !order.cloture_at
+    );
     const paymentHistory = batchOrders.flatMap((order) => (order.payments || []).map((payment) => ({
       ...payment,
       order_id: order.id,
@@ -58,6 +63,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       .filter(isFreePayment)
       .reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
     const unpaidOrders = batchOrders.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE', 'ANNULEE'].includes(order.statut));
+    const occupiedTableOrders = unpaidOrders.filter((order) => Number(order.table_id) > 0);
     const creditDetails = paymentHistory
       .filter((payment) => !isFreePayment(payment) && String(payment.moyen_paiement || '').toUpperCase() === 'CREDIT' && Number(payment.montant) > 0)
       .map((payment) => ({
@@ -73,11 +79,11 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       tpe: amountByPayment('TPE'),
       orangeMoney: amountByPayment('ORANGE_MONEY'),
       gratuit: freeAmount,
-      tableOccupee: new Set(sales.map((order) => order.table_id).filter((table) => Number(table) > 0)).size,
+      tableOccupee: new Set(occupiedTableOrders.map((order) => Number(order.table_id))).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.montant_total ?? 0), 0),
       credit: amountByPayment('CREDIT'),
       creditDetails,
-      bouteilles: batchOrders.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + Number(item.quantite || 0), 0),
+      bouteilles: stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + Number(item.quantite || 0), 0),
     };
   }, [orders, stock]);
 
