@@ -12,6 +12,7 @@ import type { RestaurantHistoryPayment } from '../../../types/restaurant';
 interface CaisseTabProps {
   orders?: any[];
   onPayment?: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
+  onUpdateOrderStatus?: (orderId: number, status: 'EN_COURS') => Promise<void> | void;
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
   onInvoice?: (orderId: number) => void;
@@ -20,7 +21,7 @@ interface CaisseTabProps {
 
 
 
-export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onCloseAllOrders, onRefresh, onInvoice }) => {
+export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onUpdateOrderStatus, onCloseAllOrders, onRefresh, onInvoice }) => {
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
   const [correctionOrderId, setCorrectionOrderId] = useState<number | null>(null);
   const [orderPayments, setOrderPayments] = useState<RestaurantHistoryPayment[]>([]);
@@ -166,8 +167,12 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         allOrders={allOrders}
         onHideOrder={canDeleteSales ? hideOrder : undefined}
         onCorrectOrderPayment={canCorrectPayments ? openPaymentCorrection : undefined}
-        pendingOrders={orders.filter((order) => order.statut === 'SERVIE').map((order) => ({
+        pendingOrders={orders.filter((order) =>
+          ['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(String(order.statut || '').toUpperCase())
+          && !hiddenOrderIds.includes(Number(order.id))
+        ).map((order) => ({
           id: Number(order.id),
+          statut: order.statut,
           client: getOrderClientName(order),
           creator: getOrderCreatorName(order),
           table: getOrderTableLabel(order),
@@ -175,11 +180,28 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
           created_at: order.created_at,
           nombre_personnes: order.nombre_personnes,
           moyen_paiement: order.moyen_paiement,
-          items: order.items,
+          items: (order.items || []).map((item: any) => ({
+            id: Number(item.id),
+            nom: item.product_nom || item.product?.nom || `Article #${item.product_id}`,
+            quantite: Number(item.quantite),
+            prix_unitaire: Number(item.prix_unitaire || 0),
+            cuisson: item.cuisson,
+            envoyer_en_cuisine: item.envoyer_en_cuisine,
+            statut_cuisine: item.statut_cuisine,
+            statut_service: item.statut_service,
+          })),
         }))}
         onEncaisserCommande={onPayment ? async (orderId) => {
           setPaymentOrderId(orderId);
         } : undefined}
+        onUpdateOrderStatus={onUpdateOrderStatus}
+        onUpdateOrderItemStatus={async (itemId, status, requiresPreparation) => {
+          const response = status === 'PRETE' && Boolean(Number(requiresPreparation))
+            ? await restaurantService.markKitchenOrderItemReady(itemId, 'RESTAURANT')
+            : await restaurantService.updateOrderItemStatus(itemId, status);
+          if (!response.success) throw new Error(response.message || 'Le statut de l’article n’a pas pu être mis à jour.');
+          await onRefresh?.();
+        }}
         onInvoiceOrder={onInvoice}
         onCloseAllOrders={onCloseAllOrders}
         additionalPaidOrderIds={hiddenPaidOrderIds}
