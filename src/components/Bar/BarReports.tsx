@@ -18,7 +18,7 @@ const defaultPersonnel = {
   securite: '',
 };
 
-const defaultManual = { gratuit: '', depense: '', bouteille: '', pourboire: '' };
+const defaultManual = { depense: '', bouteille: '', pourboire: '' };
 
 const getTodayDateString = () => {
   const d = new Date();
@@ -167,7 +167,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     `Mvola : ${formatCurrency(metrics.mvola)}`,
     `TPE : ${formatCurrency(metrics.tpe)}`,
     `Orange Money : ${formatCurrency(metrics.orangeMoney)}`,
-    `Gratuit : ${manual.gratuit || formatCurrency(metrics.gratuit)}`,
+    `Gratuit : ${formatCurrency(metrics.gratuit)}`,
     '',
     'DETAIL DES COMMANDES GRATUITES',
     ...((metrics.gratuitDetails && metrics.gratuitDetails.length)
@@ -219,7 +219,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         </div></div>
         <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}
-          {([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
+          {([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
         </div></div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">
           <h4 className="mb-3 font-semibold text-primary">Détail des commandes gratuites</h4>
@@ -232,7 +232,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
         <div className="flex justify-end gap-2 print:hidden"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} className="action secondary"><Save size={15} /> {isSaving ? 'Enregistrement...' : 'Enregistrer le rapport'}</button><button type="button" onClick={printReport} className="action"><Printer size={15} /> Imprimer</button></div>
         {savedReportText && <div className="space-y-2 print:hidden"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold text-primary">Rapport texte copiable</h4><button type="button" className="action secondary" onClick={() => void copyReport()}><Clipboard size={15} /> {copied ? 'Copié' : 'Copier'}</button></div><textarea readOnly value={savedReportText} aria-label="Rapport Bar généré" className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 text-sm leading-6 text-primary outline-none" /></div>}
-        <div className="hidden print:block text-sm text-black"><h3 className="text-xl font-bold">Le point d’exclamation bar — {new Date(reportDate).toLocaleDateString('fr-FR')}</h3><p className="mt-3"><strong>Gérante :</strong> {personnel.gerante || '—'}</p><p><strong>Hôtesse :</strong> {personnel.hotesse || '—'}</p><p><strong>Cuisine :</strong> {personnel.cuisine || '—'}</p><p><strong>Accueil :</strong> {personnel.accueil || '—'}</p><p><strong>Sécurité :</strong> {personnel.securite || '—'}</p><hr className="my-3" /><p>C1 : {formatCurrency(metrics.c1)}</p><p>Mvola : {formatCurrency(metrics.mvola)}</p><p>TPE : {formatCurrency(metrics.tpe)}</p><p>Orange Money : {formatCurrency(metrics.orangeMoney)}</p><p>Gratuit : {manual.gratuit || formatCurrency(metrics.gratuit)}</p><p><strong>Détail gratuit :</strong></p>{(metrics.gratuitDetails || []).map((order, index) => <p key={`${order.name}-print-${index}`}>{order.name} : {formatCurrency(order.total)}</p>)}<p>Table occupée : {metrics.tableOccupee}</p><p>NP : {formatCurrency(metrics.np)}</p><p>Crédit : {formatCurrency(metrics.credit)}</p><p><strong>Détail des crédits :</strong></p>{metrics.creditDetails.map((payment, index) => <p key={`${payment.orderId}-credit-print-${index}`}>{payment.person} : {formatCurrency(payment.amount)}</p>)}<p>Dépense : {manual.depense || '0'}</p><p>Bouteille : {manual.bouteille || metrics.bouteilles}</p><p>Pourboire : {manual.pourboire || '0'}</p></div>
+        <div className="hidden print:block text-sm text-black"><h3 className="text-xl font-bold">Le point d’exclamation bar — {new Date(reportDate).toLocaleDateString('fr-FR')}</h3><p className="mt-3"><strong>Gérante :</strong> {personnel.gerante || '—'}</p><p><strong>Hôtesse :</strong> {personnel.hotesse || '—'}</p><p><strong>Cuisine :</strong> {personnel.cuisine || '—'}</p><p><strong>Accueil :</strong> {personnel.accueil || '—'}</p><p><strong>Sécurité :</strong> {personnel.securite || '—'}</p><hr className="my-3" /><p>C1 : {formatCurrency(metrics.c1)}</p><p>Mvola : {formatCurrency(metrics.mvola)}</p><p>TPE : {formatCurrency(metrics.tpe)}</p><p>Orange Money : {formatCurrency(metrics.orangeMoney)}</p><p>Gratuit : {formatCurrency(metrics.gratuit)}</p><p><strong>Détail gratuit :</strong></p>{(metrics.gratuitDetails || []).map((order, index) => <p key={`${order.name}-print-${index}`}>{order.name} : {formatCurrency(order.total)}</p>)}<p>Table occupée : {metrics.tableOccupee}</p><p>NP : {formatCurrency(metrics.np)}</p><p>Crédit : {formatCurrency(metrics.credit)}</p><p><strong>Détail des crédits :</strong></p>{metrics.creditDetails.map((payment, index) => <p key={`${payment.orderId}-credit-print-${index}`}>{payment.person} : {formatCurrency(payment.amount)}</p>)}<p>Dépense : {manual.depense || '0'}</p><p>Bouteille : {manual.bouteille || metrics.bouteilles}</p><p>Pourboire : {manual.pourboire || '0'}</p></div>
       </div>
     </section>
   );
