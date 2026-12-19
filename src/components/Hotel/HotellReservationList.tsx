@@ -68,25 +68,43 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [isProcessing, setIsProcessing] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [expandedPayments, setExpandedPayments] = useState<ReservationPayment[]>([]);
+  const [expandedRoomOrders, setExpandedRoomOrders] = useState<Array<{
+    id: number;
+    module: 'BAR' | 'RESTAURANT';
+    created_at?: string;
+    total: number;
+    items: Array<{ name: string; quantity: number; unitPrice: number; total: number }>;
+  }>>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [enrichedReservations, setEnrichedReservations] = useState<Reservation[]>([]);
   const [roomSpendByReservation, setRoomSpendByReservation] = useState<Record<number, { bar: number; restaurant: number }>>({});
   const [historyFromDate, setHistoryFromDate] = useState('');
   const [historyToDate, setHistoryToDate] = useState('');
   const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [hotelPaymentMethod, setHotelPaymentMethod] = useState('');
+  const [paymentsByReservation, setPaymentsByReservation] = useState<Record<number, ReservationPayment[]>>({});
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
   const isAdminUser = String(AuthService.getCurrentUser()?.role || '').toLowerCase() === 'admin';
 
   useEffect(() => {
     if (expandedId === null) {
       setExpandedPayments([]);
+      setExpandedRoomOrders([]);
       return;
     }
     let cancelled = false;
     setPaymentsLoading(true);
-    reservationService.getReservationPayments(expandedId)
-      .then((rows) => { if (!cancelled) setExpandedPayments(rows); })
-      .catch(() => { if (!cancelled) setExpandedPayments([]); })
+    Promise.all([
+      reservationService.getReservationPayments(expandedId),
+      reservationService.getReservationRoomOrders(expandedId),
+    ])
+      .then(([payments, roomOrders]) => {
+        if (!cancelled) {
+          setExpandedPayments(payments);
+          setExpandedRoomOrders(roomOrders);
+        }
+      })
+      .catch(() => { if (!cancelled) { setExpandedPayments([]); setExpandedRoomOrders([]); } })
       .finally(() => { if (!cancelled) setPaymentsLoading(false); });
     return () => { cancelled = true; };
   }, [expandedId]);
@@ -128,6 +146,21 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       setEncaissedIds([]);
     }
   }, [paymentCancelledTrigger]);
+
+  useEffect(() => {
+    let isMounted = true;
+    void Promise.all(reservations.map(async (reservation) => {
+      try {
+        const payments = await reservationService.getReservationPayments(reservation.id);
+        return [Number(reservation.id), payments] as const;
+      } catch {
+        return [Number(reservation.id), []] as const;
+      }
+    })).then((entries) => {
+      if (isMounted) setPaymentsByReservation(Object.fromEntries(entries));
+    });
+    return () => { isMounted = false; };
+  }, [reservations, paymentCancelledTrigger]);
 
   useEffect(() => {
     let isMounted = true;
@@ -238,8 +271,16 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       const modifierName = `${res.modified_by_prenom || ''} ${res.modified_by_nom || ''}`.toLowerCase();
       matchesUser = creatorName.includes(userSearchLower) || modifierName.includes(userSearchLower);
     }
+    let matchesPaymentMethod = true;
+    if (view === 'history' && hotelPaymentMethod) {
+      matchesPaymentMethod = (paymentsByReservation[Number(res.id)] || []).some((payment) =>
+        (payment.details?.modes_paiement || []).some((mode) =>
+          String(mode.moyen_paiement || '').trim().toUpperCase() === hotelPaymentMethod
+        )
+      );
+    }
 
-    return matchesSearch && matchesTab && matchesSelectedDate && matchesStayDate && matchesHistoryDateRange && matchesUser;
+    return matchesSearch && matchesTab && matchesSelectedDate && matchesStayDate && matchesHistoryDateRange && matchesUser && matchesPaymentMethod;
   });
   const filteredReservationsTotal = filteredReservations.reduce(
     (total, reservation) => total + (Number(reservation.montant_total) || 0),
@@ -265,6 +306,19 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         || error?.message
         || "Impossible de préparer le ticket d'impression"
       );
+    }
+  };
+
+  const handleSortir = async (res: Reservation) => {
+    try {
+      const stays = await reservationService.getStays({ reservation_id: res.id });
+      const activeStay = stays.find((stay) => !stay.checkout_at) || stays[0];
+      if (!activeStay) throw new Error('Aucun séjour actif pour cette réservation.');
+      await reservationService.checkOut(activeStay.id);
+      await Promise.all([loadReservations(), loadRooms()]);
+      toast.success('Sortie enregistrée. La chambre est maintenant disponible.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible d’enregistrer la sortie.');
     }
   };
 
@@ -509,6 +563,22 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
             placeholder="Au"
           />
+          <select
+            value={hotelPaymentMethod}
+            onChange={(event) => setHotelPaymentMethod(event.target.value)}
+            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm"
+            aria-label="Filtrer par mode de paiement"
+          >
+            <option value="">Tous les modes</option>
+            <option value="ESPECES">Espèces</option>
+            <option value="CREDIT">Crédit</option>
+            <option value="TPE">TPE</option>
+            <option value="MVOLA">Mvola</option>
+            <option value="ORANGE_MONEY">Orange Money</option>
+            <option value="CARTE">Carte bancaire</option>
+            <option value="VIREMENT">Virement</option>
+            <option value="GRATUIT">Gratuit</option>
+          </select>
         </div>
       )}
 
@@ -643,7 +713,24 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </button>
                     )}
                     {/* Bouton Encaisser dynamique - Only show after check-in */}
-                    {onEncaisser && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS') && !encaissedIds.includes(res.id) && (
+                    {(() => {
+                      const roomSpend = roomSpendByReservation[res.id];
+                      const hasRoomOrders = Number(roomSpend?.bar || 0) > 0 || Number(roomSpend?.restaurant || 0) > 0;
+                      const isFreeReservation = res.type_reservation === 'GRATUIT' || Number(res.montant_total || 0) <= 0;
+                      if (!hasRoomOrders && isFreeReservation && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS')) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => void handleSortir(res)}
+                            className="flex items-center gap-1.5 px-2.5 py-1 bg-sky-600/20 hover:bg-sky-600/30 text-sky-400 border border-sky-500/30 text-xs rounded-lg transition-colors font-medium mr-1"
+                            title="Faire sortir le client et libérer la chambre"
+                          >
+                            <DoorOpen size={12} />
+                            <span className="hidden sm:inline">Sortir</span>
+                          </button>
+                        );
+                      }
+                      return onEncaisser && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS') && !encaissedIds.includes(res.id) ? (
                       <button
                         type="button"
                         onClick={() => onEncaisser(res)}
@@ -653,7 +740,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         <CreditCard size={12} />
                         <span className="hidden sm:inline">Encaisser</span>
                       </button>
-                    )}
+                      ) : null;
+                    })()}
                     {/* Réservation déjà payée avec rectification (blanchisserie, transfert...) */}
                     {onEncaisser && res.statut === 'TERMINEE' && Number(res.montant_paye || 0) > 0 && Number(res.montant_total || 0) - Number(res.montant_paye || 0) > 0 && (
                       <button
@@ -730,6 +818,27 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </div>
                     </div>
                     <div className="mt-3 border-t border-gray-800 pt-2">
+                      {expandedRoomOrders.length > 0 && (
+                        <div className="mb-3 space-y-2">
+                          <p className="mb-1 font-semibold text-gray-300">Détail Bar & Restaurant</p>
+                          {expandedRoomOrders.map((order) => (
+                            <details key={`${order.module}-${order.id}`} className="rounded-lg border border-gray-800 bg-gray-900/40 p-2.5">
+                              <summary className="cursor-pointer text-gray-300">
+                                {order.module === 'BAR' ? 'Bar' : 'Restaurant'} · Commande #{order.id}
+                                <strong className="float-right text-amber-300">{formatCurrency(order.total)}</strong>
+                              </summary>
+                              <div className="mt-2 space-y-1 text-gray-400">
+                                {order.items.map((item, index) => (
+                                  <div key={`${order.id}-${index}`} className="flex justify-between gap-2">
+                                    <span>{item.quantity} × {item.name}</span>
+                                    <span>{formatCurrency(item.total)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </details>
+                          ))}
+                        </div>
+                      )}
                       <p className="mb-2 font-semibold text-gray-300">Historique des encaissements</p>
                       {paymentsLoading ? <p className="text-gray-500">Chargement…</p> : expandedPayments.length === 0 ? (
                         <p className="text-gray-500">Aucun encaissement enregistré.</p>
@@ -749,6 +858,24 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                                       <span>{mode.moyen_paiement.replace('_', ' ')}</span><span>{formatCurrency(mode.montant)}</span>
                                     </div>
                                   )) : <div>{payment.moyen_paiement || 'Mode historique'} · {formatCurrency(payment.montant)}</div>}
+                                  {modes?.some((mode) => String(mode.moyen_paiement).toUpperCase() === 'CREDIT') && (
+                                    <div className="mt-1 space-y-1 border-t border-gray-800 pt-1">
+                                      {modes.filter((mode) => String(mode.moyen_paiement).toUpperCase() === 'CREDIT').map((mode, creditIndex) => (
+                                        <div key={`${payment.id}-credit-${creditIndex}`} className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="text-orange-300">Crédit · {mode.credit_person || 'Personne non renseignée'} · {formatCurrency(mode.montant)}</span>
+                                          {onEncaisser && (
+                                            <button
+                                              type="button"
+                                              onClick={() => onEncaisser(res)}
+                                              className="rounded-lg border border-orange-400/40 px-2 py-1 text-[11px] font-semibold text-orange-300 hover:bg-orange-400/10"
+                                            >
+                                              Payer
+                                            </button>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                   <div className="flex flex-wrap justify-between gap-2 border-t border-gray-800 pt-1">
                                     <span>Reçu {formatCurrency(payment.montant_encaisse ?? payment.montant)}</span>
                                     {Number(payment.montant_credit || 0) > 0 && <span>Crédit {formatCurrency(payment.montant_credit || 0)}</span>}

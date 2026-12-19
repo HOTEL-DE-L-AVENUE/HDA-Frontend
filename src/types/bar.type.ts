@@ -172,6 +172,7 @@ export interface ProductHistoryItem {
   produit: string;
   categorie: string;
   modes_paiement?: string;
+  credit_details?: string | null;
   quantite_totale: number;
   montant_total: number;
   nb_commandes: number;

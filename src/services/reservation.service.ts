@@ -16,7 +16,7 @@ export interface ActiveRoomGuest {
 
 export interface ReservationPaymentInput {
   montant: number;
-  modes_paiement: Array<{ moyen_paiement: HotelPaymentMethod; montant: number }>;
+  modes_paiement: Array<{ moyen_paiement: HotelPaymentMethod; montant: number; credit_person?: string }>;
   idempotency_key: string;
 }
 

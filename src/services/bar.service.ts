@@ -245,7 +245,7 @@ export const correctBarOrderPayment = (id: number, paymentId: number, data: { mo
 
 // ==================== HISTORIQUE PRODUITS ====================
 
-export const getProductHistory = async (params: { dateFrom?: string; dateTo?: string; productName?: string }): Promise<ProductHistoryItem[]> => {
+export const getProductHistory = async (params: { dateFrom?: string; dateTo?: string; productName?: string; paymentMethod?: string }): Promise<ProductHistoryItem[]> => {
   const response = await get<ProductHistoryItem[] | { data?: ProductHistoryItem[] }>('/product-history', params);
   // Le backend enveloppe toujours la réponse dans { data: [...] } via `ok(res, ...)`.
   if (Array.isArray(response)) return response;

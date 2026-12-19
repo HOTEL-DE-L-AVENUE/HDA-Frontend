@@ -400,7 +400,7 @@ export interface ProductHistoryItem {
   nb_commandes: number;
 }
 
-export const getProductHistory = (params: { dateFrom?: string; dateTo?: string; productName?: string }) =>
+export const getProductHistory = (params: { dateFrom?: string; dateTo?: string; productName?: string; paymentMethod?: string }) =>
   api.get<ApiResponse<ProductHistoryItem[]>>('/api/restaurant/product-history', { params }).then(res => res.data);
 
 export const hideProductHistoryEntry = async (data: { product_id: number; date_vente: string }) => {
