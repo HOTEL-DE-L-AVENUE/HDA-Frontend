@@ -39,6 +39,7 @@ export const BarPage: React.FC = () => {
   const userIsAdmin = isAdmin(currentUser);
   const userIsManager = String(currentUser?.role || '').toLowerCase() === 'manager';
   const userIsCashier = isCashier(currentUser);
+  const userCanViewOwnPaidHistory = ['serveur', 'hotesse'].includes(String(currentUser?.role || '').toLowerCase());
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
   const assignedModules = parseUserModules(currentUser?.module);
@@ -145,12 +146,15 @@ export const BarPage: React.FC = () => {
   const loadOrders = async () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
-      const [data, history] = await Promise.all([
-        barService.getBarOrders(),
-        barService.getBarHistory(true).catch((historyError) => {
+      const historyRequest = userIsAdmin || userIsCashier || userCanViewOwnPaidHistory
+        ? barService.getBarHistory(true).catch((historyError) => {
           console.warn('Impossible de charger les commandes archivées pour les statistiques Bar:', historyError);
           return [];
-        }),
+        })
+        : Promise.resolve([]);
+      const [data, history] = await Promise.all([
+        barService.getBarOrders(),
+        historyRequest,
       ]);
       if (requestVersion !== ordersRequestVersion.current) return;
       const nextOrders = Array.isArray(data) ? data.map((order) => ({
@@ -176,7 +180,11 @@ export const BarPage: React.FC = () => {
         montant_paye: Number(order.montant_paye || 0),
         solde_restant: Number(order.solde_restant ?? order.total ?? 0),
         payments: order.payments || [],
-        items: order.items || [],
+        items: (order.items || []).map((item) => ({
+          ...item,
+          categorie: item.categorie ?? undefined,
+          prix_catalogue: item.prix_catalogue ?? undefined,
+        })),
       })) : [];
       if (previousOrderStatuses.current) {
         nextOrders.forEach((order) => {
@@ -645,7 +653,7 @@ export const BarPage: React.FC = () => {
         />
       )}
 
-      {(userIsAdmin || userIsManager) && activeTab === 'historique' && <BarHistory />}
+      {(userIsAdmin || userIsCashier || userCanViewOwnPaidHistory) && activeTab === 'historique' && <BarHistory />}
 
       {(userIsAdmin || userIsManager) && activeTab === 'historique-produits' && <ProductHistory />}
 

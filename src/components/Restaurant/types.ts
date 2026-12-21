@@ -26,6 +26,7 @@ export interface Order {
   paid_by_prenom?: string | null;
   creator_nom?: string | null;
   creator_prenom?: string | null;
+  creator_role?: string | null;
   client_nom?: string;
   client_prenom?: string;
   moyen_paiement?: string | null;
@@ -55,7 +56,10 @@ export interface OrderItem {
   unite_consommation?: string;
   consommation?: string | null;
   prix_unitaire: number;
+  prix_catalogue?: number;
+  remise_pourcentage?: number;
   product_nom?: string;
+  product_unite?: string;
   product?: Product;
   cuisson?: string;
   envoyer_en_cuisine?: boolean | number;

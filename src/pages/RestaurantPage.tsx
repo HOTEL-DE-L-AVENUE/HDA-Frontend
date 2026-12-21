@@ -40,6 +40,7 @@ import AuthService from '../services/authService';
 import { clientService } from '../services/client.service';
 import { getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
 import { onRealtimeChange } from '../services/realtime.service';
+import { useSearchParams } from 'react-router-dom';
 
 const RESTAURANT_TABLE_COUNT = 16;
 const ACTIVE_RESTAURANT_ORDER_STATUSES = new Set(['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE']);
@@ -110,6 +111,7 @@ const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaura
 };
 
 export const RestaurantPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { state, dispatch } = useHDA();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
@@ -381,6 +383,27 @@ export const RestaurantPage: React.FC = () => {
     setOrderLocationRefreshFailed(false);
     setShowOrderLocationModal(true);
     void refreshOrderLocations();
+  };
+
+  useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    const requestedAction = searchParams.get('action');
+    if (requestedTab) setActiveTab(requestedTab);
+    if (requestedAction === 'new') {
+      setActiveTab('commandes');
+      handleNewOrder();
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('action');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const handleSetActiveTab = (tab: string) => {
+    setActiveTab(tab);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', tab);
+    nextParams.delete('action');
+    setSearchParams(nextParams, { replace: true });
   };
 
   const handleCreateRestaurantTable = async (event: React.FormEvent) => {
@@ -666,6 +689,12 @@ export const RestaurantPage: React.FC = () => {
       room_id: order.room_id ?? null,
     });
     if (!response.success) throw new Error(response.message || "Le changement d'emplacement a échoué.");
+    await Promise.all([fetchOrders(), fetchTables()]);
+  };
+
+  const handleMergeRestaurantOrders = async (sourceOrderId: number, targetOrderId: number) => {
+    const response = await restaurantService.mergeOrders(sourceOrderId, targetOrderId);
+    if (!response.success) throw new Error(response.message || 'La fusion des commandes a échoué.');
     await Promise.all([fetchOrders(), fetchTables()]);
   };
 
@@ -1036,7 +1065,7 @@ export const RestaurantPage: React.FC = () => {
       )}
 
       {/* Onglets */}
-      <RestaurantTabs activeTab={activeTab} setActiveTab={setActiveTab} />
+      <RestaurantTabs activeTab={activeTab} setActiveTab={handleSetActiveTab} />
 
       {/* Contenu des onglets */}
       <div className="w-full">
@@ -1068,6 +1097,7 @@ export const RestaurantPage: React.FC = () => {
               setShowOrderModal(true);
             }}
             onMoveOrder={handleMoveOrder}
+            onMergeOrders={handleMergeRestaurantOrders}
           />
         )}
         {activeTab === 'menu' && (
@@ -1101,7 +1131,7 @@ export const RestaurantPage: React.FC = () => {
             onInvoice={handlePrintInvoice}
           />
         )}
-        {activeTab === 'historique' && <HistoryTab orders={orders} />}
+        {(userIsAdmin || userIsCashier || userIsServer) && activeTab === 'historique' && <HistoryTab orders={orders} />}
         {userIsAdmin && activeTab === 'inventaire' && <InventaireTab />}
         {activeTab === 'rapports' && <RestaurantReports orders={orders} stock={restaurantStock} />}
         {activeTab === 'rapport-vente' && (

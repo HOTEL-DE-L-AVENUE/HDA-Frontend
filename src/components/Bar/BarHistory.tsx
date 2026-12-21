@@ -5,6 +5,8 @@ import { getBarHistory, getBarHistoryExclusions, hideBarHistoryEntry } from '../
 import { deletePafClosure, deletePafHistory, getPafHistory, type PafClosure } from '../../services/paf.service';
 import { formatCurrency } from '../../utils/data';
 import { Modal } from '../UI';
+import AuthService from '../../services/authService';
+import { isAdmin, isCashier } from '../../utils/permissions';
 
 type HistoryTab = 'paf' | 'caisse';
 type PendingPafDeletion = { type: 'all' } | { type: 'closure'; closure: PafClosure };
@@ -93,7 +95,10 @@ const getCashOrderClientName = (order: CashHistoryOrder) => {
 };
 
 export const BarHistory: React.FC = () => {
-  const [tab, setTab] = useState<HistoryTab>('paf');
+  const currentUser = AuthService.getCurrentUser();
+  const canViewFullHistory = isAdmin(currentUser);
+  const isScopedPaidHistory = !canViewFullHistory && (isCashier(currentUser) || ['serveur', 'hotesse'].includes(String(currentUser?.role || '').toLowerCase()));
+  const [tab, setTab] = useState<HistoryTab>(isScopedPaidHistory ? 'caisse' : 'paf');
   const [query, setQuery] = useState('');
   const [pafClosures, setPafClosures] = useState<PafClosure[]>([]);
   const [cashOrders, setCashOrders] = useState<CashHistoryOrder[]>([]);
@@ -290,6 +295,17 @@ export const BarHistory: React.FC = () => {
     const load = async () => {
       setLoading(true);
       setError(null);
+      if (isScopedPaidHistory) {
+        try {
+          setCashOrders(await getBarHistory(true) as CashHistoryOrder[]);
+        } catch (loadError) {
+          console.error('Erreur chargement des commandes payées Bar:', loadError);
+          setError("L'historique des commandes payées n'a pas pu être chargé.");
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
       try {
         const [pafResult, caisseResult, roomResult, exclusionResult] = await Promise.allSettled([
           getPafHistory(),
@@ -324,7 +340,7 @@ export const BarHistory: React.FC = () => {
       }
     };
     void load();
-  }, []);
+  }, [isScopedPaidHistory]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase('fr-FR');
   const filteredPaf = useMemo(() => pafClosures.filter((closure) => {
@@ -347,23 +363,23 @@ export const BarHistory: React.FC = () => {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"><History size={22} /></div>
-            <div><h2 className="font-semibold text-primary">Historique</h2><p className="mt-1 text-sm text-muted">Archives conservées après la clôture des PAF et de la caisse.</p></div>
+            <div><h2 className="font-semibold text-primary">Historique</h2><p className="mt-1 text-sm text-muted">{isScopedPaidHistory ? 'Commandes payées qui vous sont attribuées.' : 'Archives conservées après la clôture des PAF et de la caisse.'}</p></div>
           </div>
           <div className="relative w-full sm:w-80">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
             <input value={query} onChange={(event) => setQuery(event.target.value)} type="date" aria-label="Rechercher par date" className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2.5 text-sm text-primary outline-none focus:border-accent" />
           </div>
         </div>
-        <div className="mt-5 flex w-fit rounded-xl border border-base bg-surface-2 p-1">
+        {!isScopedPaidHistory && <div className="mt-5 flex w-fit rounded-xl border border-base bg-surface-2 p-1">
           <button type="button" onClick={() => setTab('paf')} className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === 'paf' ? 'bg-accent text-black' : 'text-muted hover:text-primary'}`}>Historique PAF</button>
           <button type="button" onClick={() => setTab('caisse')} className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === 'caisse' ? 'bg-accent text-black' : 'text-muted hover:text-primary'}`}>Historique Caisse</button>
-        </div>
+        </div>}
       </div>
 
       {loading && <div className="rounded-xl border border-base bg-surface p-6 text-sm text-muted">Chargement de l'historique…</div>}
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{error}</div>}
 
-      {!loading && !error && tab === 'paf' && (
+      {!isScopedPaidHistory && !loading && !error && tab === 'paf' && (
         <div className="space-y-3">
           {pafLoadError ? (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">L'historique PAF n'a pas pu etre charge.</div>
@@ -387,11 +403,12 @@ export const BarHistory: React.FC = () => {
         <div className="space-y-4">
           <div className="space-y-3">
             {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p><p className="mt-1 text-xs text-muted">{formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><div className="flex items-center justify-between gap-3 sm:justify-end"><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong><button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button></div></div></article>
+              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p><p className="mt-1 text-xs text-muted">{formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><div className="flex items-center justify-between gap-3 sm:justify-end"><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong>{canViewFullHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}</div></div></article>
             ))}
           </div>
 
-          <div className="rounded-xl border border-dashed border-base bg-surface/50 p-4">
+          {!isScopedPaidHistory && (
+            <div className="rounded-xl border border-dashed border-base bg-surface/50 p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="font-medium text-secondary">Historique chambres</p>
@@ -419,14 +436,15 @@ export const BarHistory: React.FC = () => {
                         <p className="text-xs text-muted">Chambre {formatCurrency(entry.roomAmount)} · Bar {formatCurrency(entry.barAmount)}</p>
                         <strong className="text-lg text-accent">{formatCurrency(entry.total)}</strong>
                         </div>
-                        <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'room_charge', entry })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer l'historique de ${entry.roomLabel}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>
+                        {canViewFullHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'room_charge', entry })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer l'historique de ${entry.roomLabel}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}
                       </div>
                     </div>
                   </article>
                 ))}
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
       )}
       <Modal

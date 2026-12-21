@@ -7,7 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed, ClipboardList,
   Wine, Dices, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown
+  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown, ChevronUp
 } from 'lucide-react';
 import logo from '../assets/logo_s.png';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -23,6 +23,20 @@ interface NavItem {
   badge?: number;
   roles: string[];
 }
+
+interface RestaurantSubmenuItem {
+  label: string;
+  tab: string;
+  roles: string[];
+  action?: string;
+}
+
+const restaurantSubmenu: RestaurantSubmenuItem[] = [
+  { label: 'Commandes en cours', tab: 'commandes', roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse'] },
+  { label: 'Nouvelle commande', tab: 'commandes', action: 'new', roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+  { label: 'Caisse', tab: 'caisse', roles: ['admin', 'caisse', 'caissier'] },
+  { label: 'Rapport', tab: 'historique', roles: ['admin', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+];
 
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Tableau de bord', icon: <LayoutDashboard size={20} />, iconColor: '#ff6b00', gradient: 'from-accent to-accent-2', path: "/dashboard", roles: ['admin', 'manager'] },
@@ -136,15 +150,20 @@ interface NavButtonProps {
   item: NavItem;
   isActive: boolean;
   onClick: () => void;
+  trailing?: React.ReactNode;
+  ariaExpanded?: boolean;
+  ariaControls?: string;
 }
 
-const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
+const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, trailing, ariaExpanded, ariaControls }) => {
   const [hovered, setHovered] = useState(false);
 
   return (
     <Tooltip label={item.label} isActive={isActive}>
       <button
         aria-current={isActive ? 'page' : undefined}
+        aria-expanded={ariaExpanded}
+        aria-controls={ariaControls}
         onClick={onClick}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -156,7 +175,7 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-start',
-          padding: '0 12px',
+          padding: trailing ? '0 8px 0 12px' : '0 12px',
           border: 'none',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
@@ -169,6 +188,11 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
         <span style={{ fontSize: '14px', fontWeight: isActive ? 600 : 500, color: isActive ? '#F2D28A' : '#CFC9BA' }}>
           {item.label}
         </span>
+        {trailing && (
+          <span aria-hidden="true" className="restaurant-sidebar-chevron">
+            {trailing}
+          </span>
+        )}
 
         {item.badge && !isActive && (
           <span
@@ -206,6 +230,9 @@ export const Sidebar: React.FC = () => {
   const { state } = useHDA(); 
 
   const [currentUser, setCurrentUser] = useState(AuthService.getCurrentUser());
+  const [restaurantSubmenuHovered, setRestaurantSubmenuHovered] = useState(false);
+  const [restaurantSubmenuOverride, setRestaurantSubmenuOverride] = useState<boolean | null>(null);
+  const restaurantSubmenuOpen = restaurantSubmenuOverride ?? restaurantSubmenuHovered;
 
   useEffect(() => {
     const updateUser = () => setCurrentUser(AuthService.getCurrentUser());
@@ -320,12 +347,61 @@ export const Sidebar: React.FC = () => {
                 </h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                   {groupItems.map((item) => (
-                    <NavButton
-                      key={item.id}
-                      item={item}
-                      isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
-                      onClick={() => navigate(item.path)}
-                    />
+                    <div key={item.id}>
+                      {item.id === 'restaurant' && currentUser?.role?.toLowerCase() !== 'cuisine' ? (
+                        <div
+                          className="restaurant-sidebar-group"
+                          onMouseEnter={() => {
+                            setRestaurantSubmenuHovered(true);
+                            setRestaurantSubmenuOverride(null);
+                          }}
+                          onMouseLeave={() => setRestaurantSubmenuHovered(false)}
+                        >
+                          <div className="restaurant-sidebar-parent">
+                            <NavButton
+                              item={item}
+                              isActive={location.pathname === item.path}
+                              ariaExpanded={restaurantSubmenuOpen}
+                              ariaControls="restaurant-sidebar-submenu"
+                              trailing={restaurantSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                              onClick={() => {
+                                setRestaurantSubmenuOverride(!restaurantSubmenuOpen);
+                                navigate(item.path);
+                              }}
+                            />
+                          </div>
+                          {restaurantSubmenuOpen && (
+                            <div id="restaurant-sidebar-submenu" className="restaurant-submenu">
+                              {restaurantSubmenu
+                                .filter((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''))
+                                .map((entry) => {
+                                  const params = new URLSearchParams({ tab: entry.tab });
+                                  if (entry.action) params.set('action', entry.action);
+                                  const target = `${item.path}?${params.toString()}`;
+                                  const isSubmenuActive = location.search === `?${params.toString()}`;
+                                  return (
+                                    <button
+                                      key={entry.label}
+                                      type="button"
+                                      className="restaurant-submenu-link"
+                                      aria-current={isSubmenuActive ? 'page' : undefined}
+                                      onClick={() => navigate(target)}
+                                    >
+                                      {entry.label}
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <NavButton
+                          item={item}
+                          isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
+                          onClick={() => navigate(item.path)}
+                        />
+                      )}
+                    </div>
                   ))}
                 </div>
               </section>

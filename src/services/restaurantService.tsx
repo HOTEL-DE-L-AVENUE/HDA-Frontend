@@ -154,7 +154,7 @@ export const getInvoicePdf = (id: number) =>
 export const createOrder = (data: {
   client_id?: number;
   table_id?: number;
-  items: { product_id?: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom?: string; quantite: number; prix_unitaire: number; cuisson?: string }[];
+  items: { product_id?: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom?: string; quantite: number; prix_unitaire: number; prix_catalogue?: number; remise_pourcentage?: number; offert?: boolean; cuisson?: string }[];
   notes?: string;
   moyen_paiement?: string;
   location_type?: string;
@@ -167,7 +167,7 @@ export const createOrder = (data: {
 export const updateOrder = (id: number, data: {
   client_id?: number;
   table_id?: number;
-  items: { product_id?: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom?: string; quantite: number; prix_unitaire: number; cuisson?: string }[];
+  items: { product_id?: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom?: string; quantite: number; prix_unitaire: number; prix_catalogue?: number; remise_pourcentage?: number; offert?: boolean; cuisson?: string }[];
   notes?: string;
   moyen_paiement?: string;
   location_type?: string;
@@ -175,6 +175,12 @@ export const updateOrder = (id: number, data: {
   hotel_reservation_id?: number | null;
   room_id?: number | null;
 }) => api.put<ApiResponse<Order>>(`/api/restaurant/orders/${id}`, data).then(res => res.data);
+
+export const mergeOrders = (source_order_id: number, target_order_id: number) =>
+  api.post<ApiResponse<{ source_order_id: number; target_order_id: number; montant_total: number }>>(
+    '/api/restaurant/orders/merge',
+    { source_order_id, target_order_id }
+  ).then(res => res.data);
 
 export const updateOrderStatus = (id: number, statut: string) =>
   api.put<ApiResponse<Order>>(`/api/restaurant/orders/${id}/status`, { statut }).then(res => res.data);
