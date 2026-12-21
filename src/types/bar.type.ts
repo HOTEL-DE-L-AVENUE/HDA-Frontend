@@ -84,7 +84,6 @@ export interface BarCommandeItem {
   categorie?: string;
   prix_catalogue?: number;
   remise_pourcentage?: number;
-  selection_remise?: boolean;
   offert?: boolean;
   tarif_accompagnement_manuel?: boolean;
   is_addition?: boolean;
@@ -107,6 +106,7 @@ export interface BarCommande {
   observation?: string;
   statut: 'En attente' | 'En préparation' | 'Prête' | 'Servie' | 'Encaissée' | 'Annulée';
   total: number;
+  remise_globale_pourcentage?: number;
   montant_paye?: number;
   solde_restant?: number;
   payments?: BarOrderPayment[];

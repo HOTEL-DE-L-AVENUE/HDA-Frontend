@@ -60,6 +60,7 @@ export interface Order {
   table_id?: number | null;
   source_module: string;
   montant_total: number;
+  remise_globale_pourcentage?: number;
   montant_paye?: number;
   solde_restant?: number;
   statut: string;

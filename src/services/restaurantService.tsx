@@ -157,6 +157,7 @@ export const createOrder = (data: {
   items: { product_id?: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom?: string; quantite: number; prix_unitaire: number; prix_catalogue?: number; remise_pourcentage?: number; offert?: boolean; cuisson?: string }[];
   notes?: string;
   moyen_paiement?: string;
+  remise_globale_pourcentage?: number;
   location_type?: string;
   special_person_name?: string;
   hotel_reservation_id?: number | null;
@@ -170,6 +171,7 @@ export const updateOrder = (id: number, data: {
   items: { product_id?: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom?: string; quantite: number; prix_unitaire: number; prix_catalogue?: number; remise_pourcentage?: number; offert?: boolean; cuisson?: string }[];
   notes?: string;
   moyen_paiement?: string;
+  remise_globale_pourcentage?: number;
   location_type?: string;
   special_person_name?: string;
   hotel_reservation_id?: number | null;

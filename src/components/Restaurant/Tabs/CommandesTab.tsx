@@ -284,29 +284,31 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
   return (
     <div className="rounded-2xl overflow-hidden w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-3 sm:px-6 py-3 sm:py-4 border-b" style={{ borderColor: 'var(--color-border)' }}>
-        <h3 className="text-primary font-semibold text-sm sm:text-base flex items-center gap-2">
+      <div className="flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4" style={{ borderColor: 'var(--color-border)' }}>
+        <h3 className="flex shrink-0 items-center gap-2 text-sm font-semibold text-primary sm:text-base">
           Commandes
         </h3>
-        <Button icon={<Plus size={16} />} onClick={onNewOrder} className="w-full sm:w-auto text-sm">
-          Nouvelle commande
-        </Button>
-        {canMergeOrders && (
-          <Button
-            type="button"
-            variant="secondary"
-            icon={<GitMerge size={16} />}
-            disabled={mergeOrderIds.length !== 2}
-            onClick={() => {
-              setMergeError(null);
-              if (!mergeOrderIds.includes(selectedTargetId)) setMergeTargetOrderId(String(mergeOrderIds[1]));
-              setIsMergeModalOpen(true);
-            }}
-            className="w-full sm:w-auto text-sm"
-          >
-            Fusionner les tables ({mergeOrderIds.length}/2)
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          {canMergeOrders && (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<GitMerge size={16} />}
+              disabled={mergeOrderIds.length !== 2}
+              onClick={() => {
+                setMergeError(null);
+                if (!mergeOrderIds.includes(selectedTargetId)) setMergeTargetOrderId(String(mergeOrderIds[1]));
+                setIsMergeModalOpen(true);
+              }}
+              className="w-full justify-center text-sm sm:w-auto"
+            >
+              Fusionner les tables ({mergeOrderIds.length}/2)
+            </Button>
+          )}
+          <Button icon={<Plus size={16} />} onClick={onNewOrder} className="w-full justify-center text-sm sm:w-auto">
+            Nouvelle commande
           </Button>
-        )}
+        </div>
       </div>
       {statusError && <p role="alert" className="mx-3 mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400 sm:mx-6">{statusError}</p>}
       <div className="px-3 sm:px-6 py-3">

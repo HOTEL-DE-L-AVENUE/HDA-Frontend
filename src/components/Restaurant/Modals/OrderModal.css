@@ -354,6 +354,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 8px;
   color: var(--color-accent);
 }
 
@@ -366,8 +368,12 @@
 }
 
 .restaurant-order-ticket-heading span {
+  border-radius: 999px;
+  background: var(--color-surface-2);
+  padding: 4px 9px;
   color: var(--color-muted);
   font-size: 12px;
+  font-weight: 600;
 }
 
 .restaurant-order-summary {
@@ -375,7 +381,7 @@
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
   overflow: hidden;
   padding: 12px 16px;
 }
@@ -409,13 +415,15 @@
 
 .restaurant-order-items {
   display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
+  min-height: 160px;
+  flex: 1 1 220px;
   flex-direction: column;
-  gap: 0;
+  gap: 7px;
+  max-height: min(42vh, 380px);
   overflow-y: auto;
-  border: 0;
-  padding: 0;
+  overscroll-behavior: contain;
+  padding: 2px 4px 4px 0;
+  scrollbar-width: thin;
 }
 
 .restaurant-order-empty-ticket {
@@ -432,30 +440,126 @@
 .restaurant-order-item {
   display: flex;
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 9px 0;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface-2);
+  padding: 10px;
   font-size: 12px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.restaurant-order-item:last-child {
-  border-bottom: 0;
-  padding-bottom: 2px;
+.restaurant-order-item:hover {
+  border-color: var(--color-border-2);
+  background: var(--color-surface-3);
+}
+
+.restaurant-order-item-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.restaurant-order-discount-panel {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-2);
+  padding: 10px 12px;
+}
+
+.restaurant-order-discount-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.restaurant-order-discount-copy label {
+  color: var(--color-primary) !important;
+  font-size: 13px !important;
+  font-weight: 700;
+}
+
+.restaurant-order-discount-copy span {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.restaurant-order-discount-input {
+  display: flex;
+  min-width: 90px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  padding: 0 9px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.restaurant-order-discount-input:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
+}
+
+.restaurant-order-discount-input input {
+  width: 52px;
+  height: 36px !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  color: var(--color-primary) !important;
+  font-size: 15px !important;
+  font-weight: 700;
+  text-align: right;
+}
+
+.restaurant-order-discount-input > span[aria-hidden="true"] {
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.restaurant-order-discount-total {
+  color: #059669;
+  font-size: 14px;
+}
+
+.restaurant-order-discount-total strong {
+  color: #059669;
+  font-size: 15px;
 }
 
 .restaurant-order-item-name {
   min-width: 0;
+  flex: 1 1 100%;
   color: var(--color-secondary);
-  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.restaurant-order-item:last-child {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 10px;
 }
 
 .restaurant-order-item-controls {
   display: flex;
-  flex: 0 0 auto;
+  width: 100%;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .restaurant-order-item-controls > button {
@@ -497,6 +601,7 @@
 }
 
 .restaurant-order-item-controls strong {
+  margin-left: auto;
   color: var(--color-accent);
   white-space: nowrap;
 }
@@ -612,6 +717,17 @@
     overflow: visible;
     border-top: 1px solid var(--color-border);
     border-left: 0;
+  }
+
+  .restaurant-order-summary {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .restaurant-order-items {
+    min-height: 160px;
+    flex: 0 1 auto;
+    max-height: min(48vh, 360px);
   }
 
   .restaurant-order-actions {
