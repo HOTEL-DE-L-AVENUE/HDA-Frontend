@@ -230,9 +230,7 @@ export const Sidebar: React.FC = () => {
   const { state } = useHDA(); 
 
   const [currentUser, setCurrentUser] = useState(AuthService.getCurrentUser());
-  const [restaurantSubmenuHovered, setRestaurantSubmenuHovered] = useState(false);
-  const [restaurantSubmenuOverride, setRestaurantSubmenuOverride] = useState<boolean | null>(null);
-  const restaurantSubmenuOpen = restaurantSubmenuOverride ?? restaurantSubmenuHovered;
+  const [restaurantSubmenuOpen, setRestaurantSubmenuOpen] = useState(false);
 
   useEffect(() => {
     const updateUser = () => setCurrentUser(AuthService.getCurrentUser());
@@ -349,14 +347,7 @@ export const Sidebar: React.FC = () => {
                   {groupItems.map((item) => (
                     <div key={item.id}>
                       {item.id === 'restaurant' && currentUser?.role?.toLowerCase() !== 'cuisine' ? (
-                        <div
-                          className="restaurant-sidebar-group"
-                          onMouseEnter={() => {
-                            setRestaurantSubmenuHovered(true);
-                            setRestaurantSubmenuOverride(null);
-                          }}
-                          onMouseLeave={() => setRestaurantSubmenuHovered(false)}
-                        >
+                        <div className="restaurant-sidebar-group">
                           <div className="restaurant-sidebar-parent">
                             <NavButton
                               item={item}
@@ -365,8 +356,7 @@ export const Sidebar: React.FC = () => {
                               ariaControls="restaurant-sidebar-submenu"
                               trailing={restaurantSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                               onClick={() => {
-                                setRestaurantSubmenuOverride(!restaurantSubmenuOpen);
-                                navigate(item.path);
+                                setRestaurantSubmenuOpen((open) => !open);
                               }}
                             />
                           </div>
