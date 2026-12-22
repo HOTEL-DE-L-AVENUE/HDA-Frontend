@@ -867,17 +867,23 @@ export const RestaurantPage: React.FC = () => {
         const client = clients.find((candidate) => candidate.id === order.client_id);
         const clientName = client ? `${client.nom || ''} ${client.prenom || ''}`.trim() : `${order.client_nom || ''} ${order.client_prenom || ''}`.trim();
         const creatorName = `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim();
+        const specialPersonName = order.special_person_name?.trim();
         const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
-        const displayClientName = isPokerGratuit
-          ? 'Poker gratuit'
-          : clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
-            ? clientName
-            : order.special_person_name?.trim() || creatorName || 'Client anonyme';
+        const hasNamedClient = clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme';
+        const printContact = isPokerGratuit
+          ? { client: 'Poker gratuit', clientLabel: 'Activité' }
+          : hasNamedClient
+            ? { client: clientName, clientLabel: 'Client' }
+            : specialPersonName
+              ? { client: specialPersonName, clientLabel: 'Bénéficiaire' }
+              : creatorName
+                ? { client: creatorName, clientLabel: 'Saisie par' }
+                : { client: 'Client anonyme', clientLabel: 'Client' };
         printOrderInvoice({
           module: 'RESTAURANT',
           orderId: numericId,
           status: order.statut || 'EN_ATTENTE',
-          client: displayClientName,
+          ...printContact,
           table: isPokerGratuit ? 'Poker gratuit' : order.table_numero || order.table?.numero || order.location_type || order.table_id || '—',
           date: order.created_at,
           notes: order.notes,
@@ -888,6 +894,7 @@ export const RestaurantPage: React.FC = () => {
             unitPrice: Number(item.prix_unitaire) || 0,
           })),
           total,
+          discountPercent: Number(order.remise_globale_pourcentage || 0),
         }, printWindow);
       } catch (err) {
         printWindow.close();

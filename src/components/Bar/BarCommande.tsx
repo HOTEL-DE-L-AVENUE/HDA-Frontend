@@ -1316,7 +1316,7 @@ export const BarCommandeView: React.FC<Props> = ({
       printOrderReceipt({
         module: 'BAR',
         orderId: paymentOrder.id,
-        client: getOrderDisplayClientName(paymentOrder),
+        client: getOrderPrintContact(paymentOrder).client,
         table: tables.find((tableItem) => Number(tableItem.id) === Number(paymentOrder.table))?.numero || `Table ${paymentOrder.table}`,
         date: new Date(),
         cashier,
@@ -1341,11 +1341,12 @@ export const BarCommandeView: React.FC<Props> = ({
   const handlePrintCommande = (commande: BarCommande) => {
     const tableNumber = tables.find((tableItem) => Number(tableItem.id) === Number(commande.table))?.numero || `Table ${commande.table}`;
     const tableName = normalizeVipTableLabel(tableNumber);
+    const printContact = getOrderPrintContact(commande);
     const printed = printOrderTicket({
       module: 'BAR',
       orderId: commande.id,
       status: commande.statut,
-      client: getOrderDisplayClientName(commande),
+      ...printContact,
       table: tableName,
       date: commande.created_at,
       notes: commande.observation,
@@ -1355,6 +1356,7 @@ export const BarCommandeView: React.FC<Props> = ({
         unitPrice: item.prix,
       })),
       total: commande.total,
+      discountPercent: Number(commande.remise_globale_pourcentage || 0),
     });
     if (!printed) setFeedback({ type: 'error', message: 'Autorisez les fenetres pop-up pour imprimer la commande.' });
   };
@@ -1367,10 +1369,15 @@ export const BarCommandeView: React.FC<Props> = ({
     });
   };
 
-  const getOrderDisplayClientName = (commande: BarCommande) => {
+  const getOrderPrintContact = (commande: BarCommande) => {
     const clientName = String(commande.client || '').trim();
-    if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') return clientName;
-    return [commande.creator_prenom, commande.creator_nom].filter(Boolean).join(' ').trim() || 'Client anonyme';
+    if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') {
+      return { client: clientName, clientLabel: 'Client' };
+    }
+    const creatorName = [commande.creator_prenom, commande.creator_nom].filter(Boolean).join(' ').trim();
+    return creatorName
+      ? { client: creatorName, clientLabel: 'Saisie par' }
+      : { client: 'Client anonyme', clientLabel: 'Client' };
   };
 
   const getOrderSpecialType = (commande: BarCommande) => {
@@ -1475,7 +1482,7 @@ export const BarCommandeView: React.FC<Props> = ({
               <span className="leading-tight">{locationLabel}</span>
             </div>
             <div>
-              <p className="font-semibold text-primary">{getOrderDisplayClientName(commande)}</p>
+              <p className="font-semibold text-primary">{getOrderPrintContact(commande).client}</p>
               <p className="text-xs text-slate-500">{commande.nombre_personnes || 1} pers.</p>
               <p className="text-[11px] text-accent">{commande.moyen_paiement === 'TPE' ? 'TPE' : commande.moyen_paiement === 'CREDIT' ? 'Crédit' : commande.moyen_paiement === 'ORANGE_MONEY' ? 'Orange Money' : commande.moyen_paiement === 'MVOLA' ? 'MVola' : commande.moyen_paiement === 'GRATUIT' ? 'Gratuit' : 'Espèces'}</p>
             </div>
@@ -1633,6 +1640,16 @@ export const BarCommandeView: React.FC<Props> = ({
   });
 
   const data = filteredCommandes;
+  const detailSubtotal = detailsOrder?.items.reduce(
+    (sum, item) => sum + Number(item.prix || 0) * Number(item.quantite || 0),
+    0
+  ) || 0;
+  const detailDiscountAmount = Math.max(0, detailSubtotal - Number(detailsOrder?.total || 0));
+  const detailCollectedAmount = Number(detailsOrder?.montant_paye
+    ?? detailsOrder?.payments?.reduce((sum, payment) => sum + Number(payment.montant || 0), 0)
+    ?? 0);
+  const detailBalance = Number(detailsOrder?.solde_restant
+    ?? Math.max(0, Number(detailsOrder?.total || 0) - detailCollectedAmount));
 
   const totalCommandes = activeCommandes.reduce((sum, commande) => sum + commande.total, 0);
   const commandesEnAttente = activeCommandes.filter((commande) => commande.statut === 'En attente').length;
@@ -2260,7 +2277,20 @@ export const BarCommandeView: React.FC<Props> = ({
           )) : <p className="text-sm text-secondary">Aucun article dans cette commande.</p>}
           {detailsOrder?.started_at && <p className="text-xs text-muted">Démarrée : {formatDate(detailsOrder.started_at)} · {[detailsOrder.started_by_prenom, detailsOrder.started_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
           {detailsOrder?.paid_at && <p className="text-xs text-muted">Dernier encaissement : {formatDate(detailsOrder.paid_at)} · {[detailsOrder.paid_by_prenom, detailsOrder.paid_by_nom].filter(Boolean).join(' ') || 'Utilisateur'}</p>}
-          {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.total)}</span></div>}
+          {detailsOrder && (
+            <div className="space-y-1 rounded-lg border border-base bg-surface-2 p-3 text-sm">
+              <div className="flex justify-between gap-3 text-secondary"><span>Sous-total avant remise</span><span>{formatCurrency(detailSubtotal)}</span></div>
+              {Number(detailsOrder.remise_globale_pourcentage) > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-500">
+                  <span>Remise globale ({detailsOrder.remise_globale_pourcentage} %)</span>
+                  <span>− {formatCurrency(detailDiscountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 border-t border-base pt-2 font-semibold text-primary"><span>Total net de la vente</span><span>{formatCurrency(detailsOrder.total)}</span></div>
+              <div className="flex justify-between gap-3 text-secondary"><span>Montant encaissé (CA)</span><span>{formatCurrency(detailCollectedAmount)}</span></div>
+              {detailBalance > 0 && <div className="flex justify-between gap-3 text-secondary"><span>Reste à encaisser</span><span>{formatCurrency(detailBalance)}</span></div>}
+            </div>
+          )}
         </div>
       </Modal>
 

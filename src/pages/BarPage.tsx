@@ -401,11 +401,15 @@ export const BarPage: React.FC = () => {
   const getOrderCreatorName = (order: BarCommande) =>
     [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
 
-  const getOrderDisplayClientName = (order: BarCommande) => {
+  const getOrderPrintContact = (order: BarCommande) => {
     const clientName = String(order.client || '').trim();
-    return clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
-      ? clientName
-      : getOrderCreatorName(order) || 'Client anonyme';
+    if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') {
+      return { client: clientName, clientLabel: 'Client' };
+    }
+    const creatorName = getOrderCreatorName(order);
+    return creatorName
+      ? { client: creatorName, clientLabel: 'Saisie par' }
+      : { client: 'Client anonyme', clientLabel: 'Client' };
   };
 
   const handlePrintBarInvoice = (orderId: number) => {
@@ -415,11 +419,12 @@ export const BarPage: React.FC = () => {
       return;
     }
 
+    const printContact = getOrderPrintContact(order);
     printOrderInvoice({
       module: 'BAR',
       orderId: order.id,
       status: order.statut,
-      client: getOrderDisplayClientName(order),
+      ...printContact,
       table: order.table ? `Table ${getBarTableLabel(order.table)}` : order.observation || 'Sans table',
       date: order.created_at,
       notes: order.observation,
@@ -429,6 +434,7 @@ export const BarPage: React.FC = () => {
         unitPrice: item.prix,
       })),
       total: order.total,
+      discountPercent: Number(order.remise_globale_pourcentage || 0),
     });
   };
 
@@ -698,7 +704,7 @@ export const BarPage: React.FC = () => {
               && !Number(commande.room_id)
             ).map((commande) => ({
               id: commande.id,
-              client: getOrderDisplayClientName(commande),
+              client: getOrderPrintContact(commande).client,
               creator: getOrderCreatorName(commande),
               table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,
@@ -712,7 +718,7 @@ export const BarPage: React.FC = () => {
             }))}
             allOrders={commandes.filter((commande) => commande.statut !== 'Annulée').map((commande) => ({
               id: commande.id,
-              client: getOrderDisplayClientName(commande),
+              client: getOrderPrintContact(commande).client,
               creator: getOrderCreatorName(commande),
               table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,

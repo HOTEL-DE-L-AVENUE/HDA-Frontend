@@ -18,6 +18,10 @@ type CashHistoryOrder = {
   creator_prenom?: string | null;
   table: number;
   total: number;
+  remise_globale_pourcentage?: number;
+  montant_paye?: number;
+  payments?: Array<{ montant: number }>;
+  items?: Array<{ quantite: number; prix: number }>;
   observation?: string;
   moyen_paiement?: string;
   created_at?: string;
@@ -402,9 +406,37 @@ export const BarHistory: React.FC = () => {
       {!loading && !error && tab === 'caisse' && (
         <div className="space-y-4">
           <div className="space-y-3">
-            {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p><p className="mt-1 text-xs text-muted">{formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><div className="flex items-center justify-between gap-3 sm:justify-end"><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong>{canViewFullHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}</div></div></article>
-            ))}
+            {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => {
+              const subtotal = order.items?.length
+                ? order.items.reduce((sum, item) => sum + Number(item.prix || 0) * Number(item.quantite || 0), 0)
+                : Number(order.total || 0);
+              const discountAmount = Math.max(0, subtotal - Number(order.total || 0));
+              const amountCollected = Number(order.montant_paye ?? order.payments?.reduce((sum, payment) => sum + Number(payment.montant || 0), 0) ?? 0);
+              return (
+                <article key={order.id} className="rounded-xl border border-base bg-surface p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div>
+                      <div>
+                        <p className="font-semibold text-primary">{cashLocation(order)}</p>
+                        <p className="mt-0.5 text-sm text-secondary">{getCashOrderClientName(order)}</p>
+                        <p className="mt-1 text-xs text-muted">{formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 sm:justify-end">
+                      <strong className="text-lg text-accent">{formatCurrency(order.total)}</strong>
+                      {canViewFullHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}
+                    </div>
+                  </div>
+                  <div className="mt-3 space-y-1 border-t border-base pt-3 text-xs text-secondary">
+                    <div className="flex justify-between gap-3"><span>Sous-total avant remise</span><span>{formatCurrency(subtotal)}</span></div>
+                    {Number(order.remise_globale_pourcentage) > 0 && <div className="flex justify-between gap-3 text-emerald-500"><span>Remise globale ({order.remise_globale_pourcentage} %)</span><span>− {formatCurrency(discountAmount)}</span></div>}
+                    <div className="flex justify-between gap-3 font-semibold text-primary"><span>Total net comptabilisé au CA</span><span>{formatCurrency(order.total)}</span></div>
+                    <div className="flex justify-between gap-3"><span>Montant encaissé</span><span>{formatCurrency(amountCollected)}</span></div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
 
           {!isScopedPaidHistory && (

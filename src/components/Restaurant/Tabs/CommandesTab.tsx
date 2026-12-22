@@ -148,11 +148,26 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       : order.table_id || 'N/A';
   };
   const handlePrintOrder = (order: Order) => {
+    const clientName = `${order.client_prenom || ''} ${order.client_nom || ''}`.trim();
+    const creatorName = `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim();
+    const specialPersonName = order.special_person_name?.trim();
+    const isPokerOrder = ['POKER', 'POKER GRATUIT', 'POCKER', 'POCKER GRATUIT', 'GRATUIT POCKER']
+      .includes(String(order.location_type || '').trim().toUpperCase());
+    const hasNamedClient = clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme';
+    const printContact = isPokerOrder
+      ? { client: 'Poker gratuit', clientLabel: 'Activité' }
+      : hasNamedClient
+        ? { client: clientName, clientLabel: 'Client' }
+        : specialPersonName
+          ? { client: specialPersonName, clientLabel: 'Bénéficiaire' }
+          : creatorName
+            ? { client: creatorName, clientLabel: 'Saisie par' }
+            : { client: 'Client anonyme', clientLabel: 'Client' };
     printOrderTicket({
       module: 'RESTAURANT',
       orderId: order.id,
       status: order.statut,
-      client: [order.client_prenom, order.client_nom].filter(Boolean).join(' '),
+      ...printContact,
       table: getLocationLabel(order),
       date: order.created_at,
       notes: order.notes,
@@ -162,6 +177,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         unitPrice: Number(item.prix_unitaire) || 0,
       })),
       total: Number(order.montant_total) || 0,
+      discountPercent: Number(order.remise_globale_pourcentage || 0),
     });
   };
   const columns = [
@@ -281,6 +297,16 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   });
 
   const data = sortedOrders.map(order => ({ ...order, id: String(order.id) }));
+  const detailSubtotal = detailsOrder?.items?.reduce(
+    (sum, item) => sum + Number(item.prix_unitaire || 0) * Number(item.quantite || 0),
+    0
+  ) || 0;
+  const detailDiscountAmount = Math.max(0, detailSubtotal - Number(detailsOrder?.montant_total || 0));
+  const detailCollectedAmount = Number(detailsOrder?.montant_paye
+    ?? detailsOrder?.payments?.reduce((sum, payment) => sum + Number(payment.montant || 0), 0)
+    ?? 0);
+  const detailBalance = Number(detailsOrder?.solde_restant
+    ?? Math.max(0, Number(detailsOrder?.montant_total || 0) - detailCollectedAmount));
 
   return (
     <div className="rounded-2xl overflow-hidden w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
@@ -365,7 +391,20 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               </Button>
             </div>
           )}
-          {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>}
+          {detailsOrder && (
+            <div className="space-y-1 rounded-lg border border-base bg-surface-2 p-3 text-sm">
+              <div className="flex justify-between gap-3 text-secondary"><span>Sous-total avant remise</span><span>{formatCurrency(detailSubtotal)}</span></div>
+              {Number(detailsOrder.remise_globale_pourcentage) > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-500">
+                  <span>Remise globale ({detailsOrder.remise_globale_pourcentage} %)</span>
+                  <span>− {formatCurrency(detailDiscountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 border-t border-base pt-2 font-semibold text-primary"><span>Total net de la vente</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>
+              <div className="flex justify-between gap-3 text-secondary"><span>Montant encaissé (CA)</span><span>{formatCurrency(detailCollectedAmount)}</span></div>
+              {detailBalance > 0 && <div className="flex justify-between gap-3 text-secondary"><span>Reste à encaisser</span><span>{formatCurrency(detailBalance)}</span></div>}
+            </div>
+          )}
         </div>
       </Modal>
 

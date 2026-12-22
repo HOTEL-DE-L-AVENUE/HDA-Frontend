@@ -20,6 +20,7 @@ interface Transaction {
   moyen_paiement?: string;
   payments?: BarOrderPayment[];
   order_total?: number;
+  remise_globale_pourcentage?: number;
   product_id: number;
   quantite: number;
   prix_unitaire: number;
@@ -37,6 +38,7 @@ interface OrderTransaction {
   paymentMethod?: string;
   payments: BarOrderPayment[];
   total: number;
+  discountPercent: number;
   createdAt: string;
   items: Transaction[];
 }
@@ -91,6 +93,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           id: -(Number(order.id) * 1000 + index + 1),
           order_id: Number(order.id),
           order_total: Number(order.total || 0),
+          remise_globale_pourcentage: Number(order.remise_globale_pourcentage || 0),
           table_id: Number(order.table) || null,
           product_id: Number(item.product_id || 0),
           quantite: Number(item.quantite || 0),
@@ -138,6 +141,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         paymentMethod: transaction.moyen_paiement,
         payments: transaction.payments || [],
         total: Number(transaction.order_total ?? (transaction.quantite * transaction.prix_unitaire)),
+        discountPercent: Number(transaction.remise_globale_pourcentage || 0),
         createdAt: transaction.created_at,
         items: [],
       };
@@ -305,7 +309,11 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         <div className="divide-y divide-slate-800/30 max-h-[500px] overflow-y-auto">
           {orderTransactions.length === 0 ? (
             <div className="p-8 text-center text-slate-600">Aucune transaction</div>
-          ) : orderTransactions.map((transaction) => (
+          ) : orderTransactions.map((transaction) => {
+            const subtotal = transaction.items.reduce((sum, item) => sum + Number(item.prix_unitaire || 0) * Number(item.quantite || 0), 0);
+            const discountAmount = Math.max(0, subtotal - transaction.total);
+            const amountCollected = transaction.payments.reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+            return (
             <div key={transaction.orderId} className="px-4 py-4 transition-colors hover:bg-slate-800/20 sm:px-6">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
@@ -329,6 +337,12 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                 >
                   <Printer size={15} />
                 </button>
+              </div>
+              <div className="mt-3 space-y-1 border-t border-slate-800 pt-3 text-xs text-slate-400">
+                <div className="flex justify-between gap-3"><span>Sous-total avant remise</span><span>{formatCurrency(subtotal)}</span></div>
+                {transaction.discountPercent > 0 && <div className="flex justify-between gap-3 text-emerald-400"><span>Remise globale ({transaction.discountPercent} %)</span><span>− {formatCurrency(discountAmount)}</span></div>}
+                <div className="flex justify-between gap-3 font-semibold text-white"><span>Total net comptabilisé au CA</span><span>{formatCurrency(transaction.total)}</span></div>
+                <div className="flex justify-between gap-3"><span>Montant encaissé</span><span>{formatCurrency(amountCollected)}</span></div>
               </div>
               {canCorrectPayment && (
                 <button type="button" className="mt-2 text-xs text-accent hover:underline disabled:opacity-50" disabled={loadingPaymentsId === transaction.orderId} onClick={() => void editTransactionPaymentMethod(transaction.orderId)}>
@@ -362,11 +376,12 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                         )}
                       </span>
                     </div>
-                  ))}
+                    ))}
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
       <Modal isOpen={paymentToCorrect !== null} onClose={() => { if (!isCorrecting) setPaymentToCorrect(null); }} title={`Modifier le mode du paiement #${paymentToCorrect?.payment.id ?? ''}`} size="sm">
