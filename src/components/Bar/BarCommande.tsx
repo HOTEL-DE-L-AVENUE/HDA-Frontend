@@ -15,7 +15,7 @@ import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/
 import { isVipRestaurantTable, normalizeVipTableLabel } from '../../utils/restaurantTables';
 import { normalizeBarTables } from '../../utils/barTables';
 import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../utils/accompanimentPricing';
-import { getDiscountedOrderTotal, getOrderDiscountAmount, getOrderSubtotal } from '../../utils/orderItemDiscount';
+import { getOrderSubtotal } from '../../utils/orderItemDiscount';
 import { onRealtimeChange } from '../../services/realtime.service';
 import './BarCommande.css';
 
@@ -24,15 +24,15 @@ interface Props {
   openNewOrder?: boolean;
   onNewOrderOpened?: () => void;
   commandes: BarCommande[];
-  onCreateCommande?: (commande: { client: string; table: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; remise_globale_pourcentage: number; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
-  onUpdateCommande?: (commande: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; remise_globale_pourcentage: number; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
+  onCreateCommande?: (commande: { client: string; table: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
+  onUpdateCommande?: (commande: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onDeleteCommande?: (id: number) => Promise<void> | void;
   onDeleteTicketItem?: (orderId: number, itemId: number) => Promise<void>;
   onMergeCommandes?: (sourceOrderId: number, targetOrderId: number) => Promise<void> | void;
   onUpdateStatut?: (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
   onUpdateItemStatus?: (itemId: number, statut: 'PRETE' | 'SERVIE') => Promise<void>;
   onAppendItemsToTable?: (tableId: number, items: BarCommande['items']) => Promise<void> | void;
-  onEncaisserCommande?: (id: number, payments: BarPaymentAllocation[]) => Promise<void> | void;
+  onEncaisserCommande?: (id: number, payments: BarPaymentAllocation[], discountPercent?: number) => Promise<void> | void;
   onPrintInvoice?: (id: number) => void;
   cocktails?: BarProduct[];
   stockMap?: Record<number, { quantite: number; unite: string }>;
@@ -904,11 +904,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((prev) => applyAccompanimentPricing(prev.map((item, itemIndex) => itemIndex === index
     ? { ...item, offert: !item.offert, remise_pourcentage: 0, tarif_accompagnement_manuel: true }
     : item)));
-  const canApplyDiscount = !isAppendingToActiveOrder && (isAdmin(currentUser) || isCashier(currentUser));
   const subtotal = getOrderSubtotal(selectedItems);
-  const discountRate = Number(remiseGlobalePourcentage) || 0;
-  const discountAmount = getOrderDiscountAmount(subtotal, discountRate);
-  const orderTotal = getDiscountedOrderTotal(subtotal, discountRate);
   const selectedArticleCount = selectedItems.reduce((sum, item) => sum + item.quantite, 0);
 
   const handleUpdateItemQuantity = (index: number, delta: number) => {
@@ -1128,11 +1124,6 @@ export const BarCommandeView: React.FC<Props> = ({
       return;
     }
 
-    if (!Number.isFinite(discountRate) || discountRate < 0 || discountRate > 100) {
-      setFeedback({ type: 'error', message: 'La remise globale doit être comprise entre 0 et 100 %.' });
-      return;
-    }
-
     const submittedItems = selectedItems.map((item) => ({ ...item, remise_pourcentage: 0 }));
     try {
       setIsSubmittingOrder(true);
@@ -1143,7 +1134,6 @@ export const BarCommandeView: React.FC<Props> = ({
           table: isChangingOrderLocation ? tableNumber : undefined,
           nombre_personnes: guestCount,
           moyen_paiement: effectivePaymentMethod,
-          remise_globale_pourcentage: discountRate,
           items: submittedItems,
           observation: selectedLocation?.kind === 'special' ? selectedLocation.label === 'Pocker gratuit' ? 'POCKER' : selectedLocation.label.toUpperCase() : undefined,
           hotel_reservation_id: linkedReservation?.reservationId ?? null,
@@ -1160,7 +1150,6 @@ export const BarCommandeView: React.FC<Props> = ({
           table: tableNumber,
           nombre_personnes: guestCount,
           moyen_paiement: effectivePaymentMethod,
-          remise_globale_pourcentage: discountRate,
           items: submittedItems,
           observation: selectedLocation?.kind === 'special' ? selectedLocation.label === 'Pocker gratuit' ? 'POCKER' : selectedLocation.label.toUpperCase() : undefined,
           hotel_reservation_id: linkedReservation?.reservationId ?? null,
@@ -1293,7 +1282,7 @@ export const BarCommandeView: React.FC<Props> = ({
     setPaymentOrder(commande);
   };
 
-  const handleConfirmPayment = async (orderId: number, payments: BarPaymentAllocation[]) => {
+  const handleConfirmPayment = async (orderId: number, payments: BarPaymentAllocation[], discountPercent?: number) => {
     if (!paymentOrder || paymentOrder.id !== orderId || isChambreOrder(paymentOrder)) return;
 
     const printWindow = openPrintWindow();
@@ -1301,9 +1290,9 @@ export const BarCommandeView: React.FC<Props> = ({
     try {
       setUpdatingId(paymentOrder.id);
       if (onEncaisserCommande) {
-        await onEncaisserCommande(paymentOrder.id, payments);
+        await onEncaisserCommande(paymentOrder.id, payments, discountPercent);
       } else {
-        await barService.recordBarOrderPayments(paymentOrder.id, payments);
+        await barService.recordBarOrderPayments(paymentOrder.id, payments, discountPercent);
       }
       paymentRecorded = true;
 
@@ -2145,30 +2134,9 @@ export const BarCommandeView: React.FC<Props> = ({
               <span>Sous-total</span>
               <span className="text-primary">{formatCurrency(subtotal)}</span>
             </div>
-            {canApplyDiscount && (
-              <label className="mt-3 flex items-end gap-2 text-xs text-secondary">
-                Remise globale sur la commande (%)
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  value={remiseGlobalePourcentage}
-                  onChange={(event) => setRemiseGlobalePourcentage(event.target.value)}
-                  className="w-24 rounded-md border border-base bg-surface px-2 py-1 text-sm text-primary"
-                  aria-label="Pourcentage de remise globale"
-                />
-              </label>
-            )}
-            {discountRate > 0 && (
-              <div className="mt-2 flex items-center justify-between text-xs text-emerald-400">
-                <span>Remise ({discountRate}%)</span>
-                <span>− {formatCurrency(discountAmount)}</span>
-              </div>
-            )}
             <div className="mt-2 flex items-center justify-between border-t border-base pt-3 text-sm font-bold">
               <span>Total</span>
-              <span className="text-accent">{formatCurrency(orderTotal)}</span>
+              <span className="text-accent">{formatCurrency(subtotal)}</span>
             </div>
           </section>
 
@@ -2255,6 +2223,9 @@ export const BarCommandeView: React.FC<Props> = ({
           total: paymentOrder.total,
           solde_restant: paymentOrder.solde_restant,
           moyen_paiement: paymentOrder.moyen_paiement,
+          montant_paye: paymentOrder.montant_paye,
+          remise_globale_pourcentage: paymentOrder.remise_globale_pourcentage,
+          subtotal: paymentOrder.items.reduce((sum, item) => sum + Number(item.prix || 0) * Number(item.quantite || 0), 0),
         } : null}
         onClose={() => setPaymentOrder(null)}
         onConfirm={handleConfirmPayment}

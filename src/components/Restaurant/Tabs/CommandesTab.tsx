@@ -26,7 +26,7 @@ interface CommandesTabProps {
   products: any[];
   onUpdateStatus: (orderId: number, status: Order['statut']) => void;
   onUpdateItemStatus: (itemId: number, status: 'PRETE' | 'SERVIE') => Promise<void>;
-  onPayment: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
+  onPayment: (orderId: number, payments: RestaurantPaymentAllocation[], discountPercent?: number) => void | Promise<void>;
   onPrintInvoice: (orderId: number) => void;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;

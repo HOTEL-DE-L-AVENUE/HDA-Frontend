@@ -9,8 +9,8 @@ import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/re
 import { apiMessage } from '../../../lib/api';
 import { reservationService } from '../../../services/reservation.service';
 import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../../utils/accompanimentPricing';
-import { getDiscountedOrderTotal, getOrderDiscountAmount, getOrderSubtotal } from '../../../utils/orderItemDiscount';
-import { isAdmin, isCashier } from '../../../utils/permissions';
+import { getOrderSubtotal } from '../../../utils/orderItemDiscount';
+import { isAdmin } from '../../../utils/permissions';
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
@@ -490,11 +490,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index
     ? { ...item, offert: !item.offert, remise_pourcentage: 0, tarif_accompagnement_manuel: true }
     : item)));
-  const canApplyDiscount = isAdmin(currentUser) || isCashier(currentUser);
   const subtotal = getOrderSubtotal(selectedItems);
-  const discountRate = Number(remiseGlobalePourcentage) || 0;
-  const discountAmount = getOrderDiscountAmount(subtotal, discountRate);
-  const total = getDiscountedOrderTotal(subtotal, discountRate);
   const selectedArticleCount = selectedItems.reduce((sum, item) => sum + item.quantite, 0);
   const menuItems = products.filter((product) => {
     const category = product.category_nom || categories.find((entry) => entry.id === product.category_id)?.nom;
@@ -542,10 +538,6 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       setFeedback('Sélectionnez une table et au moins un article.');
       return;
     }
-    if (!Number.isFinite(discountRate) || discountRate < 0 || discountRate > 100) {
-      setFeedback('La remise globale doit être comprise entre 0 et 100 %.');
-      return;
-    }
     if (selectedLocation && !isPokerGratuit && !specialPersonName.trim()) {
       setFeedback('Saisissez le nom de la personne avant de créer la commande.');
       return;
@@ -572,8 +564,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         nombre_personnes: Number(nombrePersonnes) || 1,
         moyen_paiement: moyenPaiement,
         notes,
-        montant_total: total,
-        remise_globale_pourcentage: discountRate,
+        montant_total: subtotal,
         items: selectedItems.map((item) => ({
           product_id: item.product_id || undefined,
           source_module: item.source_module,
@@ -632,6 +623,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           specialPersonName,
           notes,
           selectedItems: retainedItems,
+          remiseGlobalePourcentage,
           selectedLocation,
         } satisfies OrderDraft);
       }
@@ -789,31 +781,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
               </button>
               <textarea id="restaurant-order-notes-field" hidden={!showNotes} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ex. Allergie aux noix, sans sauce..." />
             </div>
-            {canApplyDiscount && (
-              <div className="restaurant-order-discount-panel">
-                <div className="restaurant-order-discount-copy">
-                  <label htmlFor="restaurant-order-discount-percent">Remise globale</label>
-                  <span>Appliquée au total du ticket</span>
-                </div>
-                <div className="restaurant-order-discount-input">
-                  <input
-                    id="restaurant-order-discount-percent"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={remiseGlobalePourcentage}
-                    onChange={(event) => setRemiseGlobalePourcentage(event.target.value)}
-                    aria-describedby="restaurant-order-discount-help"
-                  />
-                  <span aria-hidden="true">%</span>
-                  <span id="restaurant-order-discount-help" className="sr-only">Pourcentage de remise, entre 0 et 100</span>
-                </div>
-              </div>
-            )}
             <div className="restaurant-order-total"><span>Sous-total</span><strong>{formatCurrency(subtotal)}</strong></div>
-            {discountRate > 0 && <div className="restaurant-order-total restaurant-order-discount-total"><span>Économie ({discountRate}%)</span><strong>− {formatCurrency(discountAmount)}</strong></div>}
-            <div className="restaurant-order-total"><span>Total</span><strong>{formatCurrency(total)}</strong></div>
+            <div className="restaurant-order-total"><span>Total</span><strong>{formatCurrency(subtotal)}</strong></div>
           </section>
           <div className="restaurant-order-actions">
             <Button variant="secondary" type="button" onClick={handleClose}>Annuler</Button>

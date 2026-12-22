@@ -218,6 +218,7 @@ export const processPayment = (data: {
   order_id: number;
   payments: RestaurantPaymentAllocation[];
   client_id?: number;
+  remise_globale_pourcentage?: number;
 }) =>
   api.post<ApiResponse<{ payment_ids: number[]; montant_encaisse: number; solde_restant: number; payee: boolean }>>('/api/restaurant/payments', data).then(res => res.data);
 

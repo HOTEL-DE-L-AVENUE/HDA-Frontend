@@ -176,6 +176,7 @@ export type BarActiveTableOrder = {
   id: number;
   table_id: number;
   statut: string;
+  remise_globale_pourcentage?: number;
   created_by: number | null;
   creator_nom: string | null;
   creator_prenom: string | null;
@@ -256,8 +257,11 @@ export const getBarOrderPayments = async (id: number): Promise<BarOrderPayment[]
   const response = await get<BarOrderPayment[] | { data?: BarOrderPayment[] }>(`/orders/${id}/payments`);
   return Array.isArray(response) ? response : response.data ?? [];
 };
-export const recordBarOrderPayments = (id: number, payments: BarPaymentAllocation[]) =>
-  post<{ payment_ids: number[]; montant_encaisse: number; montant_paye: number; solde_restant: number; payee: boolean }>(`/orders/${id}/payments`, { payments });
+export const recordBarOrderPayments = (id: number, payments: BarPaymentAllocation[], discountPercent?: number) =>
+  post<{ payment_ids: number[]; montant_encaisse: number; montant_paye: number; solde_restant: number; payee: boolean }>(
+    `/orders/${id}/payments`,
+    { payments, remise_globale_pourcentage: discountPercent }
+  );
 export const correctBarOrderPayment = (id: number, paymentId: number, data: { moyen_paiement: BarPaymentMethod; motif: string; credit_person?: string }) =>
   post<{ payment_id: number; reversal_id: number; motif: string }>(`/orders/${id}/payments/${paymentId}/correct`, data);
 

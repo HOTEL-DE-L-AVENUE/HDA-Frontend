@@ -11,6 +11,7 @@ export interface Order {
   table_id: number | null;
   source_module: 'RESTAURANT' | 'BAR' | 'CASINO' | 'HOTEL';
   montant_total: number;
+  remise_globale_pourcentage?: number;
   montant_paye?: number;
   solde_restant?: number;
   statut: 'EN_ATTENTE' | 'EN_COURS' | 'PRETE' | 'SERVIE' | 'PAYE' | 'PAYEE' | 'ANNULEE';

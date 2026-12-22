@@ -253,7 +253,7 @@ export const BarPage: React.FC = () => {
     }
   };
 
-  const handleCreateCommande = async ({ client, table, nombre_personnes, moyen_paiement, observation, remise_globale_pourcentage, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; remise_globale_pourcentage: number; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
+  const handleCreateCommande = async ({ client, table, nombre_personnes, moyen_paiement, observation, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
     try {
       const normalizedItems = items
         .map((item) => ({
@@ -274,7 +274,7 @@ export const BarPage: React.FC = () => {
       const safeGuestCount = Number(nombre_personnes) || 1;
       const safePayment = String(moyen_paiement || 'ESPECES').trim().toUpperCase() as BarPaymentMethod;
 
-      const createdOrder = await barService.createBarOrder({ client, table: safeTable, nombre_personnes: safeGuestCount, moyen_paiement: safePayment, observation, remise_globale_pourcentage, items: normalizedItems, hotel_reservation_id, room_id, room_guest_name, room_account_paid });
+      const createdOrder = await barService.createBarOrder({ client, table: safeTable, nombre_personnes: safeGuestCount, moyen_paiement: safePayment, observation, items: normalizedItems, hotel_reservation_id, room_id, room_guest_name, room_account_paid });
       if (createdOrder) {
         await Promise.all([loadOrders(), fetchData()]);
         setError(null);
@@ -290,7 +290,7 @@ export const BarPage: React.FC = () => {
     }
   };
 
-  const handleUpdateCommande = async ({ id, client, table, nombre_personnes, moyen_paiement, observation, remise_globale_pourcentage, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; remise_globale_pourcentage: number; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
+  const handleUpdateCommande = async ({ id, client, table, nombre_personnes, moyen_paiement, observation, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
     try {
       const normalizedItems = items
         .map((item) => ({
@@ -316,7 +316,6 @@ export const BarPage: React.FC = () => {
         nombre_personnes: safeGuestCount,
         moyen_paiement: safePayment,
         observation,
-        remise_globale_pourcentage,
         items: normalizedItems,
         hotel_reservation_id,
         room_id,
@@ -389,8 +388,8 @@ export const BarPage: React.FC = () => {
     await Promise.all([loadOrders(), fetchData()]);
   };
 
-  const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[]) => {
-    await barService.recordBarOrderPayments(orderId, payments);
+  const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[], discountPercent?: number) => {
+    await barService.recordBarOrderPayments(orderId, payments, discountPercent);
     await Promise.all([loadOrders(), fetchData()]);
   };
 

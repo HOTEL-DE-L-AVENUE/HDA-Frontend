@@ -587,7 +587,6 @@ export const RestaurantPage: React.FC = () => {
           items: submittedItems,
           notes: formData.notes,
           moyen_paiement: formData.moyen_paiement,
-          remise_globale_pourcentage: formData.remise_globale_pourcentage,
           location_type: formData.location_type,
           special_person_name: formData.special_person_name,
           hotel_reservation_id: formData.hotel_reservation_id,
@@ -611,7 +610,6 @@ export const RestaurantPage: React.FC = () => {
         items: submittedItems,
         notes: formData.notes,
         moyen_paiement: formData.moyen_paiement,
-        remise_globale_pourcentage: formData.remise_globale_pourcentage,
         location_type: formData.location_type,
         special_person_name: formData.special_person_name,
         hotel_reservation_id: formData.hotel_reservation_id,
@@ -715,7 +713,7 @@ export const RestaurantPage: React.FC = () => {
     }
   };
 
-  const handlePayment = async (orderId: number | string, payments: RestaurantPaymentAllocation[]) => {
+  const handlePayment = async (orderId: number | string, payments: RestaurantPaymentAllocation[], discountPercent?: number) => {
     const numericId = Number(orderId);
     const order = orders.find(o => Number(o.id) === numericId);
     if (!order) {
@@ -734,6 +732,7 @@ export const RestaurantPage: React.FC = () => {
         order_id: numericId,
         payments,
         client_id: order?.client_id || undefined,
+        remise_globale_pourcentage: discountPercent,
       });
       if (!res?.success) throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
     } catch (err) {
