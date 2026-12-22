@@ -2161,7 +2161,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
           <div className="bar-order-menu overflow-hidden rounded-2xl border-2 border-accent/40 shadow-[0_0_28px_rgba(245,158,11,0.12)]">
             <div className="bar-order-menu-toolbar flex items-center justify-between border-b border-accent/25 bg-accent/5 px-4 py-3">
-              <p className="text-sm font-bold uppercase tracking-[0.18em] text-accent">Menu du bar</p>
+              <p className="text-sm font-bold uppercase tracking-[0.18em] text-accent">Bar &amp; Restaurant</p>
               <div className="bar-order-search">
                 <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher" aria-label="Rechercher un article" />
               </div>
