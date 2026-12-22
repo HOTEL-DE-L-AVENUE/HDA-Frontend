@@ -1,5 +1,6 @@
 // src/pages/HotelPage.tsx
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Hotel,
   Wifi,
@@ -152,6 +153,8 @@ const TabButton: React.FC<{
 const HotelPage: React.FC = () => {
   const context = useHDA();
   const { showToast } = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const {
     getModuleCaisseSolde,
@@ -178,7 +181,10 @@ const HotelPage: React.FC = () => {
   const userIsManager = isManager(currentUser);
   const visibleTabs = filterTabsByRole(tabs, currentUser?.role);
 
-  const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('chambres', currentUser?.role));
+  const [activeTab, setActiveTab] = useState(() => {
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    return requestedTab || getDefaultTabForRole('chambres', currentUser?.role);
+  });
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
   const [isReservationModalOpen, setIsReservationModalOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
@@ -208,6 +214,16 @@ const HotelPage: React.FC = () => {
   const paymentRequestLock = useRef(false);
   const paymentIdempotencyKey = useRef('');
   const [paymentCancelledTrigger, setPaymentCancelledTrigger] = useState(0);
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    if (requestedTab) setActiveTab(requestedTab);
+  }, [location.search]);
+
+  const setHotelTab = (tabId: string) => {
+    setActiveTab(tabId);
+    navigate(`/hotel?tab=${tabId}`, { replace: false });
+  };
 
   const roomsData = Array.isArray(rooms) ? rooms : [];
   const reservationsData = Array.isArray(reservations) ? reservations : [];
@@ -470,7 +486,7 @@ const HotelPage: React.FC = () => {
               key={tab.id}
               tab={tab}
               isActive={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => setHotelTab(tab.id)}
             />
           ))}
         </div>
@@ -512,7 +528,7 @@ const HotelPage: React.FC = () => {
               refreshTrigger={dataRefreshKey}
               clearSelectionTrigger={planningClearKey}
             />
-            <div className="overflow-x-auto">
+            <div className="min-w-0 max-w-full">
               <ReservationList
                 view="active"
                 onEdit={(res) => {
@@ -530,7 +546,7 @@ const HotelPage: React.FC = () => {
           </div>
         )}
         {activeTab === 'historiqueReservations' && (
-          <div className="overflow-x-auto">
+          <div className="min-w-0 max-w-full">
             <ReservationList
               view="history"
               onEdit={(res) => {

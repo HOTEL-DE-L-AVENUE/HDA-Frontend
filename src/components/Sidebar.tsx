@@ -7,7 +7,8 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed, ClipboardList,
   Wine, Dices, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown
+  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown,
+  DoorOpen, Users, Sparkles, Hammer, Brush, BarChart3, History
 } from 'lucide-react';
 import logo from '../assets/logo_s.png';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -29,11 +30,11 @@ const navItems: NavItem[] = [
   // Hébergement module temporarily disabled - commented out from navigation
   // { id: 'hebergement', label: 'Hébergement', icon: <BedDouble size={20} />, gradient: 'from-accent to-accent-2', path: "/hebergement", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caissier', 'caisse', 'stock_manager'] },
   { id: 'hotel', label: 'Hôtel', icon: <Hotel size={20} />, iconColor: '#ff9f1c', gradient: 'from-accent to-accent-2', path: "/hotel", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'stock_manager'] },
-  { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
+  { id: 'restaurant', label: 'Restaurant', icon: <UtensilsCrossed size={20} />, iconColor: '#ff355e', gradient: 'from-accent to-accent-2', path: "/restaurant", roles: ['admin', 'manager', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse', 'cuisine'] },
   { id: 'bar', label: 'Bar & Lounge', icon: <Wine size={20} />, iconColor: '#39ff14', gradient: 'from-accent to-accent-2', path: "/bar", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'stock_manager', 'serveur', 'cuisine'] },
   { id: 'casino', label: 'Casino', icon: <Dices size={20} />, iconColor: '#00e5ff', gradient: 'from-accent to-accent-2', path: "/casino", roles: ['admin', 'manager', 'caisse', 'caissier', 'croupier'] },
-  { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping', 'caisse', 'caissier'] },
-  { id: 'stock_transfers', accessModuleId: 'stock', label: 'Demandes de transfert', icon: <ClipboardList size={20} />, iconColor: '#a77b28', gradient: 'from-accent to-accent-2', path: "/stock/transferts", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'receptioniste', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping', 'caisse', 'caissier'] },
+  { id: 'stock', label: 'Stock', icon: <Package size={20} />, iconColor: '#ff7a45', gradient: 'from-accent to-accent-2', path: "/stock", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping', 'caisse', 'caissier'] },
+  { id: 'stock_transfers', accessModuleId: 'stock', label: 'Demandes de transfert', icon: <ClipboardList size={20} />, iconColor: '#a77b28', gradient: 'from-accent to-accent-2', path: "/stock/transferts", roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'stock_manager', 'water', 'barman', 'serveur', 'cuisine', 'croupier', 'housekeeping', 'caisse', 'caissier'] },
   { id: 'finances', label: 'Finances', icon: <DollarSign size={20} />, iconColor: '#faff00', gradient: 'from-accent to-accent-2', path: "/finances", roles: ['admin', 'manager', 'caisse', 'caissier'] },
   { id: 'rh', label: 'Ressources humaines', icon: <UsersRound size={20} />, iconColor: '#ff35d1', gradient: 'from-accent to-accent-2', path: "/rh", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'water', 'barman', 'croupier'] },
   { id: 'planning', label: 'Planning', icon: <CalendarDays size={20} />, iconColor: '#4d7dff', gradient: 'from-accent to-accent-2', path: "/planning", roles: ['admin', 'manager'] },
@@ -48,6 +49,61 @@ const desktopNavGroups: { label: string; ids: string[] }[] = [
   { label: 'VENTES', ids: ['restaurant', 'bar', 'casino'] },
   { label: 'GESTION', ids: ['finances', 'stock', 'stock_transfers', 'rh', 'utilisateurs'] },
 ];
+
+interface ModuleSubmenuItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const getHotelSubmenus = (role: string): ModuleSubmenuItem[] => {
+  const allItems: ModuleSubmenuItem[] = [
+    { id: 'reservations', label: 'Réservations', icon: <CalendarDays size={15} /> },
+    { id: 'chambres', label: 'Chambres', icon: <DoorOpen size={15} /> },
+    { id: 'clients', label: 'Clients', icon: <Users size={15} /> },
+    { id: 'equipements', label: 'Équipements', icon: <Sparkles size={15} /> },
+    { id: 'maintenance', label: 'Maintenance', icon: <Hammer size={15} /> },
+    { id: 'housekeeping', label: 'Ménage', icon: <Brush size={15} /> },
+    { id: 'stock', label: 'Inventaire', icon: <Package size={15} /> },
+    { id: 'rapports', label: 'Rapports', icon: <ClipboardList size={15} /> },
+    { id: 'caisse', label: 'Finances', icon: <BarChart3 size={15} /> },
+    { id: 'historiqueReservations', label: 'Historique', icon: <History size={15} /> },
+  ];
+
+  if (role === 'receptioniste') {
+    return allItems.filter(item => [
+      'reservations',
+      'chambres',
+      'clients',
+      'equipements',
+      'maintenance',
+      'housekeeping',
+      'rapports',
+      'historiqueReservations',
+    ].includes(item.id));
+  }
+
+  if (role === 'housekeeping') {
+    return allItems.filter(item => [
+      'chambres',
+      'equipements',
+      'maintenance',
+      'housekeeping',
+    ].includes(item.id));
+  }
+
+  if (role === 'caisse' || role === 'caissier') {
+    return allItems.filter(item => [
+      'reservations',
+      'chambres',
+      'rapports',
+      'caisse',
+      'historiqueReservations',
+    ].includes(item.id));
+  }
+
+  return allItems;
+};
 
 /* ─── TOOLTIP CORRIGÉ AVEC POSITION DYNAMIQUE ─── */
 interface TooltipProps {
@@ -136,9 +192,11 @@ interface NavButtonProps {
   item: NavItem;
   isActive: boolean;
   onClick: () => void;
+  isExpandable?: boolean;
+  isExpanded?: boolean;
 }
 
-const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
+const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, isExpandable = false, isExpanded = false }) => {
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -192,6 +250,18 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
             {item.badge}
           </span>
         )}
+        {isExpandable && (
+          <ChevronDown
+            size={14}
+            color={isActive ? '#F2D28A' : '#aaa28f'}
+            style={{
+              marginLeft: 'auto',
+              flexShrink: 0,
+              transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 0.15s ease',
+            }}
+          />
+        )}
       </button>
     </Tooltip>
   );
@@ -204,14 +274,20 @@ export const Sidebar: React.FC = () => {
   const location = useLocation();
 
   const { state } = useHDA(); 
-
   const [currentUser, setCurrentUser] = useState(AuthService.getCurrentUser());
+  const [hotelSubmenuOpen, setHotelSubmenuOpen] = useState(location.pathname.startsWith('/hotel'));
 
   useEffect(() => {
     const updateUser = () => setCurrentUser(AuthService.getCurrentUser());
     window.addEventListener('auth-change', updateUser);
     return () => window.removeEventListener('auth-change', updateUser);
   }, []);
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/hotel')) {
+      setHotelSubmenuOpen(true);
+    }
+  }, [location.pathname]);
 
   // FILTRAGE DES MODULES AVEC canAccessModule CENTRALISÉ
   const filteredNavItems = navItems.filter(item => !(currentUser?.role?.toLowerCase() === 'cuisine' && item.id === 'bar')).filter(item =>
@@ -320,12 +396,60 @@ export const Sidebar: React.FC = () => {
                 </h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                   {groupItems.map((item) => (
-                    <NavButton
-                      key={item.id}
-                      item={item}
-                      isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
-                      onClick={() => navigate(item.path)}
-                    />
+                    <div key={item.id}>
+                      <NavButton
+                        item={item}
+                        isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
+                        isExpandable={item.id === 'hotel'}
+                        isExpanded={item.id === 'hotel' && hotelSubmenuOpen}
+                        onClick={() => {
+                          if (item.id === 'hotel') {
+                            if (location.pathname.startsWith('/hotel')) {
+                              setHotelSubmenuOpen((open) => !open);
+                            } else {
+                              setHotelSubmenuOpen(true);
+                              navigate(item.path);
+                            }
+                          } else {
+                            navigate(item.path);
+                          }
+                        }}
+                      />
+                      {item.id === 'hotel' && location.pathname.startsWith('/hotel') && hotelSubmenuOpen && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', margin: '2px 0 3px 17px', paddingLeft: '8px', borderLeft: '1px solid #36311F' }}>
+                          {getHotelSubmenus(currentUser?.role?.toLowerCase() || '').map((subItem) => {
+                            const activeTab = new URLSearchParams(location.search).get('tab');
+                            const isSubmenuActive = subItem.id === (activeTab || 'chambres');
+                            return (
+                              <button
+                                key={subItem.id}
+                                type="button"
+                                onClick={() => navigate(`/hotel?tab=${subItem.id}`)}
+                                style={{
+                                  width: '100%',
+                                  minHeight: '31px',
+                                  padding: '5px 8px',
+                                  border: 'none',
+                                  borderRadius: '7px',
+                                  background: isSubmenuActive ? '#2D2819' : 'transparent',
+                                  color: isSubmenuActive ? '#F2D28A' : '#aaa28f',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                                  fontSize: '11px',
+                                  fontWeight: isSubmenuActive ? 600 : 500,
+                                  textAlign: 'left',
+                                }}
+                              >
+                                <span style={{ display: 'inline-flex', color: 'inherit' }}>{subItem.icon}</span>
+                                <span>{subItem.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
               </section>

@@ -162,6 +162,17 @@ export const reservationService = {
     return response.data.data;
   },
 
+  payReservationCredit: async (id: number, paymentId: number, data: {
+    moyen_paiement: Exclude<HotelPaymentMethod, 'CREDIT' | 'GRATUIT'>;
+    idempotency_key: string;
+  }): Promise<any> => {
+    const response = await api.post<ApiResponse<any>>(
+      `${BASE_URL}/${id}/payments/${paymentId}/pay-credit`,
+      data
+    );
+    return response.data.data;
+  },
+
   updateReservation: async (id: number, data: Partial<ReservationFormData>): Promise<Reservation> => {
     try {
       const response = await api.put<ApiResponse<Reservation>>(`${BASE_URL}/${id}`, data);
