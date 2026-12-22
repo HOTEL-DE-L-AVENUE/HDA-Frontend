@@ -89,8 +89,15 @@ export function canAccessModule(
   // 1. Admin : accès total
   if (role === 'admin') return true;
 
-  // Tout utilisateur authentifie peut consulter le menu et creer une commande Restaurant.
-  if (moduleId === 'restaurant') return true;
+  // Le réceptionniste n'a pas accès au module Restaurant.
+  if (moduleId === 'restaurant') {
+    return role !== 'receptioniste';
+  }
+
+  // Le réceptionniste n'a pas accès aux fonctions ou demandes de stock.
+  if (moduleId === 'stock') {
+    return role !== 'receptioniste';
+  }
 
   // Cuisine has a unified Bar/Restaurant preparation queue and limited access
   // to stock transfer requests.
@@ -142,6 +149,12 @@ export function canAccessModule(
   if (ROLE_MODULE_PERMISSIONS[role]) {
     const allowed = ROLE_MODULE_PERMISSIONS[role];
     const userModules = parseUserModules(user.module);
+
+    // Le réceptionniste a toujours accès aux fonctions Clients liées aux séjours.
+    if (role === 'receptioniste') {
+      return allowed.includes(moduleId as ModuleType);
+    }
+
     if (userModules.length > 0) {
       return userModules.includes(moduleId);
     }
@@ -178,7 +191,7 @@ export function isCashier(userOrRole?: { role?: string } | string | null): boole
 
 export function canStartRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
-  return isAdmin(userOrRole) || ['manager', 'receptioniste', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+  return isAdmin(userOrRole) || ['manager', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
 }
 
 export function canServeRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
@@ -227,6 +240,24 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
     return tabs.filter(t => t.id === 'commandes' || t.id === 'menu' || t.id === 'bar' || t.id === 'historique');
   }
 
+  if (role === 'receptioniste') {
+    if (tabs.some(t => t.id === 'paf')) {
+      return tabs.filter(t => t.id === 'paf');
+    }
+    if (tabs.some(t => t.id === 'reservations')) {
+      return tabs.filter(t => [
+        'reservations',
+        'chambres',
+        'clients',
+        'equipements',
+        'maintenance',
+        'housekeeping',
+        'rapports',
+        'historiqueReservations',
+      ].includes(t.id));
+    }
+  }
+
   // Le caissier consulte les chiffres et l'onglet de caisse pour encaisser.
   if (role === 'caisse' || role === 'caissier') {
     return tabs.filter(t => ['caisse', 'commandes', 'menu', 'historique'].includes(t.id) || t.id.includes('caisse'));
@@ -256,6 +287,7 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
  */
 export function getDefaultTabForRole(defaultTab: string, userRole?: string): string {
   const role = userRole?.toLowerCase() || '';
+  if (role === 'receptioniste' && defaultTab === 'commandes') return 'paf';
   if (role === 'water' || role === 'barman' || role === 'hotesse') return 'commandes';
   if (role === 'serveur') return 'commandes';
   if (role === 'cuisine') return 'cuisine';

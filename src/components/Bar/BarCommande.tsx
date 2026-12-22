@@ -184,8 +184,9 @@ export const BarCommandeView: React.FC<Props> = ({
   const userIsCashier = isCashier(currentUser);
   const canMergeOrders = userIsCashier || userIsAdmin;
   const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
+  const userIsCroupier = currentUser?.role?.toLowerCase() === 'croupier';
   const isOrderOwnerRole = userIsHostess;
-  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || isBarman(currentUser) || userIsHostess || userIsCashier;
+  const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || userIsCroupier || isBarman(currentUser) || userIsHostess || userIsCashier;
   const handleUpdateItemStatus = async (itemId: number, statut: 'PRETE' | 'SERVIE') => {
     if (!onUpdateItemStatus || updatingItemId !== null) return;
     setUpdatingItemId(itemId);
@@ -210,7 +211,7 @@ export const BarCommandeView: React.FC<Props> = ({
     }
   };
   const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser);
-  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist;
+  const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist || userIsCroupier;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
   const canCancelOrder = (commande: BarCommande) => {
