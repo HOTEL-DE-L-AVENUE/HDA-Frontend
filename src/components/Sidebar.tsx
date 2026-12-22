@@ -449,7 +449,16 @@ export const Sidebar: React.FC = () => {
                               ariaControls="restaurant-sidebar-submenu"
                               trailing={restaurantSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                               onClick={() => {
-                                setRestaurantSubmenuOpen((open) => !open);
+                                const shouldOpen = !restaurantSubmenuOpen;
+                                setRestaurantSubmenuOpen(shouldOpen);
+                                if (shouldOpen) {
+                                  const firstSubmenu = restaurantSubmenu.find((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''));
+                                  if (firstSubmenu) {
+                                    const params = new URLSearchParams({ tab: firstSubmenu.tab });
+                                    if (firstSubmenu.action) params.set('action', firstSubmenu.action);
+                                    navigate(`${item.path}?${params.toString()}`);
+                                  }
+                                }
                               }}
                             />
                           </div>
@@ -486,7 +495,18 @@ export const Sidebar: React.FC = () => {
                               ariaExpanded={barSubmenuOpen}
                               ariaControls="bar-sidebar-submenu"
                               trailing={barSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                              onClick={() => setBarSubmenuOpen((open) => !open)}
+                              onClick={() => {
+                                const shouldOpen = !barSubmenuOpen;
+                                setBarSubmenuOpen(shouldOpen);
+                                if (shouldOpen) {
+                                  const firstSubmenu = barSubmenu.find((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''));
+                                  if (firstSubmenu) {
+                                    const params = new URLSearchParams({ tab: firstSubmenu.tab });
+                                    if (firstSubmenu.action) params.set('action', firstSubmenu.action);
+                                    navigate(`${item.path}?${params.toString()}`);
+                                  }
+                                }
+                              }}
                             />
                           </div>
                           {barSubmenuOpen && (
