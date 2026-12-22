@@ -26,7 +26,7 @@ const roleLabels: Record<string, string> = {
 const formRoleLabels: Record<string, string> = {
   admin: 'Administrateur',
   manager: 'Manager',
-  receptioniste: 'Réceptionniste (accès à l\'hôtel et au bar)',
+  receptioniste: 'Réceptionniste (Hôtel, Bar PAF et Clients)',
   caisse: 'Caissier (encaissement uniquement)',
   water: 'Barman',
   croupier: 'Croupier (accès au casino)',
@@ -58,11 +58,12 @@ const moduleLabels: Record<string, string> = {
   bar: 'Bar',
   casino: 'Casino',
   stock: 'Stock',
+  clients: 'Clients',
 };
 
 // Available modules for user role assignments
 // Note: 'hebergement' removed as the accommodation feature is currently disabled
-const allModules: ModuleType[] = ['hotel', 'restaurant', 'bar', 'casino', 'planning', 'stock'];
+const allModules: ModuleType[] = ['hotel', 'restaurant', 'bar', 'casino', 'planning', 'stock', 'clients'];
 // Cashiers are currently only assigned to bar module (can be extended)
 const cashierModules: ModuleType[] = ['bar'];
 
@@ -280,8 +281,8 @@ export const UtilisateursPage: React.FC = () => {
 
     if (form.role === 'receptioniste') {
       const receptionModules = parseModules(form.module);
-      if (receptionModules.length < 1 || receptionModules.some(m => !['hotel', 'bar'].includes(m))) {
-        setErrorMessage('Un réceptionniste doit être affecté au module Hôtel et/ou Bar.');
+      if (receptionModules.length < 1 || receptionModules.some(m => !['hotel', 'bar', 'clients'].includes(m))) {
+        setErrorMessage('Un réceptionniste doit être affecté au module Hôtel, au Bar PAF et/ou aux Clients.');
         return;
       }
     }
@@ -606,7 +607,7 @@ export const UtilisateursPage: React.FC = () => {
 
           <Select label="Rôle" value={form.role} onChange={e => {
             const role = e.target.value as UserRole;
-            setForm({ ...form, role, module: role === 'stock_manager' ? ['stock'] : role === 'cuisine' ? ['restaurant', 'bar'] : role === 'caisse' ? cashierModules : role === 'water' || role === 'hotesse' ? ['bar'] : role === 'receptioniste' ? ['hotel', 'bar'] : role === 'croupier' ? ['casino'] : form.module });
+            setForm({ ...form, role, module: role === 'stock_manager' ? ['stock'] : role === 'cuisine' ? ['restaurant', 'bar'] : role === 'caisse' ? cashierModules : role === 'water' || role === 'hotesse' ? ['bar'] : role === 'receptioniste' ? ['hotel', 'bar', 'clients'] : role === 'croupier' ? ['casino'] : form.module });
           }}
             options={Object.entries(formRoleLabels).map(([k, v]) => ({ value: k, label: v }))} />
 
@@ -615,7 +616,7 @@ export const UtilisateursPage: React.FC = () => {
               <label className="text-muted text-sm font-medium">{form.role === 'caisse' ? 'Caisse(s) autorisée(s)' : 'Modules autorisés'}</label>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {(form.role === 'caisse' ? (['bar', 'restaurant', 'hotel'] as ModuleType[]) : form.role === 'hotesse' ? (['bar', 'restaurant'] as ModuleType[]) : form.role === 'water' ? (['bar'] as ModuleType[]) : form.role === 'receptioniste' ? (['hotel', 'bar'] as ModuleType[]) : form.role === 'croupier' ? (['casino'] as ModuleType[]) : form.role === 'stock_manager' ? (['stock'] as ModuleType[]) : form.role === 'cuisine' ? (['restaurant', 'bar'] as ModuleType[]) : allModules).map(mod => {
+              {(form.role === 'caisse' ? (['bar', 'restaurant', 'hotel'] as ModuleType[]) : form.role === 'hotesse' ? (['bar', 'restaurant'] as ModuleType[]) : form.role === 'water' ? (['bar'] as ModuleType[]) : form.role === 'receptioniste' ? (['hotel', 'bar', 'clients'] as ModuleType[]) : form.role === 'croupier' ? (['casino'] as ModuleType[]) : form.role === 'stock_manager' ? (['stock'] as ModuleType[]) : form.role === 'cuisine' ? (['restaurant', 'bar'] as ModuleType[]) : allModules).map(mod => {
                 const currentModules = parseModules(form.module);
                 const isSelected = currentModules.includes(mod);
                 return (
@@ -638,7 +639,7 @@ export const UtilisateursPage: React.FC = () => {
             {form.role === 'caisse' && <p className="mt-2 text-xs text-muted">Le caissier peut être affecté à : Bar, Restaurant, Hôtel ou Casino.</p>}
             {form.role === 'water' && <p className="mt-2 text-xs text-muted">Le barman travaille dans le module Bar. Plusieurs barmans peuvent être ajoutés.</p>}
             {form.role === 'hotesse' && <p className="mt-2 text-xs text-muted">Choisissez Bar, Restaurant ou les deux. L’hôtesse accède aux commandes des modules attribués.</p>}
-            {form.role === 'receptioniste' && <p className="mt-2 text-xs text-muted">Le réceptionniste travaille dans les modules Hôtel et Bar.</p>}
+            {form.role === 'receptioniste' && <p className="mt-2 text-xs text-muted">Le réceptionniste travaille dans les modules Hôtel, Bar (PAF) et Clients.</p>}
             {form.role === 'croupier' && <p className="mt-2 text-xs text-muted">Le croupier travaille uniquement dans le module Casino.</p>}
             {form.role === 'stock_manager' && <p className="mt-2 text-xs text-muted">Le gestionnaire de stock est responsable uniquement du module Stock.</p>}
             {form.role === 'cuisine' && <p className="mt-2 text-xs text-muted">La cuisine voit les articles du Bar et du Restaurant envoyés en préparation et peut les marquer prêts.</p>}

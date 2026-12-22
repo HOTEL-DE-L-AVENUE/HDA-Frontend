@@ -28,6 +28,8 @@ import AuthService from '../../services/authService';
 import { reservationService } from '../../services/reservation.service';
 import api from '../../lib/api';
 import { madagascarDate } from '../../lib/timezone';
+import { Modal } from '../UI/Modal';
+import { Button } from '../UI/Button';
 
 interface ReservationListProps {
   reservations?: Reservation[];
@@ -83,6 +85,15 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [hotelPaymentMethod, setHotelPaymentMethod] = useState('');
   const [paymentsByReservation, setPaymentsByReservation] = useState<Record<number, ReservationPayment[]>>({});
+  const [creditPayment, setCreditPayment] = useState<{
+    reservationId: number;
+    paymentId: number;
+    person: string;
+    amount: number;
+  } | null>(null);
+  const [creditMethod, setCreditMethod] = useState('ESPECES');
+  const [payingCredit, setPayingCredit] = useState(false);
+  const [creditError, setCreditError] = useState<string | null>(null);
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
   const isAdminUser = String(AuthService.getCurrentUser()?.role || '').toLowerCase() === 'admin';
 
@@ -161,6 +172,28 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     });
     return () => { isMounted = false; };
   }, [reservations, paymentCancelledTrigger]);
+
+  const payHotelCredit = async () => {
+    if (!creditPayment || payingCredit) return;
+    setPayingCredit(true);
+    setCreditError(null);
+    try {
+      await reservationService.payReservationCredit(
+        creditPayment.reservationId,
+        creditPayment.paymentId,
+        {
+          moyen_paiement: creditMethod as 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT',
+          idempotency_key: `hotel-credit-pay-${creditPayment.reservationId}-${creditPayment.paymentId}-${Date.now()}`,
+        }
+      );
+      setCreditPayment(null);
+      await Promise.all([loadReservations(), loadRooms()]);
+    } catch (error: any) {
+      setCreditError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Impossible de régler ce crédit.');
+    } finally {
+      setPayingCredit(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -439,20 +472,20 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     <div className="space-y-4">
       {/* Stats compactes */}
       {stats && (
-        <div className="grid grid-cols-4 gap-2">
-          <div className="bg-gray-900/50 border border-gray-700 rounded-lg p-3 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="bg-gray-900/50 border border-gray-700 rounded-lg p-2.5 sm:p-3 text-center">
             <p className="text-gray-500 text-xs">Total</p>
             <p className="text-white font-bold text-lg">{stats.total || 0}</p>
           </div>
-          <div className="bg-emerald-900/20 border border-emerald-800/30 rounded-lg p-3 text-center">
+          <div className="bg-emerald-900/20 border border-emerald-800/30 rounded-lg p-2.5 sm:p-3 text-center">
             <p className="text-gray-500 text-xs">Confirmées</p>
             <p className="text-emerald-400 font-bold text-lg">{stats.confirmees || 0}</p>
           </div>
-          <div className="bg-blue-900/20 border border-blue-800/30 rounded-lg p-3 text-center">
+          <div className="bg-blue-900/20 border border-blue-800/30 rounded-lg p-2.5 sm:p-3 text-center">
             <p className="text-gray-500 text-xs">En cours</p>
             <p className="text-blue-400 font-bold text-lg">{stats.en_cours || 0}</p>
           </div>
-          <div className="bg-red-900/20 border border-red-800/30 rounded-lg p-3 text-center">
+          <div className="bg-red-900/20 border border-red-800/30 rounded-lg p-2.5 sm:p-3 text-center">
             <p className="text-gray-500 text-xs">Annulées</p>
             <p className="text-red-400 font-bold text-lg">{stats.annulees || 0}</p>
           </div>
@@ -461,7 +494,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
 
       {/* Filtres */}
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-[10px] leading-none text-gray-400">
+        <label className="flex w-full sm:min-w-[200px] sm:flex-1 flex-col gap-1 text-[10px] leading-none text-gray-400">
           <span>Recherche</span>
           <input
             type="text"
@@ -471,33 +504,33 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
           />
         </label>
-        <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+        <label className="flex min-w-0 flex-1 sm:flex-none flex-col gap-1 text-[10px] leading-none text-gray-400">
           <span>Du</span>
           <input
             type="date"
             value={filterFromDate}
             onChange={(e) => setFilterFromDate(e.target.value)}
             max={filterToDate || undefined}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="w-full min-w-0 px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
         </label>
-        <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+        <label className="flex min-w-0 flex-1 sm:flex-none flex-col gap-1 text-[10px] leading-none text-gray-400">
           <span>Au</span>
           <input
             type="date"
             value={filterToDate}
             onChange={(e) => setFilterToDate(e.target.value)}
             min={filterFromDate || undefined}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="w-full min-w-0 px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
         </label>
-        <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+        <label className="flex w-full sm:w-auto flex-col gap-1 text-[10px] leading-none text-gray-400">
           <span>Date utilisée</span>
           <select
             aria-label="Date utilisée pour le filtre"
             value={selectedDateType}
             onChange={(e) => setSelectedDateType(e.target.value as 'TOUS' | 'ARRIVAL' | 'DEPARTURE')}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           >
             <option value="ARRIVAL">Arrivée</option>
             <option value="DEPARTURE">Départ</option>
@@ -505,14 +538,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           </select>
         </label>
         {view === 'active' && (
-          <label className="flex flex-col gap-1 text-[10px] leading-none text-gray-400">
+          <label className="flex w-full sm:w-auto flex-col gap-1 text-[10px] leading-none text-gray-400">
             <span>Période de séjour</span>
             <select
               aria-label="Période de séjour à afficher"
               title="Filtrer par période de séjour"
               value={stayDateFilter}
               onChange={(e) => setStayDateFilter(e.target.value as 'ALL' | 'TODAY')}
-              className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+              className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
             >
               <option value="ALL">Toutes les dates</option>
               <option value="TODAY">Aujourd’hui</option>
@@ -540,7 +573,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             placeholder="Rechercher par utilisateur..."
             value={userSearchTerm}
             onChange={(e) => setUserSearchTerm(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="w-full sm:w-auto px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
           <datalist id="users-list">
             {users.map(user => (
@@ -553,20 +586,20 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             type="date"
             value={historyFromDate}
             onChange={(e) => setHistoryFromDate(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="min-w-0 flex-1 sm:flex-none px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
             placeholder="Du"
           />
           <input
             type="date"
             value={historyToDate}
             onChange={(e) => setHistoryToDate(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="min-w-0 flex-1 sm:flex-none px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
             placeholder="Au"
           />
           <select
             value={hotelPaymentMethod}
             onChange={(event) => setHotelPaymentMethod(event.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm"
+            className="w-full sm:w-auto px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm"
             aria-label="Filtrer par mode de paiement"
           >
             <option value="">Tous les modes</option>
@@ -609,20 +642,20 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             >
               {/* Ligne principale */}
               <div className="p-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                   {/* Info client */}
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="flex items-start gap-2 flex-1 min-w-0">
                     <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center text-accent font-bold text-xs flex-shrink-0">
                       {res.client?.prenom?.[0] || '?'}{res.client?.nom?.[0] || '?'}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-white font-medium text-sm truncate">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-white font-medium text-sm break-words">
                           {res.client?.prenom} {res.client?.nom || 'Inconnu'}
                         </span>
                         {getStatusBadge(res.statut)}
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-gray-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
                         <span className="flex items-center gap-0.5">
                           <DoorOpen size={12} />
                           {res.room?.numero || 'N/A'}
@@ -694,7 +727,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-1 flex-shrink-0">
+                  <div className="flex w-full sm:w-auto flex-wrap items-center gap-1 border-t border-gray-800 pt-2 sm:border-0 sm:pt-0 sm:flex-shrink-0">
                     {isDirection && Number(res.remise_pourcentage || 0) > 0 && !res.remise_validee_par && (
                       <button type="button" onClick={() => handleValidateDiscount(res)} className="px-2 py-1 text-xs rounded bg-orange-500/20 text-orange-300">
                         Valider remise
@@ -743,7 +776,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       ) : null;
                     })()}
                     {/* Réservation déjà payée avec rectification (blanchisserie, transfert...) */}
-                    {onEncaisser && res.statut === 'TERMINEE' && Number(res.montant_paye || 0) > 0 && Number(res.montant_total || 0) - Number(res.montant_paye || 0) > 0 && (
+                    {view === 'active' && onEncaisser && res.statut === 'TERMINEE' && Number(res.montant_paye || 0) > 0 && Number(res.montant_total || 0) - Number(res.montant_paye || 0) > 0 && (
                       <button
                         type="button"
                         onClick={() => onEncaisser(res)}
@@ -803,7 +836,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                 {/* Détails étendus */}
                 {expandedId === res.id && (
                   <div className="mt-2 border-t border-gray-800 pt-2 text-xs">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <p className="text-gray-500">Client</p>
                         <p className="text-gray-300">{res.client?.prenom} {res.client?.nom}</p>
@@ -863,10 +896,19 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                                       {modes.filter((mode) => String(mode.moyen_paiement).toUpperCase() === 'CREDIT').map((mode, creditIndex) => (
                                         <div key={`${payment.id}-credit-${creditIndex}`} className="flex flex-wrap items-center justify-between gap-2">
                                           <span className="text-orange-300">Crédit · {mode.credit_person || 'Personne non renseignée'} · {formatCurrency(mode.montant)}</span>
-                                          {onEncaisser && (
+                                          {view === 'history' && (
                                             <button
                                               type="button"
-                                              onClick={() => onEncaisser(res)}
+                                              onClick={() => {
+                                                setCreditError(null);
+                                                setCreditMethod('ESPECES');
+                                                setCreditPayment({
+                                                  reservationId: res.id,
+                                                  paymentId: payment.id,
+                                                  person: mode.credit_person || '',
+                                                  amount: Number(mode.montant) || 0,
+                                                });
+                                              }}
                                               className="rounded-lg border border-orange-400/40 px-2 py-1 text-[11px] font-semibold text-orange-300 hover:bg-orange-400/10"
                                             >
                                               Payer
@@ -896,6 +938,43 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           ))
         )}
       </div>
+
+      <Modal
+        isOpen={creditPayment !== null}
+        onClose={() => { if (!payingCredit) setCreditPayment(null); }}
+        title="Régler le crédit Hôtel"
+        size="sm"
+      >
+        {creditPayment && (
+          <div className="space-y-4">
+            <p className="text-sm text-secondary">
+              {creditPayment.person || 'Personne non renseignée'} · <strong className="text-accent">{formatCurrency(creditPayment.amount)}</strong>
+            </p>
+            <label className="block text-sm text-secondary">
+              <span className="mb-1 block font-semibold">Mode de paiement</span>
+              <select
+                value={creditMethod}
+                onChange={(event) => setCreditMethod(event.target.value)}
+                className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary"
+              >
+                <option value="ESPECES">Espèces</option>
+                <option value="TPE">TPE</option>
+                <option value="MVOLA">Mvola</option>
+                <option value="ORANGE_MONEY">Orange Money</option>
+                <option value="CARTE">Carte bancaire</option>
+                <option value="VIREMENT">Virement</option>
+              </select>
+            </label>
+            {creditError && <p className="text-sm text-red-400">{creditError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={payingCredit} onClick={() => setCreditPayment(null)}>Annuler</Button>
+              <Button type="button" disabled={payingCredit} onClick={() => void payHotelCredit()}>
+                {payingCredit ? 'Paiement...' : 'Confirmer le paiement'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Modal de suppression */}
       {isDeleteModalOpen && reservationToDelete && (
