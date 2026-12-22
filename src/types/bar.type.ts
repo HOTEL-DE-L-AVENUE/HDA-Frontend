@@ -76,6 +76,7 @@ export interface BestSeller {
 export interface BarCommandeItem {
   id?: number;
   product_id?: number;
+  restaurant_product_id?: number;
   source_product_id?: number;
   source_module?: 'BAR' | 'RESTAURANT';
   nom: string;

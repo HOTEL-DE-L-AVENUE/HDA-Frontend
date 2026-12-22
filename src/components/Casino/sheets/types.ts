@@ -1,4 +1,4 @@
-export type CasinoView = 'table' | 'setup' | 'players' | 'chips' | 'orders' | 'final' | 'management' | 'caisse' | 'report' | 'results';
+export type CasinoView = 'table' | 'setup' | 'players' | 'chips' | 'orders' | 'history' | 'final' | 'management' | 'caisse' | 'report' | 'results';
 
 export interface IdentityVerificationData {
   fullName: string;
