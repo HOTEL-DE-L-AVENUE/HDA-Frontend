@@ -187,6 +187,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
       module: 'BAR',
       orderId: transaction.orderId,
       client: transaction.client,
+      clientLabel: transaction.creator && transaction.client === transaction.creator ? 'Saisie par' : 'Client',
       table: transaction.tableLabel
         ? `Table ${transaction.tableLabel}`
         : transaction.tableId ? `Table ${transaction.tableId}` : '—',
@@ -200,6 +201,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         unitPrice: item.prix_unitaire,
       })),
       total: transaction.total,
+      discountPercent: transaction.discountPercent,
     });
   };
 

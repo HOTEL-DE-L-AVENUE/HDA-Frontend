@@ -1316,7 +1316,7 @@ export const BarCommandeView: React.FC<Props> = ({
       printOrderReceipt({
         module: 'BAR',
         orderId: paymentOrder.id,
-        client: getOrderPrintContact(paymentOrder).client,
+        ...getOrderPrintContact(paymentOrder),
         table: tables.find((tableItem) => Number(tableItem.id) === Number(paymentOrder.table))?.numero || `Table ${paymentOrder.table}`,
         date: new Date(),
         cashier,
@@ -1328,6 +1328,7 @@ export const BarCommandeView: React.FC<Props> = ({
           unitPrice: Number(item.prix) || 0,
         })),
         total: payments.reduce((sum, payment) => sum + Number(payment.montant || 0), 0),
+        discountPercent: Number(discountPercent ?? paymentOrder.remise_globale_pourcentage ?? 0),
       }, printWindow);
       await loadTables();
     } catch (error) {

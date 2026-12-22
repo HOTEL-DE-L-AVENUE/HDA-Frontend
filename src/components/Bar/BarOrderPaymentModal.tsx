@@ -179,9 +179,14 @@ export const BarOrderPaymentModal: React.FC<Props> = ({ isOpen, order, onClose, 
           )}
           {payments.length < PAYMENT_OPTIONS.length && (
             <Button type="button" variant="secondary" size="sm" onClick={() => {
-              const next = PAYMENT_OPTIONS.find((option) => !payments.some((payment) => payment.moyen_paiement === option.value));
-              if (next) setPayments((current) => [...current, { moyen_paiement: next.value as BarPaymentMethod, montant: 0 }]);
-            }}><Plus size={15} /> Ajouter un mode de paiement</Button>
+              setPayments((current) => {
+                const next = PAYMENT_OPTIONS.find((option) => !current.some((payment) => payment.moyen_paiement === option.value));
+                if (!next) return current;
+                const allocated = current.reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+                const remaining = Math.max(0, Math.floor(balanceDue - allocated));
+                return [...current, { moyen_paiement: next.value as BarPaymentMethod, montant: remaining }];
+              });
+            }} disabled={allocatedAmount >= balanceDue}><Plus size={15} /> Ajouter un mode de paiement</Button>
           )}
         </div>}
         {amountToCollect < balanceDue && amountToCollect > 0 && (

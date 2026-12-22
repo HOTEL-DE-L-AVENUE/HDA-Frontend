@@ -725,6 +725,16 @@ export const RestaurantPage: React.FC = () => {
     ordersRequestVersion.current += 1;
 
     const montantEncaisse = payments.reduce((sum, payment) => sum + Number(payment.montant), 0);
+    const receiptClientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim();
+    const receiptCreatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
+    const receiptSpecialPerson = order.special_person_name?.trim();
+    const receiptContact = receiptClientName && receiptClientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
+      ? { client: receiptClientName, clientLabel: 'Client' }
+      : receiptSpecialPerson
+        ? { client: receiptSpecialPerson, clientLabel: 'Bénéficiaire' }
+        : receiptCreatorName
+          ? { client: receiptCreatorName, clientLabel: 'Saisie par' }
+          : { client: 'Client anonyme', clientLabel: 'Client' };
 
     // La commande ne doit passer en PAYEE qu'après confirmation de l'API.
     try {
@@ -763,7 +773,7 @@ export const RestaurantPage: React.FC = () => {
     printOrderReceipt({
       module: 'RESTAURANT',
       orderId: numericId,
-      client: [order.client_prenom, order.client_nom].filter(Boolean).join(' ') || 'Client anonyme',
+      ...receiptContact,
       table: order.table?.numero || order.table_numero
         ? `${getRestaurantTableLabel(order.table?.numero || order.table_numero || '')}${isVipRestaurantTable(order.table?.numero || order.table_numero || '') ? ' · VIP' : ''}`
         : order.location_type || (order.table_id ? `Table ${order.table_id}` : '—'),
@@ -777,6 +787,7 @@ export const RestaurantPage: React.FC = () => {
         unitPrice: Number(item.prix_unitaire) || 0,
       })),
       total: montantEncaisse,
+      discountPercent: Number(discountPercent ?? order.remise_globale_pourcentage ?? 0),
     }, printWindow);
     await Promise.all([fetchOrders(), fetchTables()]);
 

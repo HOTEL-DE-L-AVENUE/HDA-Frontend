@@ -95,8 +95,13 @@ export const RestaurantPaymentModal: React.FC<Props> = ({ isOpen, order, onClose
   };
 
   const addPaymentMethod = () => {
-    const available = PAYMENT_OPTIONS.find((option) => !payments.some((payment) => payment.moyen_paiement === option.value));
-    if (available) setPayments((current) => [...current, { moyen_paiement: available.value, montant: 0 }]);
+    setPayments((current) => {
+      const available = PAYMENT_OPTIONS.find((option) => !current.some((payment) => payment.moyen_paiement === option.value));
+      if (!available) return current;
+      const allocated = current.reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+      const remaining = Math.max(0, Math.floor(balanceDue - allocated));
+      return [...current, { moyen_paiement: available.value, montant: remaining }];
+    });
   };
 
   const confirm = async () => {
@@ -200,7 +205,7 @@ export const RestaurantPaymentModal: React.FC<Props> = ({ isOpen, order, onClose
             </p>
           )}
           {payments.length < PAYMENT_OPTIONS.length && (
-            <Button type="button" variant="secondary" size="sm" onClick={addPaymentMethod}><Plus size={15} /> Ajouter un mode de paiement</Button>
+            <Button type="button" variant="secondary" size="sm" onClick={addPaymentMethod} disabled={allocatedAmount >= balanceDue}><Plus size={15} /> Ajouter un mode de paiement</Button>
           )}
         </div>}
 
