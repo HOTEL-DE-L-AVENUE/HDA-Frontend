@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertCircle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService, { BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT } from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
@@ -12,7 +13,7 @@ import { BarStats } from '../components/Bar/BarStats';
 import { BarTabs } from '../components/Bar/BarTabs';
 
 // ─── Data & types ────────────────────────────────────────
-import { BarTabId } from '../data/Bar.data';
+import { BAR_TABS, BarTabId } from '../data/Bar.data';
 import { CocktailMenu } from '../components/Bar/CocktailMenu';
 import { BestSellers } from '../components/Bar/BestSellers';
 import { BarCommandeView } from '../components/Bar/BarCommande';
@@ -35,6 +36,7 @@ import { normalizeVipTableLabel } from '../utils/restaurantTables';
 import { normalizeBarTables } from '../utils/barTables';
 
 export const BarPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsManager = String(currentUser?.role || '').toLowerCase() === 'manager';
@@ -51,8 +53,31 @@ export const BarPage: React.FC = () => {
   const alertAudioContext = useRef<AudioContext | null>(null);
   const ordersRequestVersion = useRef(0);
   const dataRequestVersion = useRef(0);
+  const [openNewOrderRequested, setOpenNewOrderRequested] = useState(false);
 
   const [activeTab, setActiveTab] = useState<BarTabId>(() => getDefaultTabForRole('commandes', currentUser?.role) as BarTabId);
+
+  useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    const role = String(currentUser?.role || '').toLowerCase();
+    const isAllowedTab = requestedTab === 'commandes'
+      || (requestedTab === 'caisse' && (userIsAdmin || userIsCashier))
+      || (requestedTab === 'historique' && (userIsAdmin || userIsCashier || userCanViewOwnPaidHistory));
+    if (isAllowedTab && BAR_TABS.some((tab) => tab.id === requestedTab)) {
+      setActiveTab(requestedTab as BarTabId);
+    }
+
+    if (searchParams.get('action') === 'new' && requestedTab === 'commandes'
+        && ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'serveur'].includes(role)) {
+      setOpenNewOrderRequested(true);
+    }
+
+    if (searchParams.has('action')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('action');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams, currentUser?.role, userIsAdmin, userIsCashier, userCanViewOwnPaidHistory]);
 
   const [cocktails, setCocktails] = useState<BarProduct[]>([]);
   const [restaurantMenuProducts, setRestaurantMenuProducts] = useState<BarProduct[]>([]);
@@ -614,6 +639,8 @@ export const BarPage: React.FC = () => {
       {activeTab === 'commandes' && (
         <BarCommandeView
           visible
+          openNewOrder={openNewOrderRequested}
+          onNewOrderOpened={() => setOpenNewOrderRequested(false)}
           commandes={filteredCommandes}
           onCreateCommande={handleCreateCommande}
           onUpdateCommande={handleUpdateCommande}

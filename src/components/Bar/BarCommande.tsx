@@ -21,6 +21,8 @@ import './BarCommande.css';
 
 
 interface Props {
+  openNewOrder?: boolean;
+  onNewOrderOpened?: () => void;
   commandes: BarCommande[];
   onCreateCommande?: (commande: { client: string; table: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; remise_globale_pourcentage: number; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onUpdateCommande?: (commande: { id: number; client: string; table?: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; remise_globale_pourcentage: number; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
@@ -156,6 +158,8 @@ function parseBarOrderDraft(serialized: string): BarOrderDraft | null {
 }
 
 export const BarCommandeView: React.FC<Props> = ({
+  openNewOrder = false,
+  onNewOrderOpened,
   commandes,
   onCreateCommande,
   onUpdateCommande,
@@ -646,6 +650,18 @@ export const BarCommandeView: React.FC<Props> = ({
     void loadTables().finally(() => setIsRefreshingTables(false));
     void loadClients();
   };
+
+  const handledNewOrderRequestRef = useRef(false);
+  useEffect(() => {
+    if (!openNewOrder) {
+      handledNewOrderRequestRef.current = false;
+      return;
+    }
+    if (handledNewOrderRequestRef.current || !canCreateCommande) return;
+    handledNewOrderRequestRef.current = true;
+    handleOpenModal();
+    onNewOrderOpened?.();
+  }, [openNewOrder]);
 
   const handleSelectLocation = (location: OrderLocationOption, forceNewOrder = false) => {
     if (!isEditingOrder && draftKey && !persistDraft(draftKey, makeDraft())) return;

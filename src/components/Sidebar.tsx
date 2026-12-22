@@ -35,7 +35,14 @@ const restaurantSubmenu: RestaurantSubmenuItem[] = [
   { label: 'Commandes en cours', tab: 'commandes', roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse'] },
   { label: 'Nouvelle commande', tab: 'commandes', action: 'new', roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'serveur', 'hotesse'] },
   { label: 'Caisse', tab: 'caisse', roles: ['admin', 'caisse', 'caissier'] },
-  { label: 'Rapport', tab: 'historique', roles: ['admin', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+  { label: 'Historique', tab: 'historique', roles: ['admin', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+];
+
+const barSubmenu: RestaurantSubmenuItem[] = [
+  { label: 'Commandes en cours', tab: 'commandes', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'serveur'] },
+  { label: 'Nouvelle commande', tab: 'commandes', action: 'new', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'serveur'] },
+  { label: 'Caisse', tab: 'caisse', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'caisse', 'caissier'] },
+  { label: 'Historique', tab: 'historique', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'caisse', 'caissier', 'serveur', 'hotesse'] },
 ];
 
 const navItems: NavItem[] = [
@@ -231,6 +238,7 @@ export const Sidebar: React.FC = () => {
 
   const [currentUser, setCurrentUser] = useState(AuthService.getCurrentUser());
   const [restaurantSubmenuOpen, setRestaurantSubmenuOpen] = useState(false);
+  const [barSubmenuOpen, setBarSubmenuOpen] = useState(false);
 
   useEffect(() => {
     const updateUser = () => setCurrentUser(AuthService.getCurrentUser());
@@ -363,6 +371,42 @@ export const Sidebar: React.FC = () => {
                           {restaurantSubmenuOpen && (
                             <div id="restaurant-sidebar-submenu" className="restaurant-submenu">
                               {restaurantSubmenu
+                                .filter((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''))
+                                .map((entry) => {
+                                  const params = new URLSearchParams({ tab: entry.tab });
+                                  if (entry.action) params.set('action', entry.action);
+                                  const target = `${item.path}?${params.toString()}`;
+                                  const isSubmenuActive = location.search === `?${params.toString()}`;
+                                  return (
+                                    <button
+                                      key={entry.label}
+                                      type="button"
+                                      className="restaurant-submenu-link"
+                                      aria-current={isSubmenuActive ? 'page' : undefined}
+                                      onClick={() => navigate(target)}
+                                    >
+                                      {entry.label}
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
+                        </div>
+                      ) : item.id === 'bar' && currentUser?.role?.toLowerCase() !== 'cuisine' ? (
+                        <div className="restaurant-sidebar-group">
+                          <div className="restaurant-sidebar-parent">
+                            <NavButton
+                              item={item}
+                              isActive={location.pathname === item.path}
+                              ariaExpanded={barSubmenuOpen}
+                              ariaControls="bar-sidebar-submenu"
+                              trailing={barSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                              onClick={() => setBarSubmenuOpen((open) => !open)}
+                            />
+                          </div>
+                          {barSubmenuOpen && (
+                            <div id="bar-sidebar-submenu" className="restaurant-submenu">
+                              {barSubmenu
                                 .filter((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''))
                                 .map((entry) => {
                                   const params = new URLSearchParams({ tab: entry.tab });
