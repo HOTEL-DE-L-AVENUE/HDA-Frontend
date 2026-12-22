@@ -230,6 +230,22 @@ export const CasinoPage: React.FC = () => {
     }
   };
 
+  const deleteCasinoHistoryOrder = async (order: BarCommande) => {
+    if (!canManageCasino) return;
+    if (!window.confirm(`Supprimer définitivement la commande historique #${Math.abs(order.id)} ?`)) return;
+    try {
+      if (order.id < 0) {
+        await restaurantService.deleteOrder(Math.abs(order.id));
+      } else {
+        await barService.deleteBarOrder(order.id);
+      }
+      setCasinoOrderHistory((current) => current.filter((entry) => entry.id !== order.id));
+      await Promise.all([loadCasinoOrders(), loadCasinoOrderHistory()]);
+    } catch (error: any) {
+      console.error('Impossible de supprimer la commande Casino:', error);
+    }
+  };
+
   const loadCasinoOrderHistory = async () => {
     const statusLabels: Record<string, BarCommande['statut']> = {
       EN_ATTENTE: 'En attente',
@@ -1147,7 +1163,19 @@ export const CasinoPage: React.FC = () => {
                             ? new Date(order.paid_at || order.cloture_at || order.created_at || '').toLocaleString('fr-FR')
                             : 'Date inconnue'}
                         </span>
-                        <strong className="text-accent">{casinoCurrency.format(order.total)}</strong>
+                        <div className="flex items-center gap-2">
+                          <strong className="text-accent">{casinoCurrency.format(order.total)}</strong>
+                          {canManageCasino && (
+                            <button
+                              type="button"
+                              onClick={() => void deleteCasinoHistoryOrder(order)}
+                              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 px-3 text-xs font-semibold text-red-400 hover:bg-red-500/20"
+                              title="Supprimer cette commande historique"
+                            >
+                              Supprimer
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </article>
                   ))}

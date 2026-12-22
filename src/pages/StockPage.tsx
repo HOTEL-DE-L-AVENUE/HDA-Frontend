@@ -1299,7 +1299,7 @@ const StockDeleteModal: React.FC<{ item: StockOverviewItem | null; onClose: () =
           {item.item_type === 'INGREDIENT'
             ? 'L’ingrédient sera désactivé et retiré des recettes. Son stock restant sera enregistré comme une sortie.'
             : item.module === 'BAR'
-            ? 'Le produit sera retiré de la carte du bar. Un produit déjà vendu ne peut pas être supprimé : mettez plutôt sa quantité à 0.'
+            ? 'Les ventes antérieures seront conservées. Si cet article a déjà été vendu, il sera retiré de la carte sans supprimer son historique.'
             : 'La ligne de stock sera supprimée et la quantité restante enregistrée comme sortie. Le produit reste dans le catalogue.'}
         </p>
         <div className="flex gap-3 pt-3 border-t border-base">
