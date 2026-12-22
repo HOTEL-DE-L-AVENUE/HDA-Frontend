@@ -217,6 +217,8 @@ export const CasinoPage: React.FC = () => {
             prix: Number(product.prix_vente || 0),
             categorie: product.category_nom || product.category?.nom || 'Restaurant',
             alcool: false,
+            quantite: product.quantite_stock == null ? null : Number(product.quantite_stock),
+            stock_suivi_recette: product.stock_suivi_recette,
           }));
         setCasinoBarProducts([...barRows, ...restaurantMenu]);
       } catch (error) {

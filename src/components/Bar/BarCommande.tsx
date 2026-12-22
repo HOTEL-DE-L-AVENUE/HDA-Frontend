@@ -2204,14 +2204,23 @@ export const BarCommandeView: React.FC<Props> = ({
                     const addedQuantity = Math.max(0, selectedQuantity - originalQuantity);
                     const availableQuantity = stock ? Number(stock.quantite) : 0;
                     const remainingQuantity = availableQuantity - addedQuantity;
-                    const unavailable = !isRestaurantMenuItem
-                      && !isSpecialBillardItem
-                      && (!stock || !Number.isFinite(availableQuantity) || remainingQuantity <= 0);
+                    const unavailableRestaurantFinishedStock = isRestaurantMenuItem
+                      && Number(cocktail.quantite ?? -1) >= 0
+                      && Number(cocktail.quantite ?? 0) <= 0
+                      && (!cocktail.stock_suivi_recette);
+                    const unavailable = unavailableRestaurantFinishedStock
+                      || (!isRestaurantMenuItem
+                        && !isSpecialBillardItem
+                        && (!stock || !Number.isFinite(availableQuantity) || remainingQuantity <= 0));
                     return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} className={`bar-order-product ${unavailable ? 'is-unavailable' : ''}`}>
                       <span className="bar-order-product-info">
                         <span className="bar-order-product-name">{cocktail.nom}</span>
                         {isAccompanimentCategory(cocktail.categorie) && <span className="bar-order-product-stock">Accompagnement · offert avec un plat, payant seul</span>}
-                        {!isRestaurantMenuItem && !isSpecialBillardItem && <span className="bar-order-product-stock">{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>}
+                        {isRestaurantMenuItem
+                          ? <span className="bar-order-product-stock">{unavailableRestaurantFinishedStock ? 'Stock épuisé' : cocktail.quantite != null ? `Stock : ${cocktail.quantite} unités` : 'Stock géré par la recette'}</span>
+                          : !isSpecialBillardItem
+                            ? <span className="bar-order-product-stock">{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>
+                            : null}
                         <span className="bar-order-product-price">{formatCurrency(cocktail.prix)}</span>
                       </span>
                       <span className="bar-order-product-add" aria-hidden="true"><Plus size={19} /></span>
