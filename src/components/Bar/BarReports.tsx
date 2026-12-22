@@ -22,6 +22,38 @@ const defaultPersonnel = {
 
 const defaultManual = { depense: '', bouteille: '', pourboire: '' };
 
+const normalizePersonName = (value: string) =>
+  value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('fr-FR');
+
+const mergeGratuitDetails = (details: Array<{ name: string; items: string[]; total: number }>) => {
+  const merged = new Map<string, { name: string; items: string[]; total: number }>();
+  for (const detail of details) {
+    const name = detail.name.trim() || 'Nom non renseigné';
+    const key = normalizePersonName(name);
+    const current = merged.get(key);
+    if (!current) {
+      merged.set(key, { name, items: [...detail.items], total: detail.total });
+      continue;
+    }
+    const quantities = new Map<string, number>();
+    for (const item of [...current.items, ...detail.items]) {
+      const match = item.match(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*(.+)$/i);
+      if (!match) {
+        quantities.set(item, (quantities.get(item) || 0) + 1);
+        continue;
+      }
+      const quantity = Number(match[1].replace(',', '.')) || 1;
+      const article = match[2].trim();
+      quantities.set(article, (quantities.get(article) || 0) + quantity);
+    }
+    current.items = [...quantities.entries()].map(([article, quantity]) =>
+      `${Number.isInteger(quantity) ? quantity : quantity.toFixed(1)} × ${article}`
+    );
+    current.total += detail.total;
+  }
+  return [...merged.values()];
+};
+
 const getEffectivePayments = (order: BarCommande) => {
   if (order.payments && order.payments.length > 0) {
     return order.payments.filter((payment) =>
@@ -132,7 +164,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         amount: Number(payment.montant || 0),
       }));
 
-    const gratuitDetails = [...new Map(paymentsForDate
+    const gratuitDetails = mergeGratuitDetails([...new Map(paymentsForDate
       .filter(({ order }) => gratuitOrderIds.has(order.id))
       .map(({ order }) => [order.id, order])).values()].map((order) => {
       const clientName = order.client?.trim() || 'Client anonyme';
@@ -143,9 +175,10 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         .reduce((sum, { payment }) => sum + Number(payment.montant || 0), 0);
       return {
         name: isPoker ? 'Poker gratuit' : clientName,
+        items: (order.items || []).map((item) => `${Number(item.quantite || 0)} × ${item.nom || `Article #${item.product_id}`}`),
         total: freePayments,
       };
-    });
+    }));
 
     const unpaidOrders = ordersForDate.filter((order) => String(order.statut).toLowerCase() !== 'encaissée');
     const paidOrdersForDate = [...new Map(paymentsForDate.map(({ order }) => [order.id, order])).values()];
@@ -201,7 +234,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     '',
     'DETAIL DES COMMANDES GRATUITES',
     ...((metrics.gratuitDetails && metrics.gratuitDetails.length)
-      ? metrics.gratuitDetails.map((order, index) => `${index + 1} - ${order.name}  : ${formatCurrency(order.total)}`)
+      ? metrics.gratuitDetails.map((order, index) => `${index + 1} - ${order.name}${order.items?.length ? ` : ${order.items.join(', ')}` : ''} : ${formatCurrency(order.total)}`)
       : ['Aucune commande gratuite']),
     `Tables occupees : ${metrics.tableOccupee}`,
     `NP : ${formatCurrency(metrics.np)}`,
@@ -257,7 +290,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         </div></div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">
           <h4 className="mb-3 font-semibold text-primary">Détail des commandes gratuites</h4>
-          {metrics.gratuitDetails && metrics.gratuitDetails.length > 0 ? <div className="space-y-2">{metrics.gratuitDetails.map((order, index) => <div key={`${order.name}-${index}`} className="flex items-center justify-between gap-3 border-b border-base/60 pb-2 text-sm"><span className="text-secondary">{order.name}</span><strong className="text-accent">{formatCurrency(order.total)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucune commande gratuite.</p>}
+          {metrics.gratuitDetails && metrics.gratuitDetails.length > 0 ? <div className="space-y-2">{metrics.gratuitDetails.map((order, index) => <div key={`${order.name}-${index}`} className="flex items-start justify-between gap-3 border-b border-base/60 pb-2 text-sm"><div><span className="font-medium text-secondary">{order.name}</span>{order.items?.length > 0 && <p className="text-xs text-muted">{order.items.join(', ')}</p>}</div><strong className="text-accent">{formatCurrency(order.total)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucune commande gratuite.</p>}
         </div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">
           <h4 className="mb-3 font-semibold text-primary">Détail des paiements à crédit</h4>

@@ -99,7 +99,11 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const canStartOrder = canStartRestaurantOrder(currentUser);
   const currentUserId = Number(currentUser?.id_admin ?? currentUser?.id);
   const canStartThisOrder = (order: Order) =>
-    canStartOrder && currentUserId > 0 && Number(order.created_by) === currentUserId;
+    canStartOrder && (
+      role === 'hotesse'
+      || role === 'serveur'
+      || (currentUserId > 0 && Number(order.created_by) === currentUserId)
+    );
   const handleUpdateItemStatus = async (itemId: number, status: 'PRETE' | 'SERVIE') => {
     if (updatingItemId !== null) return;
     setUpdatingItemId(itemId);

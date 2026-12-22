@@ -1572,7 +1572,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 aria-label={`Changer l'emplacement de la commande ${commande.id}`}
               />
             )}
-            {canStartOrder && (userIsAdmin || userIsCashier || isManager(currentUser) || ownsOrder(commande)) && commande.statut === 'En attente' && (
+            {canStartOrder && (userIsAdmin || userIsCashier || isManager(currentUser) || userIsHostess || ownsOrder(commande)) && commande.statut === 'En attente' && (
               <Button
                 size="sm"
                 variant="secondary"
