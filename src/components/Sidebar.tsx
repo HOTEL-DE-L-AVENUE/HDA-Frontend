@@ -7,8 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed, ClipboardList,
   Wine, Dices, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown, ChevronUp
-  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown,
+  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown, ChevronUp,
   DoorOpen, Users, Sparkles, Hammer, Brush, BarChart3, History
 } from 'lucide-react';
 import logo from '../assets/logo_s.png';
@@ -217,14 +216,20 @@ interface NavButtonProps {
   trailing?: React.ReactNode;
   ariaExpanded?: boolean;
   ariaControls?: string;
-}
-
-const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, trailing, ariaExpanded, ariaControls }) => {
   isExpandable?: boolean;
   isExpanded?: boolean;
 }
 
-const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, isExpandable = false, isExpanded = false }) => {
+const NavButton: React.FC<NavButtonProps> = ({
+  item,
+  isActive,
+  onClick,
+  trailing,
+  ariaExpanded,
+  ariaControls,
+  isExpandable = false,
+  isExpanded = false,
+}) => {
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -509,62 +514,60 @@ export const Sidebar: React.FC = () => {
                           )}
                         </div>
                       ) : (
-                        <NavButton
-                          item={item}
-                          isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
-                          onClick={() => navigate(item.path)}
-                        />
-                      <NavButton
-                        item={item}
-                        isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
-                        isExpandable={item.id === 'hotel'}
-                        isExpanded={item.id === 'hotel' && hotelSubmenuOpen}
-                        onClick={() => {
-                          if (item.id === 'hotel') {
-                            if (location.pathname.startsWith('/hotel')) {
-                              setHotelSubmenuOpen((open) => !open);
-                            } else {
-                              setHotelSubmenuOpen(true);
-                              navigate(item.path);
-                            }
-                          } else {
-                            navigate(item.path);
-                          }
-                        }}
-                      />
-                      {item.id === 'hotel' && location.pathname.startsWith('/hotel') && hotelSubmenuOpen && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', margin: '2px 0 3px 17px', paddingLeft: '8px', borderLeft: '1px solid #36311F' }}>
-                          {getHotelSubmenus(currentUser?.role?.toLowerCase() || '').map((subItem) => {
-                            const activeTab = new URLSearchParams(location.search).get('tab');
-                            const isSubmenuActive = subItem.id === (activeTab || 'chambres');
-                            return (
-                              <button
-                                key={subItem.id}
-                                type="button"
-                                onClick={() => navigate(`/hotel?tab=${subItem.id}`)}
-                                style={{
-                                  width: '100%',
-                                  minHeight: '31px',
-                                  padding: '5px 8px',
-                                  border: 'none',
-                                  borderRadius: '7px',
-                                  background: isSubmenuActive ? '#2D2819' : 'transparent',
-                                  color: isSubmenuActive ? '#F2D28A' : '#aaa28f',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  fontSize: '11px',
-                                  fontWeight: isSubmenuActive ? 600 : 500,
-                                  textAlign: 'left',
-                                }}
-                              >
-                                <span style={{ display: 'inline-flex', color: 'inherit' }}>{subItem.icon}</span>
-                                <span>{subItem.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                        <>
+                          <NavButton
+                            item={item}
+                            isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
+                            isExpandable={item.id === 'hotel'}
+                            isExpanded={item.id === 'hotel' && hotelSubmenuOpen}
+                            onClick={() => {
+                              if (item.id === 'hotel') {
+                                if (location.pathname.startsWith('/hotel')) {
+                                  setHotelSubmenuOpen((open) => !open);
+                                } else {
+                                  setHotelSubmenuOpen(true);
+                                  navigate(item.path);
+                                }
+                              } else {
+                                navigate(item.path);
+                              }
+                            }}
+                          />
+                          {item.id === 'hotel' && location.pathname.startsWith('/hotel') && hotelSubmenuOpen && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', margin: '2px 0 3px 17px', paddingLeft: '8px', borderLeft: '1px solid #36311F' }}>
+                              {getHotelSubmenus(currentUser?.role?.toLowerCase() || '').map((subItem) => {
+                                const activeTab = new URLSearchParams(location.search).get('tab');
+                                const isSubmenuActive = subItem.id === (activeTab || 'chambres');
+                                return (
+                                  <button
+                                    key={subItem.id}
+                                    type="button"
+                                    onClick={() => navigate(`/hotel?tab=${subItem.id}`)}
+                                    style={{
+                                      width: '100%',
+                                      minHeight: '31px',
+                                      padding: '5px 8px',
+                                      border: 'none',
+                                      borderRadius: '7px',
+                                      background: isSubmenuActive ? '#2D2819' : 'transparent',
+                                      color: isSubmenuActive ? '#F2D28A' : '#aaa28f',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '8px',
+                                      fontSize: '11px',
+                                      fontWeight: isSubmenuActive ? 600 : 500,
+                                      textAlign: 'left',
+                                    }}
+                                  >
+                                    <span style={{ display: 'inline-flex', color: 'inherit' }}>{subItem.icon}</span>
+                                    <span>{subItem.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   ))}
