@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, ClipboardList, Coins, Download, FileText, Printer, Shield, WalletCards } from 'lucide-react';
+import { Calculator, ClipboardList, Coins, Download, FileText, History, Printer, Shield, WalletCards } from 'lucide-react';
 import { PlayersSheet } from '../components/Casino/sheets/PlayersSheet';
 import { PlayerSetupSheet } from '../components/Casino/sheets/PlayerSetupSheet';
 import { ChipsSheet } from '../components/Casino/sheets/ChipsSheet';
@@ -13,7 +13,7 @@ import type { TableJeu } from '../types/casinoTablesJeu.types';
 import AuthService from '../services/authService';
 import { isAdmin } from '../utils/permissions';
 import { useHDA } from '../context/HDAContext';
-import { onRealtimeChange } from '../services/realtime.service';
+import { onRealtimeChange, publishRealtimeChange } from '../services/realtime.service';
 import { BarCommandeView } from '../components/Bar/BarCommande';
 import barService from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
@@ -86,6 +86,7 @@ export const CasinoPage: React.FC = () => {
   const [casinoOrders, setCasinoOrders] = useState<BarCommande[]>([]);
   const [casinoBarProducts, setCasinoBarProducts] = useState<BarProduct[]>([]);
   const [casinoBarStock, setCasinoBarStock] = useState<Record<number, { quantite: number; unite: string }>>({});
+  const [casinoOrderHistory, setCasinoOrderHistory] = useState<BarCommande[]>([]);
 
   useEffect(() => {
     if (!table) return undefined;
@@ -148,8 +149,11 @@ export const CasinoPage: React.FC = () => {
       ANNULEE: 'Annulée',
     };
     try {
-      const orders = await barService.getBarOrders();
-      setCasinoOrders((Array.isArray(orders) ? orders : []).map((order: any) => ({
+      const [orders, restaurantResponse] = await Promise.all([
+        barService.getBarOrders(),
+        restaurantService.getOrders({ source_module: 'RESTAURANT' }),
+      ]);
+      const barOrders = (Array.isArray(orders) ? orders : []).map((order: any) => ({
         id: Number(order.id),
         client: order.client || '',
         table: Number(order.table || 0),
@@ -177,9 +181,129 @@ export const CasinoPage: React.FC = () => {
         created_by: order.created_by,
         creator_nom: order.creator_nom,
         creator_prenom: order.creator_prenom,
-      })));
+      }));
+
+      const restaurantRows = restaurantResponse?.success && Array.isArray(restaurantResponse.data)
+        ? restaurantResponse.data
+        : [];
+      const restaurantCasinoOrders = restaurantRows
+        .filter((order: any) => String(order.location_type || '').trim().toUpperCase().startsWith('CASINO'))
+        .filter((order: any) => !['ANNULEE', 'PAYE', 'PAYEE', 'CLOTUREE'].includes(String(order.statut).trim().toUpperCase()))
+        .map((order: any): BarCommande => ({
+          id: Number(order.id) * -1,
+          client: order.special_person_name || [order.client_prenom, order.client_nom].filter(Boolean).join(' ') || 'Client anonyme',
+          table: 0,
+          nombre_personnes: Number(order.nombre_personnes || 1),
+          moyen_paiement: (order.moyen_paiement || order.moyen_paiement_prevu || 'ESPECES') as BarPaymentMethod,
+          observation: order.location_type,
+          statut: String(order.statut).toUpperCase() === 'EN_COURS'
+            ? 'En préparation'
+            : String(order.statut).toUpperCase() === 'PRETE'
+              ? 'Prête'
+              : String(order.statut).toUpperCase() === 'SERVIE'
+                ? 'Servie'
+                : 'En attente',
+          total: Number(order.montant_total || 0),
+          montant_paye: Number(order.montant_paye || 0),
+          solde_restant: Number(order.solde_restant ?? order.montant_total ?? 0),
+          created_at: order.created_at,
+          created_by: order.created_by,
+          creator_nom: order.creator_nom,
+          creator_prenom: order.creator_prenom,
+          items: (order.items || []).map((item: any) => ({
+            id: item.id,
+            product_id: item.product_id,
+            restaurant_product_id: item.product_id,
+            source_module: 'RESTAURANT',
+            nom: item.product_nom || item.product?.nom || `Article #${item.product_id}`,
+            quantite: Number(item.quantite || 0),
+            prix: Number(item.prix_unitaire || item.prix || 0),
+          })),
+        }));
+
+      setCasinoOrders([
+        ...barOrders.filter((order) => String(order.observation || '').trim().toUpperCase().startsWith('CASINO')),
+        ...restaurantCasinoOrders,
+      ]);
     } catch (error) {
       console.error('Impossible de charger les commandes du Casino:', error);
+    }
+  };
+
+  const loadCasinoOrderHistory = async () => {
+    const statusLabels: Record<string, BarCommande['statut']> = {
+      EN_ATTENTE: 'En attente',
+      EN_PREPARATION: 'En préparation',
+      PRETE: 'Prête',
+      SERVIE: 'Servie',
+      ENCAISSEE: 'Encaissée',
+      CLOTUREE: 'Encaissée',
+      ANNULEE: 'Annulée',
+    };
+    try {
+      const [history, restaurantResponse] = await Promise.all([
+        barService.getBarHistory(true),
+        restaurantService.getOrders({ source_module: 'RESTAURANT' }),
+      ]);
+      const barHistory = (Array.isArray(history) ? history : []).map((order: any) => ({
+        id: Number(order.id),
+        client: order.client || '',
+        table: Number(order.table || 0),
+        nombre_personnes: Number(order.nombre_personnes || 1),
+        moyen_paiement: order.moyen_paiement,
+        observation: order.observation,
+        statut: statusLabels[String(order.statut).toUpperCase()] || 'Encaissée',
+        total: Number(order.total || 0),
+        montant_paye: Number(order.montant_paye || 0),
+        solde_restant: Number(order.solde_restant ?? 0),
+        created_at: order.created_at,
+        paid_at: order.paid_at,
+        cloture_at: order.cloture_at,
+        creator_nom: order.creator_nom,
+        creator_prenom: order.creator_prenom,
+        items: (order.items || []).map((item: any) => ({
+          id: item.id,
+          product_id: item.product_id,
+          source_module: item.source_module,
+          nom: item.nom || item.product_nom,
+          quantite: Number(item.quantite || 0),
+          prix: Number(item.prix ?? item.prix_unitaire ?? 0),
+        })),
+      }));
+
+      const restaurantRows = restaurantResponse?.success && Array.isArray(restaurantResponse.data)
+        ? restaurantResponse.data
+        : [];
+      const restaurantHistory = restaurantRows
+        .filter((order: any) => String(order.location_type || '').trim().toUpperCase().startsWith('CASINO'))
+        .filter((order: any) => ['PAYE', 'PAYEE', 'CLOTUREE', 'ANNULEE'].includes(String(order.statut).trim().toUpperCase()))
+        .map((order: any): BarCommande => ({
+          id: -Number(order.id),
+          client: order.special_person_name || [order.client_prenom, order.client_nom].filter(Boolean).join(' ') || 'Client anonyme',
+          table: 0,
+          moyen_paiement: (order.moyen_paiement || order.moyen_paiement_prevu || 'ESPECES') as BarPaymentMethod,
+          observation: order.location_type,
+          statut: String(order.statut).toUpperCase() === 'ANNULEE' ? 'Annulée' : 'Encaissée',
+          total: Number(order.montant_total || 0),
+          montant_paye: Number(order.montant_paye || 0),
+          solde_restant: Number(order.solde_restant ?? 0),
+          created_at: order.created_at,
+          paid_at: order.paid_at,
+          cloture_at: order.cloture_at,
+          items: (order.items || []).map((item: any) => ({
+            id: item.id,
+            product_id: item.product_id,
+            restaurant_product_id: item.product_id,
+            source_module: 'RESTAURANT',
+            nom: item.product_nom || item.product?.nom || `Article #${item.product_id}`,
+            quantite: Number(item.quantite || 0),
+            prix: Number(item.prix_unitaire || item.prix || 0),
+          })),
+        }));
+
+      setCasinoOrderHistory([...barHistory, ...restaurantHistory]);
+    } catch (error) {
+      console.error('Impossible de charger l’historique des commandes du Casino:', error);
     }
   };
 
@@ -226,6 +350,7 @@ export const CasinoPage: React.FC = () => {
       }
     };
     void loadCasinoOrders();
+    void loadCasinoOrderHistory();
     void loadCasinoCommandData();
     const stockRefreshTimer = window.setInterval(() => {
       if (active) void loadCasinoCommandData();
@@ -233,6 +358,7 @@ export const CasinoPage: React.FC = () => {
     const unsubscribeRealtime = onRealtimeChange(({ module }) => {
       if (['bar', 'restaurant', 'casino', 'global'].includes(module)) {
         void loadCasinoOrders();
+        void loadCasinoOrderHistory();
         void loadCasinoCommandData();
       }
     });
@@ -710,27 +836,79 @@ export const CasinoPage: React.FC = () => {
     observation?: string;
     items: BarCommande['items'];
   }) => {
-    const items = draft.items
+    const normalizeCategory = (value: string) =>
+      value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const isDrinkCategory = (item: BarCommande['items'][number]) => {
+      const category = normalizeCategory(item.categorie || '');
+      const name = normalizeCategory(item.nom || '');
+      const drinkCategories = ['boisson', 'beverage', 'boissons', 'spiritueux', 'vin', 'biere', 'bière', 'soft', 'sirop', 'champagne', 'cocktail', 'alcool'];
+      const drinkNames = ['coca', 'fanta', 'sprite', 'jus', 'eau', 'biere', 'bière', 'vin', 'whisky', 'vodka', 'cocktail', 'soda'];
+      return drinkCategories.some((value) => category.includes(value))
+        || drinkNames.some((value) => name.includes(value));
+    };
+
+    const normalizedItems = draft.items
       .map((item) => ({
         product_id: Number(item.source_module === 'RESTAURANT'
           ? item.restaurant_product_id ?? item.product_id
           : item.product_id ?? 0),
-        source_module: item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
+        source_module: (item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR') as 'BAR' | 'RESTAURANT',
         nom: String(item.nom || '').trim(),
         quantite: Number(item.quantite) || 1,
         prix: Number(item.prix) || 0,
         prix_unitaire: Number(item.prix) || 0,
+        categorie: item.categorie || '',
       }))
       .filter((item) => item.product_id > 0 && item.nom);
-    if (!items.length) throw new Error('La commande doit contenir au moins un article.');
-    await barService.createBarOrder({
-      client: draft.client,
-      table: Number(draft.table) || 0,
-      nombre_personnes: Number(draft.nombre_personnes) || 1,
-      moyen_paiement: draft.moyen_paiement,
-      observation: draft.observation,
-      items,
-    });
+    if (!normalizedItems.length) throw new Error('La commande doit contenir au moins un article.');
+
+    const barItems = normalizedItems.filter((item) =>
+      item.source_module === 'BAR' || isDrinkCategory(item)
+    );
+    const restaurantItems = normalizedItems.filter((item) =>
+      item.source_module === 'RESTAURANT' && !isDrinkCategory(item)
+    );
+
+    if (restaurantItems.length > 0) {
+      const restaurantResponse = await restaurantService.createOrder({
+        table_id: undefined,
+        client_id: undefined,
+        location_type: `CASINO - Table ${draft.table || 'T2'}`,
+        special_person_name: draft.client?.trim() || undefined,
+        moyen_paiement: draft.moyen_paiement,
+        items: restaurantItems.map((item) => ({
+          product_id: item.product_id,
+          source_module: 'RESTAURANT',
+          nom: item.nom,
+          quantite: item.quantite,
+          prix_unitaire: item.prix,
+        })),
+      });
+      if (!restaurantResponse.success) {
+        throw new Error(restaurantResponse.message || 'La commande Restaurant du Casino n’a pas pu être créée.');
+      }
+    }
+
+    if (barItems.length > 0) {
+      await barService.createBarOrder({
+        client: draft.client,
+        table: 0,
+        nombre_personnes: Number(draft.nombre_personnes) || 1,
+        moyen_paiement: draft.moyen_paiement,
+        observation: `CASINO - Table ${draft.table || 'T2'}`,
+        items: barItems.map((item) => ({
+          product_id: item.product_id,
+          source_module: item.source_module,
+          nom: item.nom,
+          quantite: item.quantite,
+          prix: item.prix,
+          prix_unitaire: item.prix_unitaire,
+        })),
+      });
+    }
+    publishRealtimeChange({ module: 'restaurant', action: 'casino-order-created' });
+    publishRealtimeChange({ module: 'bar', action: 'casino-order-created' });
+    publishRealtimeChange({ module: 'casino', action: 'casino-order-created' });
     await loadCasinoOrders();
   };
 
@@ -748,13 +926,30 @@ export const CasinoPage: React.FC = () => {
         product_id: Number(item.source_module === 'RESTAURANT'
           ? item.restaurant_product_id ?? item.product_id
           : item.product_id ?? 0),
-        source_module: item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
+        source_module: (item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR') as 'BAR' | 'RESTAURANT',
         nom: String(item.nom || '').trim(),
         quantite: Number(item.quantite) || 1,
         prix: Number(item.prix) || 0,
         prix_unitaire: Number(item.prix) || 0,
       }))
       .filter((item) => item.product_id > 0 && item.nom);
+    if (draft.id < 0) {
+      await restaurantService.updateOrder(Math.abs(draft.id), {
+        table_id: undefined,
+        items: items.map((item) => ({
+          product_id: item.product_id,
+          source_module: 'RESTAURANT',
+          nom: item.nom,
+          quantite: item.quantite,
+          prix_unitaire: item.prix,
+        })),
+        location_type: draft.observation,
+        special_person_name: draft.client,
+        moyen_paiement: draft.moyen_paiement,
+      });
+      await loadCasinoOrders();
+      return;
+    }
     await barService.updateBarOrder(draft.id, {
       client: draft.client,
       table: draft.table,
@@ -777,15 +972,16 @@ export const CasinoPage: React.FC = () => {
     { id: 'players', label: '3. Fiche de jeu', help: 'Caves, paiements et signatures', icon: <ClipboardList size={18} /> },
     { id: 'chips', label: '4. Comptage jetons', help: 'Ouverture / fermeture', icon: <Coins size={18} /> },
     { id: 'orders', label: '5. Commandes', help: 'Articles Bar et Restaurant', icon: <ClipboardList size={18} /> },
-    { id: 'final', label: '6. Calcul final', help: 'Clôture de caisse', icon: <Calculator size={18} /> },
-    { id: 'management', label: '7. Vérifications', help: 'Gérer les identités', icon: <Shield size={18} /> },
-    { id: 'report', label: '8. Rapport', help: 'Générer le rapport de la table', icon: <FileText size={18} /> },
+    { id: 'history', label: '6. Historique', help: 'Commandes encaissées ou clôturées', icon: <History size={18} /> },
+    { id: 'final', label: '7. Calcul final', help: 'Clôture de caisse', icon: <Calculator size={18} /> },
+    { id: 'management', label: '8. Vérifications', help: 'Gérer les identités', icon: <Shield size={18} /> },
+    { id: 'report', label: '9. Rapport', help: 'Générer le rapport de la table', icon: <FileText size={18} /> },
     ...(canViewFinalResults
-      ? [{ id: 'results' as CasinoView, label: '9. Résultats finaux', help: 'Vérifier les montants du rapport financier', icon: <WalletCards size={18} /> }]
+      ? [{ id: 'results' as CasinoView, label: '10. Résultats finaux', help: 'Vérifier les montants du rapport financier', icon: <WalletCards size={18} /> }]
       : []),
   ];
   // Sections consultables sans table sélectionnée.
-  const viewsWithoutTable: CasinoView[] = ['table', 'results'];
+  const viewsWithoutTable: CasinoView[] = ['table', 'history', 'results'];
 
   return <div className="flex flex-col gap-5 w-full">
     <header className="rounded-3xl p-5 md:p-7 print:hidden" style={{ background: 'linear-gradient(120deg, var(--color-surface) 0%, var(--color-accent-4) 100%)', ...casinoBorder }}>
@@ -831,8 +1027,16 @@ export const CasinoPage: React.FC = () => {
             stockMap={casinoBarStock}
             onCreateCommande={handleCreateCasinoOrder}
             onUpdateCommande={handleUpdateCasinoOrder}
-            onDeleteCommande={async (id) => { await barService.deleteBarOrder(id); await loadCasinoOrders(); }}
-            onDeleteTicketItem={async (orderId, itemId) => { await barService.deleteBarOrderItem(orderId, itemId); await loadCasinoOrders(); }}
+            onDeleteCommande={async (id) => {
+              if (id < 0) await restaurantService.deleteOrder(Math.abs(id));
+              else await barService.deleteBarOrder(id);
+              await loadCasinoOrders();
+              await loadCasinoOrderHistory();
+            }}
+            onDeleteTicketItem={async (orderId, itemId) => {
+              if (orderId >= 0) await barService.deleteBarOrderItem(orderId, itemId);
+              await loadCasinoOrders();
+            }}
             onUpdateStatut={async (id, statut, moyenPaiement) => {
               const statusMap: Record<BarCommande['statut'], 'EN_ATTENTE' | 'EN_PREPARATION' | 'PRETE' | 'SERVIE' | 'ENCAISSEE' | 'ANNULEE'> = {
                 'En attente': 'EN_ATTENTE',
@@ -842,25 +1046,114 @@ export const CasinoPage: React.FC = () => {
                 'Encaissée': 'ENCAISSEE',
                 'Annulée': 'ANNULEE',
               };
-              await barService.updateBarOrderStatus(id, statusMap[statut], moyenPaiement);
+              if (id < 0) {
+                const restaurantStatus = statut === 'En préparation'
+                  ? 'EN_COURS'
+                  : statut === 'Annulée'
+                    ? 'ANNULEE'
+                    : statut === 'Servie'
+                      ? 'SERVIE'
+                      : statut === 'En attente'
+                        ? 'EN_ATTENTE'
+                        : 'PRETE';
+                await restaurantService.updateOrderStatus(Math.abs(id), restaurantStatus);
+              } else {
+                await barService.updateBarOrderStatus(id, statusMap[statut], moyenPaiement);
+              }
+              await loadCasinoOrders();
+              await loadCasinoOrderHistory();
+            }}
+            onUpdateItemStatus={async (itemId, statut) => {
+              await barService.updateBarOrderItemStatus(itemId, statut);
               await loadCasinoOrders();
             }}
-            onUpdateItemStatus={async (itemId, statut) => { await barService.updateBarOrderItemStatus(itemId, statut); await loadCasinoOrders(); }}
             onMergeCommandes={async (sourceOrderId, targetOrderId) => { await barService.mergeBarOrders(sourceOrderId, targetOrderId); await loadCasinoOrders(); }}
             onAppendItemsToTable={async (tableId, items) => {
               await barService.appendBarItemsToActiveTable(tableId, items.map((item) => ({
                 product_id: Number(item.source_module === 'RESTAURANT'
                   ? item.restaurant_product_id ?? item.product_id
                   : item.product_id || 0),
-                source_module: item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
+                source_module: (item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR') as 'BAR' | 'RESTAURANT',
                 nom: item.nom,
                 quantite: Number(item.quantite) || 1,
                 prix: Number(item.prix) || 0,
               })));
               await loadCasinoOrders();
             }}
-            onEncaisserCommande={async (id, payments: BarPaymentAllocation[]) => { await barService.recordBarOrderPayments(id, payments); await loadCasinoOrders(); }}
+            onEncaisserCommande={async (id, payments: BarPaymentAllocation[]) => {
+              if (id < 0) {
+                await restaurantService.processPayment({
+                  order_id: Math.abs(id),
+                  payments: payments.map((payment) => ({
+                    moyen_paiement: payment.moyen_paiement,
+                    montant: Number(payment.montant),
+                    credit_person: payment.credit_person,
+                  })),
+                });
+              } else {
+                await barService.recordBarOrderPayments(id, payments);
+              }
+              await loadCasinoOrders();
+              await loadCasinoOrderHistory();
+            }}
           />
+        )}
+        {view === 'history' && (
+          <section className="space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-primary">Historique des commandes</h2>
+                <p className="mt-1 text-xs text-muted">Commandes encaissées, clôturées ou annulées.</p>
+              </div>
+              <button type="button" onClick={() => void loadCasinoOrderHistory()} className="action secondary justify-center">
+                Actualiser
+              </button>
+            </div>
+            {casinoOrderHistory.length === 0 ? (
+              <p className="rounded-xl border border-base bg-surface-2 p-6 text-center text-sm text-muted">Aucune commande dans l’historique.</p>
+            ) : (
+              <div className="grid gap-3 lg:grid-cols-2">
+                {casinoOrderHistory
+                    .filter((order) => !table || Number(order.table) === Number(table))
+                  .map((order) => (
+                    <article key={order.id} className="rounded-xl border border-base bg-surface-2 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-primary">Commande #{order.id}</p>
+                          <p className="mt-1 text-xs text-muted">
+                            Table {order.table || '—'} · {order.client || 'Client anonyme'}
+                          </p>
+                        </div>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${order.statut === 'Annulée' ? 'bg-red-500/15 text-red-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                          {order.statut}
+                        </span>
+                      </div>
+                      {order.items.length > 0 && (
+                        <div className="mt-3 space-y-1 border-t border-base pt-3">
+                          {order.items.map((item, index) => (
+                            <div key={`${order.id}-${item.id ?? index}`} className="flex items-center justify-between gap-3 text-sm">
+                              <span className="text-secondary">
+                                {item.quantite} × {item.nom}
+                                {item.source_module === 'RESTAURANT' && <span className="ml-1 text-xs text-orange-300">(Restaurant)</span>}
+                              </span>
+                              <span className="shrink-0 font-semibold text-accent">{casinoCurrency.format(Number(item.prix) * Number(item.quantite))}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-3 flex items-center justify-between border-t border-base pt-3 text-sm">
+                        <span className="text-muted">
+                          {order.paid_at || order.cloture_at || order.created_at
+                            ? new Date(order.paid_at || order.cloture_at || order.created_at || '').toLocaleString('fr-FR')
+                            : 'Date inconnue'}
+                        </span>
+                        <strong className="text-accent">{casinoCurrency.format(order.total)}</strong>
+                      </div>
+                    </article>
+                  ))}
+              </div>
+            )}
+          </section>
         )}
         {view === 'final' && <FinalCalculationSheet players={players} selectedPlayerId={selectedFinalPlayerId} calculationRevision={calculationRevision} values={{ ...(finalsByPlayer[String(selectedFinalPlayerId)] || {}), totalEspecesCaisseManual: finalsByPlayer._global?.totalEspecesCaisseManual ?? finalsByPlayer[String(selectedFinalPlayerId)]?.totalEspecesCaisseManual, signature: finalsByPlayer._global?.signature || finalsByPlayer[String(selectedFinalPlayerId)]?.signature || '' }} withdrawnTotal={withdrawnTotal} depositResults={depositResults} creditResults={creditResults} saveState={saveState} onPlayerChange={setSelectedFinalPlayerId} onUpdate={updateFinalCalculationValue} onSave={saveFinalCalculation} showIdentityVerifications={showIdentityVerifications} identityVerifications={identityVerifications} />}
         {view === 'management' && <IdentityVerificationsManagement verifications={Object.entries(identityVerifications).map(([ficheId, v]) => ({ ...v, fiche_id: Number(ficheId) }))} onUpdate={(updated) => { const map: Record<number, any> = {}; for (const v of updated) { map[v.fiche_id ?? 0] = v; } setIdentityVerifications(map); }} />}

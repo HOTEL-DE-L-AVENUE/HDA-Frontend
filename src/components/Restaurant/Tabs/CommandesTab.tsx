@@ -63,7 +63,8 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const [isMerging, setIsMerging] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const currentUser = AuthService.getCurrentUser();
-  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
+  const role = currentUser?.role?.toLowerCase();
+  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || role === 'croupier';
   const canMergeOrders = canEncaisser;
   const selectedMergeOrders = orders.filter((order) => mergeOrderIds.includes(Number(order.id)));
   const selectedTargetId = Number(mergeTargetOrderId);
@@ -95,13 +96,13 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     String(order.location_type || '').trim().toUpperCase() === 'CHAMBRE'
     || Number(order.hotel_reservation_id) > 0
     || Number(order.room_id) > 0;
-  const role = currentUser?.role?.toLowerCase();
   const canStartOrder = canStartRestaurantOrder(currentUser);
   const currentUserId = Number(currentUser?.id_admin ?? currentUser?.id);
   const canStartThisOrder = (order: Order) =>
     canStartOrder && (
       role === 'hotesse'
       || role === 'serveur'
+      || role === 'croupier'
       || (currentUserId > 0 && Number(order.created_by) === currentUserId)
     );
   const handleUpdateItemStatus = async (itemId: number, status: 'PRETE' | 'SERVIE') => {
@@ -123,13 +124,13 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       setUpdatingItemId(null);
     }
   };
-  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser);
+  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser) || role === 'croupier';
   const canDeleteCommande = isAdmin(currentUser);
   const canPrintOrderTicket = role !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isManager(currentUser) || canEncaisser;
   const canCancelOrder = (order: Order) => {
     if (['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut)) return false;
-    if (isAdmin(currentUser) || isManager(currentUser)) return true;
+    if (isAdmin(currentUser) || isManager(currentUser) || role === 'croupier') return true;
     return false;
   };
   const handleChangeOrderStatus = async (orderId: number, status: Order['statut']) => {
@@ -143,6 +144,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   };
   const getLocationLabel = (order: Order) => {
     const normalized = order.location_type?.trim().toUpperCase();
+    if (normalized?.startsWith('CASINO')) {
+      return order.location_type || 'Casino';
+    }
     if (normalized === 'POKER' || normalized === 'POKER GRATUIT' || normalized === 'POCKER' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER') return 'Poker gratuit';
     if (normalized === 'GRATUIT') return 'Gratuit';
     if (normalized === 'CHAMBRE') return 'Chambre';

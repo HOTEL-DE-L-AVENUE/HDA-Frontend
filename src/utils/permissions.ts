@@ -191,12 +191,12 @@ export function isCashier(userOrRole?: { role?: string } | string | null): boole
 
 export function canStartRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
-  return isAdmin(userOrRole) || ['manager', 'caisse', 'caissier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
+  return isAdmin(userOrRole) || ['manager', 'caisse', 'caissier', 'croupier', 'hotesse', 'serveur'].includes((role || '').toLowerCase());
 }
 
 export function canServeRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role;
-  return ['admin', 'manager', 'hotesse', 'serveur', 'caisse', 'caissier'].includes((role || '').toLowerCase());
+  return ['admin', 'manager', 'hotesse', 'serveur', 'caisse', 'caissier', 'croupier'].includes((role || '').toLowerCase());
 }
 
 export function isBarman(userOrRole?: { role?: string } | string | null): boolean {

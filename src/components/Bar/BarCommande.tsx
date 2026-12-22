@@ -177,14 +177,14 @@ export const BarCommandeView: React.FC<Props> = ({
 }) => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
-  const canPrintTicket = currentUser?.role?.toLowerCase() !== 'hotesse';
-  const canPrintInvoice = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
-  const userIsHostess = isHostess(currentUser);
-  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
-  const userIsCashier = isCashier(currentUser);
-  const canMergeOrders = userIsCashier || userIsAdmin;
-  const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
   const userIsCroupier = currentUser?.role?.toLowerCase() === 'croupier';
+  const canPrintTicket = currentUser?.role?.toLowerCase() !== 'hotesse';
+  const canPrintInvoice = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser) || userIsCroupier;
+  const userIsHostess = isHostess(currentUser);
+  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser) || userIsCroupier;
+  const userIsCashier = isCashier(currentUser);
+  const canMergeOrders = userIsCashier || userIsAdmin || userIsCroupier;
+  const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
   const isOrderOwnerRole = userIsHostess;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || userIsCroupier || isBarman(currentUser) || userIsHostess || userIsCashier;
   const handleUpdateItemStatus = async (itemId: number, statut: 'PRETE' | 'SERVIE') => {
@@ -210,7 +210,7 @@ export const BarCommandeView: React.FC<Props> = ({
       setUpdatingItemId(null);
     }
   };
-  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser);
+  const canUpdateItemStatus = isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser) || userIsCroupier;
   const canCreateCommande = isAdmin(currentUser) || isBarman(currentUser) || userIsHostess || isManager(currentUser) || userIsCashier || userIsReceptionist || userIsCroupier;
   const canModifyCommande = canCreateCommande;
   const canDeleteCommande = isAdmin(currentUser);
@@ -219,7 +219,7 @@ export const BarCommandeView: React.FC<Props> = ({
     const hasActivePayments = Number(commande.montant_paye || 0) > 0
       || (commande.payments || []).some((payment) => Number(payment.montant) > 0 && !payment.is_reversed && !payment.reversal_of_payment_id);
     if (hasActivePayments || ['Encaissée', 'Annulée'].includes(commande.statut)) return false;
-    if (role === 'admin' || role === 'manager') return true;
+    if (role === 'admin' || role === 'manager' || role === 'croupier') return true;
     return false;
   };
   const canDeleteOrder = (commande: BarCommande) =>
@@ -239,7 +239,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const canAccessActiveOrder = (order: Pick<BarCommande, 'created_by'>) => (
     isOrderOwnerRole
       ? ownsOrder(order)
-      : ['admin', 'manager', 'caisse', 'caissier', 'barman', 'water'].includes(currentUserRole)
+      : ['admin', 'manager', 'caisse', 'caissier', 'croupier', 'barman', 'water'].includes(currentUserRole)
   );
   const [localCommandes, setLocalCommandes] = useState<BarCommande[]>(commandes);
 
@@ -1383,6 +1383,10 @@ export const BarCommandeView: React.FC<Props> = ({
   };
 
   const getOrderSpecialType = (commande: BarCommande) => {
+    const observation = String(commande.observation || '').trim().toUpperCase();
+    if (observation.startsWith('CASINO')) {
+      return observation.replace(/^CASINO\s*-?\s*/i, 'Casino · ').replace(/\bTABLE\b/i, 'Table');
+    }
     const specialLabels: Record<string, string> = {
       POCKER: 'Pocker',
       'POCKER GRATUIT': 'Pocker',
@@ -1547,7 +1551,7 @@ export const BarCommandeView: React.FC<Props> = ({
       render: (commande: BarCommande) => {
         const isUpdating = updatingId === commande.id;
         const isOnOccupiedTable = Number(commande.table) > 0 && !['Encaissée', 'Annulée'].includes(commande.statut);
-        const canManageOccupiedTable = userIsAdmin || userIsCashier || !isOnOccupiedTable || ownsOrder(commande);
+        const canManageOccupiedTable = userIsAdmin || userIsCashier || userIsCroupier || !isOnOccupiedTable || ownsOrder(commande);
         return (
           <>
             {canManageOccupiedTable && canModifyCommande && ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut) && (
@@ -1572,7 +1576,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 aria-label={`Changer l'emplacement de la commande ${commande.id}`}
               />
             )}
-            {canStartOrder && (userIsAdmin || userIsCashier || isManager(currentUser) || userIsHostess || ownsOrder(commande)) && commande.statut === 'En attente' && (
+            {canStartOrder && (userIsAdmin || userIsCashier || isManager(currentUser) || userIsHostess || userIsCroupier || ownsOrder(commande)) && commande.statut === 'En attente' && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -2279,7 +2283,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 {canUpdateItemStatus && detailsOrder && ['EN PREPARATION', 'PRETE'].includes(detailsOrder.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()) && item.statut_traitement !== 'SERVIE' && item.id && (
                   <div className="mt-2 flex flex-wrap justify-end gap-1">
                     {item.statut_traitement !== 'PRETE'
-                      ? (!item.requires_preparation || isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser)) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
+                      ? (!item.requires_preparation || isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser) || userIsCroupier) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>
                       : <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'SERVIE')} disabled={updatingItemId !== null}>Servir</Button>}
                   </div>
                 )}
