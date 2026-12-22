@@ -1275,8 +1275,12 @@ const StockDeleteModal: React.FC<{ item: StockOverviewItem | null; onClose: () =
   const remove = async () => {
     setDeleting(true);
     try {
-      await stockService.deleteOverviewItem(item.cle);
-      toast.success(`« ${item.nom} » supprimé du stock`);
+      const result = await stockService.deleteOverviewItem(item.cle);
+      if (result && typeof result === 'object' && 'archived' in result && (result as any).archived) {
+        toast.success(`« ${item.nom} » archivé : historique conservé`);
+      } else {
+        toast.success(`« ${item.nom} » supprimé du stock`);
+      }
       onDeleted();
     } catch (err) {
       toast.error(apiError(err, 'Erreur lors de la suppression'));
