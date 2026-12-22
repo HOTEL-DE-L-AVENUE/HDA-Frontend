@@ -40,6 +40,7 @@ import AuthService from '../services/authService';
 import { clientService } from '../services/client.service';
 import { getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
 import { onRealtimeChange } from '../services/realtime.service';
+import { useSearchParams } from 'react-router-dom';
 
 const RESTAURANT_TABLE_COUNT = 16;
 const ACTIVE_RESTAURANT_ORDER_STATUSES = new Set(['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE']);
@@ -110,6 +111,7 @@ const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaura
 };
 
 export const RestaurantPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { state, dispatch } = useHDA();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
@@ -381,6 +383,27 @@ export const RestaurantPage: React.FC = () => {
     setOrderLocationRefreshFailed(false);
     setShowOrderLocationModal(true);
     void refreshOrderLocations();
+  };
+
+  useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    const requestedAction = searchParams.get('action');
+    if (requestedTab) setActiveTab(requestedTab);
+    if (requestedAction === 'new') {
+      setActiveTab('commandes');
+      handleNewOrder();
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('action');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const handleSetActiveTab = (tab: string) => {
+    setActiveTab(tab);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', tab);
+    nextParams.delete('action');
+    setSearchParams(nextParams, { replace: true });
   };
 
   const handleCreateRestaurantTable = async (event: React.FormEvent) => {
@@ -669,6 +692,12 @@ export const RestaurantPage: React.FC = () => {
     await Promise.all([fetchOrders(), fetchTables()]);
   };
 
+  const handleMergeRestaurantOrders = async (sourceOrderId: number, targetOrderId: number) => {
+    const response = await restaurantService.mergeOrders(sourceOrderId, targetOrderId);
+    if (!response.success) throw new Error(response.message || 'La fusion des commandes a échoué.');
+    await Promise.all([fetchOrders(), fetchTables()]);
+  };
+
   const handleUpdateOrderStatus = async (orderId: number | string, status: Order['statut']) => {
     const numericId = Number(orderId);
     try {
@@ -684,7 +713,7 @@ export const RestaurantPage: React.FC = () => {
     }
   };
 
-  const handlePayment = async (orderId: number | string, payments: RestaurantPaymentAllocation[]) => {
+  const handlePayment = async (orderId: number | string, payments: RestaurantPaymentAllocation[], discountPercent?: number) => {
     const numericId = Number(orderId);
     const order = orders.find(o => Number(o.id) === numericId);
     if (!order) {
@@ -696,6 +725,16 @@ export const RestaurantPage: React.FC = () => {
     ordersRequestVersion.current += 1;
 
     const montantEncaisse = payments.reduce((sum, payment) => sum + Number(payment.montant), 0);
+    const receiptClientName = [order.client_prenom, order.client_nom].filter(Boolean).join(' ').trim();
+    const receiptCreatorName = [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
+    const receiptSpecialPerson = order.special_person_name?.trim();
+    const receiptContact = receiptClientName && receiptClientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
+      ? { client: receiptClientName, clientLabel: 'Client' }
+      : receiptSpecialPerson
+        ? { client: receiptSpecialPerson, clientLabel: 'Bénéficiaire' }
+        : receiptCreatorName
+          ? { client: receiptCreatorName, clientLabel: 'Saisie par' }
+          : { client: 'Client anonyme', clientLabel: 'Client' };
 
     // La commande ne doit passer en PAYEE qu'après confirmation de l'API.
     try {
@@ -703,6 +742,7 @@ export const RestaurantPage: React.FC = () => {
         order_id: numericId,
         payments,
         client_id: order?.client_id || undefined,
+        remise_globale_pourcentage: discountPercent,
       });
       if (!res?.success) throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
     } catch (err) {
@@ -733,7 +773,7 @@ export const RestaurantPage: React.FC = () => {
     printOrderReceipt({
       module: 'RESTAURANT',
       orderId: numericId,
-      client: [order.client_prenom, order.client_nom].filter(Boolean).join(' ') || 'Client anonyme',
+      ...receiptContact,
       table: order.table?.numero || order.table_numero
         ? `${getRestaurantTableLabel(order.table?.numero || order.table_numero || '')}${isVipRestaurantTable(order.table?.numero || order.table_numero || '') ? ' · VIP' : ''}`
         : order.location_type || (order.table_id ? `Table ${order.table_id}` : '—'),
@@ -747,6 +787,7 @@ export const RestaurantPage: React.FC = () => {
         unitPrice: Number(item.prix_unitaire) || 0,
       })),
       total: montantEncaisse,
+      discountPercent: Number(discountPercent ?? order.remise_globale_pourcentage ?? 0),
     }, printWindow);
     await Promise.all([fetchOrders(), fetchTables()]);
 
@@ -837,17 +878,23 @@ export const RestaurantPage: React.FC = () => {
         const client = clients.find((candidate) => candidate.id === order.client_id);
         const clientName = client ? `${client.nom || ''} ${client.prenom || ''}`.trim() : `${order.client_nom || ''} ${order.client_prenom || ''}`.trim();
         const creatorName = `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim();
+        const specialPersonName = order.special_person_name?.trim();
         const isPokerGratuit = ['POKER GRATUIT', 'POCKER GRATUIT', 'GRATUIT POCKER', 'POKER', 'POCKER'].includes(String(order.location_type || '').trim().toUpperCase());
-        const displayClientName = isPokerGratuit
-          ? 'Poker gratuit'
-          : clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
-            ? clientName
-            : order.special_person_name?.trim() || creatorName || 'Client anonyme';
+        const hasNamedClient = clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme';
+        const printContact = isPokerGratuit
+          ? { client: 'Poker gratuit', clientLabel: 'Activité' }
+          : hasNamedClient
+            ? { client: clientName, clientLabel: 'Client' }
+            : specialPersonName
+              ? { client: specialPersonName, clientLabel: 'Bénéficiaire' }
+              : creatorName
+                ? { client: creatorName, clientLabel: 'Saisie par' }
+                : { client: 'Client anonyme', clientLabel: 'Client' };
         printOrderInvoice({
           module: 'RESTAURANT',
           orderId: numericId,
           status: order.statut || 'EN_ATTENTE',
-          client: displayClientName,
+          ...printContact,
           table: isPokerGratuit ? 'Poker gratuit' : order.table_numero || order.table?.numero || order.location_type || order.table_id || '—',
           date: order.created_at,
           notes: order.notes,
@@ -858,6 +905,7 @@ export const RestaurantPage: React.FC = () => {
             unitPrice: Number(item.prix_unitaire) || 0,
           })),
           total,
+          discountPercent: Number(order.remise_globale_pourcentage || 0),
         }, printWindow);
       } catch (err) {
         printWindow.close();
@@ -1036,7 +1084,7 @@ export const RestaurantPage: React.FC = () => {
       )}
 
       {/* Onglets */}
-      <RestaurantTabs activeTab={activeTab} setActiveTab={setActiveTab} />
+      <RestaurantTabs activeTab={activeTab} setActiveTab={handleSetActiveTab} />
 
       {/* Contenu des onglets */}
       <div className="w-full">
@@ -1068,6 +1116,7 @@ export const RestaurantPage: React.FC = () => {
               setShowOrderModal(true);
             }}
             onMoveOrder={handleMoveOrder}
+            onMergeOrders={handleMergeRestaurantOrders}
           />
         )}
         {activeTab === 'menu' && (
@@ -1101,7 +1150,7 @@ export const RestaurantPage: React.FC = () => {
             onInvoice={handlePrintInvoice}
           />
         )}
-        {activeTab === 'historique' && <HistoryTab orders={orders} />}
+        {(userIsAdmin || userIsCashier || userIsServer) && activeTab === 'historique' && <HistoryTab orders={orders} />}
         {userIsAdmin && activeTab === 'inventaire' && <InventaireTab />}
         {activeTab === 'rapports' && <RestaurantReports orders={orders} stock={restaurantStock} />}
         {activeTab === 'rapport-vente' && (

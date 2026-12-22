@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Badge, Button, DataTable, Modal, Select } from '../../UI';
 import { formatCurrency, formatDate } from '../../../utils/data';
-import { Plus, Trash2, XCircle, Pencil, CheckCircle2, MapPin, Printer, ChefHat, DollarSign } from 'lucide-react';
+import { Plus, Trash2, XCircle, Pencil, CheckCircle2, MapPin, Printer, ChefHat, DollarSign, GitMerge } from 'lucide-react';
 import type { Order } from '../types';
 import type { TableRestaurant } from '../../../types/restaurant';
 import AuthService from '../../../services/authService';
@@ -26,13 +26,14 @@ interface CommandesTabProps {
   products: any[];
   onUpdateStatus: (orderId: number, status: Order['statut']) => void;
   onUpdateItemStatus: (itemId: number, status: 'PRETE' | 'SERVIE') => Promise<void>;
-  onPayment: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
+  onPayment: (orderId: number, payments: RestaurantPaymentAllocation[], discountPercent?: number) => void | Promise<void>;
   onPrintInvoice: (orderId: number) => void;
   onCancel: (orderId: number) => void;
   onDelete: (orderId: number) => void;
   onNewOrder: () => void;
   onEditOrder: (order: Order) => void;
   onMoveOrder: (order: Order, tableId: number, locationType?: string) => void | Promise<void>;
+  onMergeOrders: (sourceOrderId: number, targetOrderId: number) => Promise<void>;
 }
 
 export const CommandesTab: React.FC<CommandesTabProps> = ({
@@ -47,7 +48,8 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   onDelete,
   onNewOrder,
   onEditOrder,
-  onMoveOrder
+  onMoveOrder,
+  onMergeOrders
 }) => {
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [detailsOrder, setDetailsOrder] = useState<Order | null>(null);
@@ -55,8 +57,40 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const [statusError, setStatusError] = useState<string | null>(null);
   const [tableFilter, setTableFilter] = useState('');
   const [movingOrder, setMovingOrder] = useState<Order | null>(null);
+  const [mergeOrderIds, setMergeOrderIds] = useState<number[]>([]);
+  const [mergeTargetOrderId, setMergeTargetOrderId] = useState('');
+  const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
+  const [isMerging, setIsMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const currentUser = AuthService.getCurrentUser();
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
+  const canMergeOrders = canEncaisser;
+  const selectedMergeOrders = orders.filter((order) => mergeOrderIds.includes(Number(order.id)));
+  const selectedTargetId = Number(mergeTargetOrderId);
+  const selectedSourceOrder = selectedMergeOrders.find((order) => Number(order.id) !== selectedTargetId);
+  const handleToggleMergeOrder = (orderId: number) => {
+    const next = mergeOrderIds.includes(orderId)
+      ? mergeOrderIds.filter((id) => id !== orderId)
+      : mergeOrderIds.length < 2 ? [...mergeOrderIds, orderId] : mergeOrderIds;
+    setMergeOrderIds(next);
+    if (next.length === 2) setMergeTargetOrderId(String(next[1]));
+    setMergeError(null);
+  };
+  const handleConfirmMerge = async () => {
+    if (!selectedSourceOrder || !selectedTargetId || isMerging) return;
+    setIsMerging(true);
+    setMergeError(null);
+    try {
+      await onMergeOrders(Number(selectedSourceOrder.id), selectedTargetId);
+      setIsMergeModalOpen(false);
+      setMergeOrderIds([]);
+      setMergeTargetOrderId('');
+    } catch (error) {
+      setMergeError(error instanceof Error ? error.message : 'La fusion des commandes a échoué.');
+    } finally {
+      setIsMerging(false);
+    }
+  };
   const isChambreOrder = (order: Order) =>
     String(order.location_type || '').trim().toUpperCase() === 'CHAMBRE'
     || Number(order.hotel_reservation_id) > 0
@@ -114,11 +148,26 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
       : order.table_id || 'N/A';
   };
   const handlePrintOrder = (order: Order) => {
+    const clientName = `${order.client_prenom || ''} ${order.client_nom || ''}`.trim();
+    const creatorName = `${order.creator_prenom || ''} ${order.creator_nom || ''}`.trim();
+    const specialPersonName = order.special_person_name?.trim();
+    const isPokerOrder = ['POKER', 'POKER GRATUIT', 'POCKER', 'POCKER GRATUIT', 'GRATUIT POCKER']
+      .includes(String(order.location_type || '').trim().toUpperCase());
+    const hasNamedClient = clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme';
+    const printContact = isPokerOrder
+      ? { client: 'Poker gratuit', clientLabel: 'Activité' }
+      : hasNamedClient
+        ? { client: clientName, clientLabel: 'Client' }
+        : specialPersonName
+          ? { client: specialPersonName, clientLabel: 'Bénéficiaire' }
+          : creatorName
+            ? { client: creatorName, clientLabel: 'Saisie par' }
+            : { client: 'Client anonyme', clientLabel: 'Client' };
     printOrderTicket({
       module: 'RESTAURANT',
       orderId: order.id,
       status: order.statut,
-      client: [order.client_prenom, order.client_nom].filter(Boolean).join(' '),
+      ...printContact,
       table: getLocationLabel(order),
       date: order.created_at,
       notes: order.notes,
@@ -128,9 +177,15 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         unitPrice: Number(item.prix_unitaire) || 0,
       })),
       total: Number(order.montant_total) || 0,
+      discountPercent: Number(order.remise_globale_pourcentage || 0),
     });
   };
   const columns = [
+    { key: 'merge', label: '', render: (order: Order) => (
+      canMergeOrders && Number(order.table_id) > 0 && ['EN_ATTENTE', 'EN_COURS', 'PRETE', 'SERVIE'].includes(order.statut)
+        ? <input type="checkbox" checked={mergeOrderIds.includes(Number(order.id))} onChange={() => handleToggleMergeOrder(Number(order.id))} aria-label={`Sélectionner la commande ${order.id} pour fusion`} />
+        : null
+    )},
     { key: 'table', label: 'Table', render: (order: Order) => {
       const locationLabel = getLocationLabel(order);
       const isSpecialLocation = ['Gratuit', 'Poker gratuit', 'Chambre'].includes(String(locationLabel));
@@ -242,16 +297,44 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   });
 
   const data = sortedOrders.map(order => ({ ...order, id: String(order.id) }));
+  const detailSubtotal = detailsOrder?.items?.reduce(
+    (sum, item) => sum + Number(item.prix_unitaire || 0) * Number(item.quantite || 0),
+    0
+  ) || 0;
+  const detailDiscountAmount = Math.max(0, detailSubtotal - Number(detailsOrder?.montant_total || 0));
+  const detailCollectedAmount = Number(detailsOrder?.montant_paye
+    ?? detailsOrder?.payments?.reduce((sum, payment) => sum + Number(payment.montant || 0), 0)
+    ?? 0);
+  const detailBalance = Number(detailsOrder?.solde_restant
+    ?? Math.max(0, Number(detailsOrder?.montant_total || 0) - detailCollectedAmount));
 
   return (
     <div className="rounded-2xl overflow-hidden w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-3 sm:px-6 py-3 sm:py-4 border-b" style={{ borderColor: 'var(--color-border)' }}>
-        <h3 className="text-primary font-semibold text-sm sm:text-base flex items-center gap-2">
+      <div className="flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4" style={{ borderColor: 'var(--color-border)' }}>
+        <h3 className="flex shrink-0 items-center gap-2 text-sm font-semibold text-primary sm:text-base">
           Commandes
         </h3>
-        <Button icon={<Plus size={16} />} onClick={onNewOrder} className="w-full sm:w-auto text-sm">
-          Nouvelle commande
-        </Button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          {canMergeOrders && (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<GitMerge size={16} />}
+              disabled={mergeOrderIds.length !== 2}
+              onClick={() => {
+                setMergeError(null);
+                if (!mergeOrderIds.includes(selectedTargetId)) setMergeTargetOrderId(String(mergeOrderIds[1]));
+                setIsMergeModalOpen(true);
+              }}
+              className="w-full justify-center text-sm sm:w-auto"
+            >
+              Fusionner les tables ({mergeOrderIds.length}/2)
+            </Button>
+          )}
+          <Button icon={<Plus size={16} />} onClick={onNewOrder} className="w-full justify-center text-sm sm:w-auto">
+            Nouvelle commande
+          </Button>
+        </div>
       </div>
       {statusError && <p role="alert" className="mx-3 mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400 sm:mx-6">{statusError}</p>}
       <div className="px-3 sm:px-6 py-3">
@@ -270,6 +353,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
 
       <Modal isOpen={detailsOrder !== null} onClose={() => setDetailsOrder(null)} title={`Commande #${detailsOrder?.id ?? ''} · Détail des articles`} size="md">
         <div className="space-y-3">
+          {detailsOrder?.created_at && <p className="text-xs text-muted">Commande créée : {formatDate(detailsOrder.created_at)}</p>}
           {detailsOrder?.items?.length ? detailsOrder.items.map((item, index) => {
             const name = item.product_nom || item.product?.nom || products.find((product) => product.id === item.product_id)?.nom || `Article #${item.product_id}`;
             return (
@@ -285,6 +369,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                 <div className="shrink-0 text-right">
                   <p className="text-sm text-secondary">× {item.quantite}{item.unite_consommation || item.product_unite || item.product?.unite ? ` ${item.unite_consommation || item.product_unite || item.product?.unite}` : ''}</p>
                   <p className="font-semibold text-primary">{formatCurrency(Number(item.prix_unitaire) * Number(item.quantite))}</p>
+                  {Number(item.remise_pourcentage) > 0 && <p className="text-[11px] text-emerald-500">Remise {item.remise_pourcentage}%</p>}
                   {canUpdateItemStatus && detailsOrder && ['EN_COURS', 'PRETE'].includes(detailsOrder.statut) && item.statut_service !== 'SERVIE' && (
                     <div className="mt-2 flex flex-wrap justify-end gap-1">
                       {item.statut_cuisine !== 'PRETE'
@@ -306,7 +391,20 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               </Button>
             </div>
           )}
-          {detailsOrder && <div className="flex justify-between border-t border-base pt-3 font-semibold text-primary"><span>Total</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>}
+          {detailsOrder && (
+            <div className="space-y-1 rounded-lg border border-base bg-surface-2 p-3 text-sm">
+              <div className="flex justify-between gap-3 text-secondary"><span>Sous-total avant remise</span><span>{formatCurrency(detailSubtotal)}</span></div>
+              {Number(detailsOrder.remise_globale_pourcentage) > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-500">
+                  <span>Remise globale ({detailsOrder.remise_globale_pourcentage} %)</span>
+                  <span>− {formatCurrency(detailDiscountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 border-t border-base pt-2 font-semibold text-primary"><span>Total net de la vente</span><span>{formatCurrency(detailsOrder.montant_total)}</span></div>
+              <div className="flex justify-between gap-3 text-secondary"><span>Montant encaissé (CA)</span><span>{formatCurrency(detailCollectedAmount)}</span></div>
+              {detailBalance > 0 && <div className="flex justify-between gap-3 text-secondary"><span>Reste à encaisser</span><span>{formatCurrency(detailBalance)}</span></div>}
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -325,6 +423,28 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               {location === 'POCKER GRATUIT' ? 'Poker gratuit' : location[0] + location.slice(1).toLowerCase()}
             </Button>
           ))}
+        </div>
+      </Modal>
+      <Modal isOpen={isMergeModalOpen} onClose={() => { if (!isMerging) setIsMergeModalOpen(false); }} title="Fusionner deux tables" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-secondary">
+            Les articles et le suivi de préparation de la commande source seront transférés vers la commande conservée. Les commandes ayant déjà reçu un paiement ne peuvent pas être fusionnées.
+          </p>
+          <Select
+            label="Conserver la commande sur cette table"
+            value={mergeTargetOrderId}
+            onChange={(event) => setMergeTargetOrderId(event.target.value)}
+            options={selectedMergeOrders.map((order) => ({
+              value: String(order.id),
+              label: `Commande #${order.id} · ${getLocationLabel(order)}`,
+            }))}
+          />
+          {selectedSourceOrder && <p className="text-xs text-muted">Commande transférée : #{selectedSourceOrder.id} · {getLocationLabel(selectedSourceOrder)}</p>}
+          {mergeError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{mergeError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={isMerging} onClick={() => setIsMergeModalOpen(false)}>Annuler</Button>
+            <Button type="button" disabled={isMerging || !selectedSourceOrder || !selectedTargetId} onClick={() => void handleConfirmMerge()}>{isMerging ? 'Fusion...' : 'Confirmer la fusion'}</Button>
+          </div>
         </div>
       </Modal>
 

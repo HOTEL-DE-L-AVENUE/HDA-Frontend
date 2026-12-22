@@ -23,10 +23,10 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
   const currentUser = AuthService.getCurrentUser();
   const role = currentUser?.role?.toLowerCase();
   const roleFilteredTabs = filterTabsByRole(TABS, currentUser?.role);
-  const extraRestaurantTabs = role === 'manager'
-    ? ['historique']
-    : ['caisse', 'caissier'].includes(role || '')
-      ? ['historique', 'rapports', 'rapport-vente']
+  const extraRestaurantTabs = ['caisse', 'caissier'].includes(role || '')
+    ? ['historique', 'rapports', 'rapport-vente']
+    : ['serveur', 'hotesse'].includes(role || '')
+      ? ['historique']
       : [];
   const visibleTabs = TABS.filter((tab) => (
     roleFilteredTabs.some((visibleTab) => visibleTab.id === tab.id)

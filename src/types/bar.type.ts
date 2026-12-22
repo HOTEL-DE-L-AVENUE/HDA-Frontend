@@ -74,6 +74,7 @@ export interface BestSeller {
 export interface BarCommandeItem {
   id?: number;
   product_id?: number;
+  source_product_id?: number;
   source_module?: 'BAR' | 'RESTAURANT';
   nom: string;
   quantite: number;
@@ -82,6 +83,7 @@ export interface BarCommandeItem {
   prix: number;
   categorie?: string;
   prix_catalogue?: number;
+  remise_pourcentage?: number;
   offert?: boolean;
   tarif_accompagnement_manuel?: boolean;
   is_addition?: boolean;
@@ -104,6 +106,7 @@ export interface BarCommande {
   observation?: string;
   statut: 'En attente' | 'En préparation' | 'Prête' | 'Servie' | 'Encaissée' | 'Annulée';
   total: number;
+  remise_globale_pourcentage?: number;
   montant_paye?: number;
   solde_restant?: number;
   payments?: BarOrderPayment[];

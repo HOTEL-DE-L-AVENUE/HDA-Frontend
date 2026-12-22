@@ -237,7 +237,7 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
   if (role === 'cuisine') return [];
 
   if (role === 'serveur' || role === 'hotesse') {
-    return tabs.filter(t => t.id === 'commandes' || t.id === 'menu' || t.id === 'bar');
+    return tabs.filter(t => t.id === 'commandes' || t.id === 'menu' || t.id === 'bar' || t.id === 'historique');
   }
 
   if (role === 'receptioniste') {
@@ -260,12 +260,10 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
 
   // Le caissier consulte les chiffres et l'onglet de caisse pour encaisser.
   if (role === 'caisse' || role === 'caissier') {
-    return tabs.filter(t => ['caisse', 'commandes', 'menu'].includes(t.id) || t.id.includes('caisse'));
+    return tabs.filter(t => ['caisse', 'commandes', 'menu', 'historique'].includes(t.id) || t.id.includes('caisse'));
   }
 
-  // Les historiques Bar sont accessibles à l'admin et au manager.
-  const canViewBarHistory = role === 'manager';
-  const visibleTabs = tabs.filter(t => canViewBarHistory || (t.id !== 'historique' && t.id !== 'historique-produits' && t.id !== 'inventory'));
+  const visibleTabs = tabs.filter(t => t.id !== 'historique' && t.id !== 'historique-produits' && t.id !== 'inventory');
 
   // 2. Barman : UNIQUEMENT l'onglet commandes
   if (role === 'water' || role === 'barman') {

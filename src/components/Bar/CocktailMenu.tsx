@@ -628,7 +628,7 @@ export const CocktailMenu: React.FC<Props> = ({
 
       {filteredCocktails.length === 0 ? (
         <div className="rounded-xl border border-base bg-surface py-12 text-center text-sm text-slate-500 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          Aucune boisson trouvÃ©e.
+          Aucune boisson trouvée.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-md lg:grid-cols-[160px_minmax(0,1fr)]">

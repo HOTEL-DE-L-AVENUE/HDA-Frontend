@@ -41,6 +41,8 @@ export interface OrderItem {
   product_id: number;
   quantite: number;
   prix_unitaire: number;
+  prix_catalogue?: number;
+  remise_pourcentage?: number;
   product_nom?: string;
   product_code?: string;
   product_unite?: string;
@@ -58,6 +60,7 @@ export interface Order {
   table_id?: number | null;
   source_module: string;
   montant_total: number;
+  remise_globale_pourcentage?: number;
   montant_paye?: number;
   solde_restant?: number;
   statut: string;
@@ -120,6 +123,11 @@ export interface RestaurantHistoryPayment {
   reversal_of_payment_id?: number | null;
   correction_of_payment_id?: number | null;
   correction_reason?: string | null;
+  created_by?: number | null;
+  creator_nom?: string | null;
+  creator_prenom?: string | null;
+  cashier_nom?: string | null;
+  cashier_prenom?: string | null;
   is_reversed?: boolean;
   can_correct?: boolean;
   items: Array<{

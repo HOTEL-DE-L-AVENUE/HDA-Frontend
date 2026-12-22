@@ -35,6 +35,8 @@ export const THERMAL_BASE_CSS = `
   .row > :last-child { white-space: nowrap; text-align: right; }
   .line { border-bottom: 1px dashed #000; }
   .sub { font-size: 10px; padding-left: 6px; }
+  .payment-details { margin-top: 4px; }
+  .payment-line { margin-top: 2px; overflow-wrap: anywhere; }
   .total { border-top: 1px solid #000; margin-top: 5px; padding-top: 4px; font-weight: bold; font-size: 14px; }
   .box { border: 1px solid #000; margin-top: 5px; padding: 4px; font-weight: bold; font-size: 14px; }
   .signature { display: block; max-width: 60mm; max-height: 22mm; margin: 2px auto; object-fit: contain; }
@@ -48,6 +50,7 @@ export interface ThermalOrderReceipt {
   module: 'BAR' | 'RESTAURANT';
   orderId: number | string;
   client: string;
+  clientLabel?: string;
   table?: string | number | null;
   date?: string | Date | null;
   cashier: string;
@@ -59,12 +62,14 @@ export interface ThermalOrderReceipt {
     unitPrice: number;
   }>;
   total: number;
+  discountPercent?: number;
 }
 
 export interface ThermalOrderInvoice {
   module: 'BAR' | 'RESTAURANT';
   orderId: number | string;
   client: string;
+  clientLabel?: string;
   status: string;
   table?: string | number | null;
   date?: string | Date | null;
@@ -76,6 +81,8 @@ export interface ThermalOrderInvoice {
     unitPrice: number;
   }>;
   total: number;
+  discountPercent?: number;
+  subtotal?: number;
 }
 
 export interface ThermalOrderTicket extends Omit<ThermalOrderInvoice, 'paymentMethod'> {}
@@ -124,6 +131,11 @@ const formatMGA = (amount: number) =>
 const renderOrderDetail = (order: ThermalOrderTicket) => {
   const status = getOrderStatusLabel(order.status);
   const amountDue = getAmountDue(order.status, order.total);
+  const subtotal = Number(order.subtotal ?? order.items.reduce(
+    (sum, item) => sum + (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0),
+    0
+  ));
+  const discountAmount = Math.max(0, subtotal - Number(order.total || 0));
   const orderDate = order.date ? new Date(order.date).toLocaleString('fr-FR') : '—';
   const itemRows = order.items.map((item) => `
     <div class="line">
@@ -135,13 +147,18 @@ const renderOrderDetail = (order: ThermalOrderTicket) => {
     </div>`).join('');
   return `
     <p><strong>Statut :</strong> ${escapeHtml(status)}</p>
-    <p><strong>Client :</strong> ${escapeHtml(order.client || 'Client anonyme')}</p>
+    <p><strong>${escapeHtml(order.clientLabel || 'Client')} :</strong> ${escapeHtml(order.client || 'Client anonyme')}</p>
     <p><strong>Table / emplacement :</strong> ${escapeHtml(order.table ?? '—')}</p>
     <p><strong>Date :</strong> ${escapeHtml(orderDate)}</p>
     ${order.notes ? `<p><strong>Notes :</strong> ${escapeHtml(order.notes)}</p>` : ''}
     <div class="sep"></div>
     <h2>Articles</h2>
     ${itemRows || '<p class="center">Aucun article.</p>'}
+    <div class="row">
+      <strong>Sous-total avant remise</strong>
+      <span>${escapeHtml(formatMGA(subtotal))}</span>
+    </div>
+    ${Number(order.discountPercent) > 0 ? `<div class="row"><strong>Remise globale (${escapeHtml(order.discountPercent)} %)</strong><span>− ${escapeHtml(formatMGA(discountAmount))}</span></div>` : ''}
     <div class="row total">
       <span>TOTAL À PAYER</span>
       <span>${escapeHtml(formatMGA(amountDue))}</span>
@@ -161,8 +178,10 @@ export const printOrderTicket = (ticket: ThermalOrderTicket) => {
 
 const renderOrderReceipt = (receipt: ThermalOrderReceipt) => {
   const moduleLabel = receipt.module === 'BAR' ? 'Bar & Lounge' : 'Restaurant';
-  const paymentMethod = String(receipt.paymentMethod || '').trim().toUpperCase();
-  const paymentLabel = paymentMethodLabels[paymentMethod] || paymentMethod || 'Non renseigné';
+  const paymentMethod = String(receipt.paymentMethod || '').trim();
+  const paymentKey = paymentMethod.toUpperCase();
+  const paymentLabel = paymentMethodLabels[paymentKey] || paymentMethod || 'Non renseigné';
+  const paymentLines = paymentLabel.split(/\s*·\s*/).filter(Boolean);
   const receiptDate = receipt.date ? new Date(receipt.date).toLocaleString('fr-FR') : '—';
   const itemRows = receipt.items.map((item) => `
     <div class="row">
@@ -172,7 +191,7 @@ const renderOrderReceipt = (receipt: ThermalOrderReceipt) => {
   return `
     <section class="order-receipt">
     ${thermalHeader(`REÇU DE PAIEMENT — ${moduleLabel}`, [`Commande #${receipt.orderId}`])}
-    <p><strong>Client :</strong> ${escapeHtml(receipt.client || 'Client anonyme')}</p>
+    <p><strong>${escapeHtml(receipt.clientLabel || 'Client')} :</strong> ${escapeHtml(receipt.client || 'Client anonyme')}</p>
     <p><strong>Table / emplacement :</strong> ${escapeHtml(receipt.table ?? '—')}</p>
     <p><strong>Date :</strong> ${escapeHtml(receiptDate)}</p>
     <p><strong>Caissier :</strong> ${escapeHtml(receipt.cashier)}</p>
@@ -184,9 +203,10 @@ const renderOrderReceipt = (receipt: ThermalOrderReceipt) => {
       <span>TOTAL</span>
       <span>${escapeHtml(new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(receipt.total) || 0))} MGA</span>
     </div>
-    <div class="row">
-      <strong>Mode de paiement</strong>
-      <span>${escapeHtml(paymentLabel)}</span>
+    ${receipt.discountPercent !== undefined ? `<div class="row"><strong>Remise globale appliquée</strong><span>${escapeHtml(Number(receipt.discountPercent) || 0)} %</span></div>` : ''}
+    <div class="payment-details">
+      <strong>${paymentLines.length > 1 ? 'Modes de paiement' : 'Mode de paiement'}</strong>
+      ${paymentLines.map((line) => `<div class="payment-line">${escapeHtml(line)}</div>`).join('')}
     </div>
     </section>`;
 };

@@ -9,14 +9,16 @@ import { getRestaurantTableLabel, isVipRestaurantTable } from '../../../utils/re
 import { apiMessage } from '../../../lib/api';
 import { reservationService } from '../../../services/reservation.service';
 import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../../utils/accompanimentPricing';
+import { getOrderSubtotal } from '../../../utils/orderItemDiscount';
+import { isAdmin } from '../../../utils/permissions';
 import './OrderModal.css';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
 const PASTA_TYPES = ['Penne', 'Tagliatelle', 'Rigatoni', 'Spaghetti', 'Macaroni'];
 const PASTA_SAUCES = ['Fromage', 'Arrabbiata', 'Blanche', 'Citron', 'Moutarde au miel', 'Forestière', 'Pesto', 'Alfredo', 'Pomodoro', 'Carbonara', 'Crémeuse', 'Bolognaise'];
 const DISH_CATEGORIES_WITHOUT_STOCK = new Set(['accompagnements', 'desserts', 'duo del pasta', 'pizza', 'plat du jour', 'plats', 'tapas']);
-type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; categorie?: string; offert?: boolean; tarif_accompagnement_manuel?: boolean; cuisson?: string; unite_consommation?: string | null };
-type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; selectedLocation?: string };
+type SelectedItem = { product_id: number; source_module?: 'RESTAURANT' | 'BAR'; source_product_id?: number; nom: string; quantite: number; prix: number; prix_catalogue?: number; remise_pourcentage?: number; categorie?: string; offert?: boolean; tarif_accompagnement_manuel?: boolean; cuisson?: string; unite_consommation?: string | null };
+type OrderDraft = { table: string; client: string; nombrePersonnes: string; moyenPaiement: string; specialPersonName: string; notes: string; selectedItems: SelectedItem[]; remiseGlobalePourcentage: string; selectedLocation?: string };
 type IngredientStockDetail = {
   ingredient_id: number;
   nom: string;
@@ -91,6 +93,7 @@ function parseOrderDraft(serialized: string): OrderDraft | null {
       specialPersonName: String(value.specialPersonName || ''),
       notes: String(value.notes || ''),
       selectedItems: value.selectedItems,
+      remiseGlobalePourcentage: String(value.remiseGlobalePourcentage || '0'),
       selectedLocation: typeof value.selectedLocation === 'string' ? value.selectedLocation : undefined,
     };
   } catch {
@@ -102,7 +105,8 @@ function mapOrderItems(items: any[], products: Product[]): SelectedItem[] {
   return items.map((item: any) => {
     const isBarItem = item.source_module === 'BAR';
     const product = products.find((candidate) => candidate.id === Number(item.product_id));
-    const unitPrice = Number(item.prix_unitaire ?? item.prix ?? product?.prix_vente ?? 0);
+    const savedPrice = Number(item.prix_unitaire ?? item.prix ?? product?.prix_vente ?? 0);
+    const catalogPrice = Number(item.prix_catalogue ?? product?.prix_vente ?? savedPrice);
     const category = item.categorie || product?.category_nom || product?.category?.nom;
     return {
       product_id: isBarItem ? 0 : Number(item.product_id),
@@ -110,10 +114,11 @@ function mapOrderItems(items: any[], products: Product[]): SelectedItem[] {
       source_product_id: isBarItem ? Number(item.source_product_id) : undefined,
       nom: item.product_nom || item.product?.nom || product?.nom || item.nom || `Produit #${item.product_id}`,
       quantite: Number(item.quantite) || 1,
-      prix: unitPrice,
-      prix_catalogue: Number(item.prix_catalogue ?? product?.prix_vente ?? unitPrice),
+      prix: catalogPrice,
+      prix_catalogue: catalogPrice,
+      remise_pourcentage: 0,
       categorie: category,
-      offert: unitPrice === 0 && isAccompanimentCategory(category),
+      offert: savedPrice === 0 && isAccompanimentCategory(category),
       tarif_accompagnement_manuel: isAccompanimentCategory(category),
       cuisson: item.cuisson,
       unite_consommation: item.unite_consommation || product?.unite || null,
@@ -129,6 +134,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [client, setClient] = useState('');
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
   const [moyenPaiement, setMoyenPaiement] = useState('ESPECES');
+  const [remiseGlobalePourcentage, setRemiseGlobalePourcentage] = useState('0');
   const [specialPersonName, setSpecialPersonName] = useState('');
   const [chamberReservationOptions, setChamberReservationOptions] = useState<ChamberReservationOption[]>([]);
   const [selectedChamberReservation, setSelectedChamberReservation] = useState('');
@@ -164,6 +170,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     specialPersonName,
     notes,
     selectedItems,
+    remiseGlobalePourcentage,
     selectedLocation: draftLocation,
   });
   const persistDraft = (key: string | null, draft: OrderDraft) => {
@@ -206,6 +213,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setClient(restoredDraft?.client ?? String(orderToEdit?.client_id || orderToEdit?.client?.id || ''));
     setNombrePersonnes(restoredDraft?.nombrePersonnes ?? String(orderToEdit?.nombre_personnes || 1));
     setMoyenPaiement(restoredDraft?.moyenPaiement ?? orderToEdit?.moyen_paiement ?? orderToEdit?.moyen_paiement_prevu ?? 'ESPECES');
+    setRemiseGlobalePourcentage(restoredDraft?.remiseGlobalePourcentage ?? String(orderToEdit?.remise_globale_pourcentage || 0));
     setSpecialPersonName(restoredDraft?.specialPersonName ?? orderToEdit?.special_person_name ?? '');
     setSelectedChamberReservation('');
     setNotes(restoredDraft?.notes ?? orderToEdit?.notes ?? '');
@@ -218,6 +226,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       client: String(orderToEdit?.client_id || orderToEdit?.client?.id || ''),
       nombrePersonnes: String(orderToEdit?.nombre_personnes || 1),
       moyenPaiement: orderToEdit?.moyen_paiement || orderToEdit?.moyen_paiement_prevu || 'ESPECES',
+      remiseGlobalePourcentage: String(orderToEdit?.remise_globale_pourcentage || 0),
       specialPersonName: orderToEdit?.special_person_name || '',
       notes: orderToEdit?.notes || '',
       selectedItems: mapOrderItems(orderToEdit?.items || [], productsRef.current),
@@ -311,7 +320,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     const serializedDraft = JSON.stringify(draft);
     if (serializedDraft === draftBaselineRef.current) return;
     if (persistDraft(activeDraftKey, draft)) draftBaselineRef.current = serializedDraft;
-  }, [isOpen, orderToEdit, table, client, nombrePersonnes, moyenPaiement, specialPersonName, notes, selectedItems, selectedLocation, draftRestored]);
+  }, [isOpen, orderToEdit, table, client, nombrePersonnes, moyenPaiement, specialPersonName, notes, selectedItems, remiseGlobalePourcentage, selectedLocation, draftRestored]);
 
   const handleSelectLocation = (nextTable: string, nextLocation?: string) => {
     if (!orderToEdit) {
@@ -340,6 +349,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           client: '',
           nombrePersonnes: '1',
           moyenPaiement: 'ESPECES',
+          remiseGlobalePourcentage: '0',
           specialPersonName: '',
           notes: '',
           selectedItems: [],
@@ -351,6 +361,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         setClient(draftToRestore.client);
         setNombrePersonnes(draftToRestore.nombrePersonnes);
         setMoyenPaiement(draftToRestore.moyenPaiement);
+        setRemiseGlobalePourcentage(draftToRestore.remiseGlobalePourcentage);
         setSpecialPersonName(draftToRestore.specialPersonName);
         setNotes(draftToRestore.notes);
         setShowNotes(Boolean(draftToRestore.notes));
@@ -406,6 +417,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
     setClient('');
     setNombrePersonnes('1');
     setMoyenPaiement('ESPECES');
+    setRemiseGlobalePourcentage('0');
     setSpecialPersonName('');
     setNotes('');
     setShowNotes(false);
@@ -415,6 +427,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       client: '',
       nombrePersonnes: '1',
       moyenPaiement: 'ESPECES',
+      remiseGlobalePourcentage: '0',
       specialPersonName: '',
       notes: '',
       selectedItems: [],
@@ -469,11 +482,16 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
       : current.length < 2 ? [...current, sauce] : current
   ));
   const handleUpdateItemQuantity = (index: number, delta: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.flatMap((item, itemIndex) => { if (itemIndex !== index) return [item]; const quantity = item.quantite + delta; return quantity > 0 ? [{ ...item, quantite: quantity }] : []; })));
-  const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index ? { ...item, quantite: Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1 } : item)));
+  const handleSetItemQuantity = (index: number, value: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => {
+    if (itemIndex !== index) return item;
+    const quantity = Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
+    return { ...item, quantite: quantity };
+  })));
   const handleToggleAccompanimentPricing = (index: number) => setSelectedItems((previous) => applyAccompanimentPricing(previous.map((item, itemIndex) => itemIndex === index
-    ? { ...item, offert: !item.offert, tarif_accompagnement_manuel: true }
+    ? { ...item, offert: !item.offert, remise_pourcentage: 0, tarif_accompagnement_manuel: true }
     : item)));
-  const total = selectedItems.reduce((sum, item) => sum + item.prix * item.quantite, 0);
+  const subtotal = getOrderSubtotal(selectedItems);
+  const selectedArticleCount = selectedItems.reduce((sum, item) => sum + item.quantite, 0);
   const menuItems = products.filter((product) => {
     const category = product.category_nom || categories.find((entry) => entry.id === product.category_id)?.nom;
     const matchesCategory = menuCategory === 'Toutes'
@@ -546,7 +564,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
         nombre_personnes: Number(nombrePersonnes) || 1,
         moyen_paiement: moyenPaiement,
         notes,
-        montant_total: total,
+        montant_total: subtotal,
         items: selectedItems.map((item) => ({
           product_id: item.product_id || undefined,
           source_module: item.source_module,
@@ -554,6 +572,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           nom: item.nom,
           quantite: item.quantite,
           prix_unitaire: item.prix,
+          prix_catalogue: item.prix_catalogue ?? item.prix,
+          remise_pourcentage: 0,
+          offert: Boolean(item.offert),
           cuisson: item.cuisson,
         })),
       });
@@ -602,6 +623,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           specialPersonName,
           notes,
           selectedItems: retainedItems,
+          remiseGlobalePourcentage,
           selectedLocation,
         } satisfies OrderDraft);
       }
@@ -733,18 +755,22 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           {selectedLocation && selectedLocation !== 'Chambre' && !isPokerGratuit && <div className="restaurant-order-named-field"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder="Ex. Théophile" /></div>}
           {orderToEdit && selectedLocation && selectedLocation !== 'Chambre' && !isPokerGratuit && <p className="restaurant-order-special-name">{specialPersonName || 'Nom de la personne'}</p>}
           <section className="restaurant-order-summary">
-            <div className="restaurant-order-ticket-heading"><h3>TICKET</h3><span>{selectedItems.length} article{selectedItems.length > 1 ? 's' : ''}</span></div>
+            <div className="restaurant-order-ticket-heading"><h3>TICKET</h3><span>{selectedArticleCount} article{selectedArticleCount > 1 ? 's' : ''}</span></div>
             <div className="restaurant-order-items">
               {selectedItems.length === 0 ? <p className="restaurant-order-empty-ticket">Votre ticket est vide. Ajoutez des articles du menu.</p> : selectedItems.map((item, index) => (
                 <div key={`${item.product_id}-${index}`} className="restaurant-order-item">
-                  <div className="restaurant-order-item-name">{item.nom}{item.cuisson ? ` (${item.cuisson})` : ''}{item.unite_consommation ? <span className="ml-1 text-xs text-secondary">· {item.unite_consommation}</span> : null}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-600">({item.prix === 0 ? 'offert avec le plat' : 'payant seul'})</span> : null}</div>
-                  <div className="restaurant-order-item-controls">
-                    {!canOnlyAddItems && <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label={`Diminuer ${item.nom}`}>−</button>}
-                    {canOnlyAddItems ? <span>×{item.quantite}</span> : <input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} aria-label={`Quantité de ${item.nom}`} />}
-                    <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label={`Ajouter une unité de ${item.nom}`}>+</button>
-                    <strong>{formatCurrency(item.prix * item.quantite)}</strong>
-                    {isAccompanimentCategory(item.categorie) && Number(item.prix_catalogue ?? item.prix) > 0 && <button type="button" className="restaurant-order-accompaniment-toggle" onClick={() => handleToggleAccompanimentPricing(index)} aria-label={item.offert ? `Facturer ${item.nom}` : `Offrir ${item.nom}`}>{item.offert ? 'Facturer' : 'Offrir'}</button>}
-                    {!canOnlyAddItems && <button type="button" className="restaurant-order-remove" onClick={() => setSelectedItems((previous) => applyAccompanimentPricing(previous.filter((_, itemIndex) => itemIndex !== index)))} aria-label={`Retirer ${item.nom}`}><XCircle size={16} /></button>}
+                  <div className="restaurant-order-item-main">
+                    <div className="restaurant-order-item-name">
+                      {item.nom}{item.cuisson ? ` (${item.cuisson})` : ''}{item.unite_consommation ? <span className="ml-1 text-xs text-secondary">· {item.unite_consommation}</span> : null}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-600">({item.offert ? 'offert avec le plat' : 'payant seul'})</span> : null}
+                    </div>
+                    <div className="restaurant-order-item-controls">
+                      {!canOnlyAddItems && <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label={`Diminuer ${item.nom}`}>−</button>}
+                      {canOnlyAddItems ? <span>×{item.quantite}</span> : <input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} aria-label={`Quantité de ${item.nom}`} />}
+                      <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label={`Ajouter une unité de ${item.nom}`}>+</button>
+                      <strong>{formatCurrency((item.offert ? 0 : Number(item.prix_catalogue ?? item.prix)) * item.quantite)}</strong>
+                      {isAccompanimentCategory(item.categorie) && Number(item.prix_catalogue ?? item.prix) > 0 && <button type="button" className="restaurant-order-accompaniment-toggle" onClick={() => handleToggleAccompanimentPricing(index)} aria-label={item.offert ? `Facturer ${item.nom}` : `Offrir ${item.nom}`}>{item.offert ? 'Facturer' : 'Offrir'}</button>}
+                      {!canOnlyAddItems && <button type="button" className="restaurant-order-remove" onClick={() => setSelectedItems((previous) => applyAccompanimentPricing(previous.filter((_, itemIndex) => itemIndex !== index)))} aria-label={`Retirer ${item.nom}`}><XCircle size={16} /></button>}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -755,7 +781,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
               </button>
               <textarea id="restaurant-order-notes-field" hidden={!showNotes} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ex. Allergie aux noix, sans sauce..." />
             </div>
-            <div className="restaurant-order-total"><span>Total</span><strong>{formatCurrency(total)}</strong></div>
+            <div className="restaurant-order-total"><span>Sous-total</span><strong>{formatCurrency(subtotal)}</strong></div>
+            <div className="restaurant-order-total"><span>Total</span><strong>{formatCurrency(subtotal)}</strong></div>
           </section>
           <div className="restaurant-order-actions">
             <Button variant="secondary" type="button" onClick={handleClose}>Annuler</Button>

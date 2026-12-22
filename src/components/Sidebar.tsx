@@ -7,6 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed, ClipboardList,
   Wine, Dices, DollarSign, X, MoreHorizontal,
+  UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown, ChevronUp
   UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown,
   DoorOpen, Users, Sparkles, Hammer, Brush, BarChart3, History
 } from 'lucide-react';
@@ -24,6 +25,27 @@ interface NavItem {
   badge?: number;
   roles: string[];
 }
+
+interface RestaurantSubmenuItem {
+  label: string;
+  tab: string;
+  roles: string[];
+  action?: string;
+}
+
+const restaurantSubmenu: RestaurantSubmenuItem[] = [
+  { label: 'Commandes en cours', tab: 'commandes', roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'stock_manager', 'serveur', 'hotesse'] },
+  { label: 'Nouvelle commande', tab: 'commandes', action: 'new', roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+  { label: 'Caisse', tab: 'caisse', roles: ['admin', 'caisse', 'caissier'] },
+  { label: 'Historique', tab: 'historique', roles: ['admin', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+];
+
+const barSubmenu: RestaurantSubmenuItem[] = [
+  { label: 'Commandes en cours', tab: 'commandes', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'serveur'] },
+  { label: 'Nouvelle commande', tab: 'commandes', action: 'new', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'serveur'] },
+  { label: 'Caisse', tab: 'caisse', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'caisse', 'caissier'] },
+  { label: 'Historique', tab: 'historique', roles: ['admin', 'super_admin', 'superadmin', 'super admin', 'caisse', 'caissier', 'serveur', 'hotesse'] },
+];
 
 const navItems: NavItem[] = [
   { id: 'dashboard', label: 'Tableau de bord', icon: <LayoutDashboard size={20} />, iconColor: '#ff6b00', gradient: 'from-accent to-accent-2', path: "/dashboard", roles: ['admin', 'manager'] },
@@ -192,6 +214,12 @@ interface NavButtonProps {
   item: NavItem;
   isActive: boolean;
   onClick: () => void;
+  trailing?: React.ReactNode;
+  ariaExpanded?: boolean;
+  ariaControls?: string;
+}
+
+const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, trailing, ariaExpanded, ariaControls }) => {
   isExpandable?: boolean;
   isExpanded?: boolean;
 }
@@ -203,6 +231,8 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, isExpand
     <Tooltip label={item.label} isActive={isActive}>
       <button
         aria-current={isActive ? 'page' : undefined}
+        aria-expanded={ariaExpanded}
+        aria-controls={ariaControls}
         onClick={onClick}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -214,7 +244,7 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, isExpand
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-start',
-          padding: '0 12px',
+          padding: trailing ? '0 8px 0 12px' : '0 12px',
           border: 'none',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
@@ -227,6 +257,11 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick, isExpand
         <span style={{ fontSize: '14px', fontWeight: isActive ? 600 : 500, color: isActive ? '#F2D28A' : '#CFC9BA' }}>
           {item.label}
         </span>
+        {trailing && (
+          <span aria-hidden="true" className="restaurant-sidebar-chevron">
+            {trailing}
+          </span>
+        )}
 
         {item.badge && !isActive && (
           <span
@@ -275,6 +310,8 @@ export const Sidebar: React.FC = () => {
 
   const { state } = useHDA(); 
   const [currentUser, setCurrentUser] = useState(AuthService.getCurrentUser());
+  const [restaurantSubmenuOpen, setRestaurantSubmenuOpen] = useState(false);
+  const [barSubmenuOpen, setBarSubmenuOpen] = useState(false);
   const [hotelSubmenuOpen, setHotelSubmenuOpen] = useState(location.pathname.startsWith('/hotel'));
 
   useEffect(() => {
@@ -397,6 +434,86 @@ export const Sidebar: React.FC = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                   {groupItems.map((item) => (
                     <div key={item.id}>
+                      {item.id === 'restaurant' && currentUser?.role?.toLowerCase() !== 'cuisine' ? (
+                        <div className="restaurant-sidebar-group">
+                          <div className="restaurant-sidebar-parent">
+                            <NavButton
+                              item={item}
+                              isActive={location.pathname === item.path}
+                              ariaExpanded={restaurantSubmenuOpen}
+                              ariaControls="restaurant-sidebar-submenu"
+                              trailing={restaurantSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                              onClick={() => {
+                                setRestaurantSubmenuOpen((open) => !open);
+                              }}
+                            />
+                          </div>
+                          {restaurantSubmenuOpen && (
+                            <div id="restaurant-sidebar-submenu" className="restaurant-submenu">
+                              {restaurantSubmenu
+                                .filter((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''))
+                                .map((entry) => {
+                                  const params = new URLSearchParams({ tab: entry.tab });
+                                  if (entry.action) params.set('action', entry.action);
+                                  const target = `${item.path}?${params.toString()}`;
+                                  const isSubmenuActive = location.search === `?${params.toString()}`;
+                                  return (
+                                    <button
+                                      key={entry.label}
+                                      type="button"
+                                      className="restaurant-submenu-link"
+                                      aria-current={isSubmenuActive ? 'page' : undefined}
+                                      onClick={() => navigate(target)}
+                                    >
+                                      {entry.label}
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
+                        </div>
+                      ) : item.id === 'bar' && currentUser?.role?.toLowerCase() !== 'cuisine' ? (
+                        <div className="restaurant-sidebar-group">
+                          <div className="restaurant-sidebar-parent">
+                            <NavButton
+                              item={item}
+                              isActive={location.pathname === item.path}
+                              ariaExpanded={barSubmenuOpen}
+                              ariaControls="bar-sidebar-submenu"
+                              trailing={barSubmenuOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                              onClick={() => setBarSubmenuOpen((open) => !open)}
+                            />
+                          </div>
+                          {barSubmenuOpen && (
+                            <div id="bar-sidebar-submenu" className="restaurant-submenu">
+                              {barSubmenu
+                                .filter((entry) => entry.roles.includes(currentUser?.role?.toLowerCase() || ''))
+                                .map((entry) => {
+                                  const params = new URLSearchParams({ tab: entry.tab });
+                                  if (entry.action) params.set('action', entry.action);
+                                  const target = `${item.path}?${params.toString()}`;
+                                  const isSubmenuActive = location.search === `?${params.toString()}`;
+                                  return (
+                                    <button
+                                      key={entry.label}
+                                      type="button"
+                                      className="restaurant-submenu-link"
+                                      aria-current={isSubmenuActive ? 'page' : undefined}
+                                      onClick={() => navigate(target)}
+                                    >
+                                      {entry.label}
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <NavButton
+                          item={item}
+                          isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}
+                          onClick={() => navigate(item.path)}
+                        />
                       <NavButton
                         item={item}
                         isActive={location.pathname === item.path || (item.id === 'planning' && location.pathname.startsWith('/planning'))}

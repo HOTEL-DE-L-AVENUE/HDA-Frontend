@@ -11,7 +11,7 @@ import type { RestaurantHistoryPayment } from '../../../types/restaurant';
 
 interface CaisseTabProps {
   orders?: any[];
-  onPayment?: (orderId: number, payments: RestaurantPaymentAllocation[]) => void | Promise<void>;
+  onPayment?: (orderId: number, payments: RestaurantPaymentAllocation[], discountPercent?: number) => void | Promise<void>;
   onUpdateOrderStatus?: (orderId: number, status: 'EN_COURS') => Promise<void> | void;
   onCloseAllOrders?: (orderIds: number[]) => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
@@ -223,7 +223,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         isOpen={paymentOrderId !== null}
         order={paymentOrder}
         onClose={() => setPaymentOrderId(null)}
-        onConfirm={async (orderId, payments) => { await onPayment?.(orderId, payments); }}
+        onConfirm={async (orderId, payments, discountPercent) => { await onPayment?.(orderId, payments, discountPercent); }}
       />
       <Modal isOpen={correctionOrderId !== null} onClose={() => { if (!isCorrecting && !isLoadingPayments) setCorrectionOrderId(null); }} title={`Modifier le mode de paiement — commande #${correctionOrderId ?? ''}`} size="sm">
         <div className="space-y-4">

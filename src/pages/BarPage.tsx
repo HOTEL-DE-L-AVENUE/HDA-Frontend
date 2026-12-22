@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertCircle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService, { BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT } from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
@@ -12,7 +13,7 @@ import { BarStats } from '../components/Bar/BarStats';
 import { BarTabs } from '../components/Bar/BarTabs';
 
 // ─── Data & types ────────────────────────────────────────
-import { BarTabId } from '../data/Bar.data';
+import { BAR_TABS, BarTabId } from '../data/Bar.data';
 import { CocktailMenu } from '../components/Bar/CocktailMenu';
 import { BestSellers } from '../components/Bar/BestSellers';
 import { BarCommandeView } from '../components/Bar/BarCommande';
@@ -35,10 +36,12 @@ import { normalizeVipTableLabel } from '../utils/restaurantTables';
 import { normalizeBarTables } from '../utils/barTables';
 
 export const BarPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsManager = String(currentUser?.role || '').toLowerCase() === 'manager';
   const userIsCashier = isCashier(currentUser);
+  const userCanViewOwnPaidHistory = ['serveur', 'hotesse'].includes(String(currentUser?.role || '').toLowerCase());
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
   const assignedModules = parseUserModules(currentUser?.module);
@@ -50,8 +53,31 @@ export const BarPage: React.FC = () => {
   const alertAudioContext = useRef<AudioContext | null>(null);
   const ordersRequestVersion = useRef(0);
   const dataRequestVersion = useRef(0);
+  const [openNewOrderRequested, setOpenNewOrderRequested] = useState(false);
 
   const [activeTab, setActiveTab] = useState<BarTabId>(() => getDefaultTabForRole('commandes', currentUser?.role) as BarTabId);
+
+  useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    const role = String(currentUser?.role || '').toLowerCase();
+    const isAllowedTab = requestedTab === 'commandes'
+      || (requestedTab === 'caisse' && (userIsAdmin || userIsCashier))
+      || (requestedTab === 'historique' && (userIsAdmin || userIsCashier || userCanViewOwnPaidHistory));
+    if (isAllowedTab && BAR_TABS.some((tab) => tab.id === requestedTab)) {
+      setActiveTab(requestedTab as BarTabId);
+    }
+
+    if (searchParams.get('action') === 'new' && requestedTab === 'commandes'
+        && ['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'receptioniste', 'caissier', 'caisse', 'serveur'].includes(role)) {
+      setOpenNewOrderRequested(true);
+    }
+
+    if (searchParams.has('action')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('action');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams, currentUser?.role, userIsAdmin, userIsCashier, userCanViewOwnPaidHistory]);
 
   const [cocktails, setCocktails] = useState<BarProduct[]>([]);
   const [restaurantMenuProducts, setRestaurantMenuProducts] = useState<BarProduct[]>([]);
@@ -145,12 +171,15 @@ export const BarPage: React.FC = () => {
   const loadOrders = async () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
-      const [data, history] = await Promise.all([
-        barService.getBarOrders(),
-        barService.getBarHistory(true).catch((historyError) => {
+      const historyRequest = userIsAdmin || userIsCashier || userCanViewOwnPaidHistory
+        ? barService.getBarHistory(true).catch((historyError) => {
           console.warn('Impossible de charger les commandes archivées pour les statistiques Bar:', historyError);
           return [];
-        }),
+        })
+        : Promise.resolve([]);
+      const [data, history] = await Promise.all([
+        barService.getBarOrders(),
+        historyRequest,
       ]);
       if (requestVersion !== ordersRequestVersion.current) return;
       const nextOrders = Array.isArray(data) ? data.map((order) => ({
@@ -176,7 +205,11 @@ export const BarPage: React.FC = () => {
         montant_paye: Number(order.montant_paye || 0),
         solde_restant: Number(order.solde_restant ?? order.total ?? 0),
         payments: order.payments || [],
-        items: order.items || [],
+        items: (order.items || []).map((item) => ({
+          ...item,
+          categorie: item.categorie ?? undefined,
+          prix_catalogue: item.prix_catalogue ?? undefined,
+        })),
       })) : [];
       if (previousOrderStatuses.current) {
         nextOrders.forEach((order) => {
@@ -355,8 +388,8 @@ export const BarPage: React.FC = () => {
     await Promise.all([loadOrders(), fetchData()]);
   };
 
-  const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[]) => {
-    await barService.recordBarOrderPayments(orderId, payments);
+  const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[], discountPercent?: number) => {
+    await barService.recordBarOrderPayments(orderId, payments, discountPercent);
     await Promise.all([loadOrders(), fetchData()]);
   };
 
@@ -368,11 +401,15 @@ export const BarPage: React.FC = () => {
   const getOrderCreatorName = (order: BarCommande) =>
     [order.creator_prenom, order.creator_nom].filter(Boolean).join(' ').trim();
 
-  const getOrderDisplayClientName = (order: BarCommande) => {
+  const getOrderPrintContact = (order: BarCommande) => {
     const clientName = String(order.client || '').trim();
-    return clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme'
-      ? clientName
-      : getOrderCreatorName(order) || 'Client anonyme';
+    if (clientName && clientName.toLocaleLowerCase('fr-FR') !== 'client anonyme') {
+      return { client: clientName, clientLabel: 'Client' };
+    }
+    const creatorName = getOrderCreatorName(order);
+    return creatorName
+      ? { client: creatorName, clientLabel: 'Saisie par' }
+      : { client: 'Client anonyme', clientLabel: 'Client' };
   };
 
   const handlePrintBarInvoice = (orderId: number) => {
@@ -382,11 +419,12 @@ export const BarPage: React.FC = () => {
       return;
     }
 
+    const printContact = getOrderPrintContact(order);
     printOrderInvoice({
       module: 'BAR',
       orderId: order.id,
       status: order.statut,
-      client: getOrderDisplayClientName(order),
+      ...printContact,
       table: order.table ? `Table ${getBarTableLabel(order.table)}` : order.observation || 'Sans table',
       date: order.created_at,
       notes: order.observation,
@@ -396,6 +434,7 @@ export const BarPage: React.FC = () => {
         unitPrice: item.prix,
       })),
       total: order.total,
+      discountPercent: Number(order.remise_globale_pourcentage || 0),
     });
   };
 
@@ -605,6 +644,8 @@ export const BarPage: React.FC = () => {
       {activeTab === 'commandes' && (
         <BarCommandeView
           visible
+          openNewOrder={openNewOrderRequested}
+          onNewOrderOpened={() => setOpenNewOrderRequested(false)}
           commandes={filteredCommandes}
           onCreateCommande={handleCreateCommande}
           onUpdateCommande={handleUpdateCommande}
@@ -645,7 +686,7 @@ export const BarPage: React.FC = () => {
         />
       )}
 
-      {(userIsAdmin || userIsManager) && activeTab === 'historique' && <BarHistory />}
+      {(userIsAdmin || userIsCashier || userCanViewOwnPaidHistory) && activeTab === 'historique' && <BarHistory />}
 
       {(userIsAdmin || userIsManager) && activeTab === 'historique-produits' && <ProductHistory />}
 
@@ -663,7 +704,7 @@ export const BarPage: React.FC = () => {
               && !Number(commande.room_id)
             ).map((commande) => ({
               id: commande.id,
-              client: getOrderDisplayClientName(commande),
+              client: getOrderPrintContact(commande).client,
               creator: getOrderCreatorName(commande),
               table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,
@@ -677,7 +718,7 @@ export const BarPage: React.FC = () => {
             }))}
             allOrders={commandes.filter((commande) => commande.statut !== 'Annulée').map((commande) => ({
               id: commande.id,
-              client: getOrderDisplayClientName(commande),
+              client: getOrderPrintContact(commande).client,
               creator: getOrderCreatorName(commande),
               table: commande.table ? getBarTableLabel(commande.table) : undefined,
               total: commande.total,

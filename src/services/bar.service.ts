@@ -140,7 +140,32 @@ export const getBarTransactions = async (): Promise<BarTransactionResponse[]> =>
   return transactions;
 };
 
-type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; montant_paye?: number; solde_restant?: number; payments?: BarOrderPayment[]; created_by?: number | null; creator_nom?: string | null; creator_prenom?: string | null; creator_role?: string | null; created_at?: string; started_at?: string | null; started_by_nom?: string | null; started_by_prenom?: string | null; paid_at?: string | null; paid_by_nom?: string | null; paid_by_prenom?: string | null; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_numero?: string | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; ready_at?: string | null; ready_by_nom?: string | null; ready_by_prenom?: string | null; served_at?: string | null; served_by_nom?: string | null; served_by_prenom?: string | null }> };
+type BarOrderItemResponse = {
+  id?: number;
+  product_id?: number;
+  source_product_id?: number;
+  source_module?: 'BAR' | 'RESTAURANT';
+  nom: string;
+  product_nom?: string;
+  quantite: number;
+  prix: number;
+  unite_consommation?: string | null;
+  prix_catalogue?: number | null;
+  remise_pourcentage?: number;
+  categorie?: string | null;
+  ready_at?: string | null;
+  ready_by_nom?: string | null;
+  ready_by_prenom?: string | null;
+  served_at?: string | null;
+  served_by_nom?: string | null;
+  served_by_prenom?: string | null;
+};
+type BarActiveOrderItemResponse = Omit<BarOrderItemResponse, 'nom' | 'prix' | 'product_nom'> & {
+  nom?: string;
+  prix?: number;
+  product_nom: string;
+};
+type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; remise_globale_pourcentage?: number; montant_paye?: number; solde_restant?: number; payments?: BarOrderPayment[]; created_by?: number | null; creator_nom?: string | null; creator_prenom?: string | null; creator_role?: string | null; created_at?: string; started_at?: string | null; started_by_nom?: string | null; started_by_prenom?: string | null; paid_at?: string | null; paid_by_nom?: string | null; paid_by_prenom?: string | null; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_numero?: string | null; room_guest_name?: string | null; room_account_paid?: boolean; items: BarOrderItemResponse[] };
 export type BarOrderStatus = 'EN_ATTENTE' | 'EN_PREPARATION' | 'PRETE' | 'SERVIE' | 'ENCAISSEE' | 'ANNULEE';
 
 export const getBarOrders = async () => {
@@ -151,6 +176,7 @@ export type BarActiveTableOrder = {
   id: number;
   table_id: number;
   statut: string;
+  remise_globale_pourcentage?: number;
   created_by: number | null;
   creator_nom: string | null;
   creator_prenom: string | null;
@@ -171,14 +197,7 @@ export type BarActiveTableOrder = {
   room_numero?: string | null;
   room_guest_name?: string | null;
   room_account_paid?: boolean;
-  items?: Array<{
-    product_id?: number;
-    source_module?: 'BAR' | 'RESTAURANT';
-    nom?: string;
-    product_nom: string;
-    quantite: number;
-    prix?: number;
-  }>;
+  items?: BarActiveOrderItemResponse[];
 };
 export const getBarActiveOrderByTable = async (tableId: number): Promise<BarActiveTableOrder | null> => {
   const response = await get<BarActiveTableOrder | null | { data?: BarActiveTableOrder | null }>(`/orders/active-by-table/${tableId}`);
@@ -216,13 +235,13 @@ export const saveBarDailyReport = async (data: Omit<BarDailyReport, 'id' | 'crea
   const response = await post<BarDailyReport | { data?: BarDailyReport }>('/reports', data);
   return response && typeof response === 'object' && 'data' in response ? response.data : response;
 };
-export const createBarOrder = (data: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
+export const createBarOrder = (data: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; remise_globale_pourcentage?: number; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
   post<{ id: number; client: string; table: number; statut: string; total: number; items: BarOrderResponse['items'] }>('/orders', data);
 export const appendBarItemsToActiveTable = (
   tableId: number,
   items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>
 ) => post<BarOrderResponse>(`/orders/active-table/${tableId}/items`, { items });
-export const updateBarOrder = (id: number, data: { client?: string; table?: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
+export const updateBarOrder = (id: number, data: { client?: string; table?: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; remise_globale_pourcentage?: number; items: Array<{ product_id?: number; source_module?: 'BAR' | 'RESTAURANT'; nom: string; quantite: number; prix: number; prix_unitaire?: number }>; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) =>
   put<BarOrderResponse>(`/orders/${id}`, data);
 export const deleteBarOrder = (id: number) => remove<{ message: string }>('/orders/' + id);
 export const deleteBarOrderItem = (orderId: number, itemId: number) =>
@@ -238,8 +257,11 @@ export const getBarOrderPayments = async (id: number): Promise<BarOrderPayment[]
   const response = await get<BarOrderPayment[] | { data?: BarOrderPayment[] }>(`/orders/${id}/payments`);
   return Array.isArray(response) ? response : response.data ?? [];
 };
-export const recordBarOrderPayments = (id: number, payments: BarPaymentAllocation[]) =>
-  post<{ payment_ids: number[]; montant_encaisse: number; montant_paye: number; solde_restant: number; payee: boolean }>(`/orders/${id}/payments`, { payments });
+export const recordBarOrderPayments = (id: number, payments: BarPaymentAllocation[], discountPercent?: number) =>
+  post<{ payment_ids: number[]; montant_encaisse: number; montant_paye: number; solde_restant: number; payee: boolean }>(
+    `/orders/${id}/payments`,
+    { payments, remise_globale_pourcentage: discountPercent }
+  );
 export const correctBarOrderPayment = (id: number, paymentId: number, data: { moyen_paiement: BarPaymentMethod; motif: string; credit_person?: string }) =>
   post<{ payment_id: number; reversal_id: number; motif: string }>(`/orders/${id}/payments/${paymentId}/correct`, data);
 

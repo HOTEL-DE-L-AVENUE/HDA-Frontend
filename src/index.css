@@ -846,6 +846,75 @@ aside.royal-sidebar {
   color: #f2d28a;
 }
 
+.restaurant-sidebar-group {
+  width: 100%;
+}
+
+.restaurant-sidebar-parent {
+  width: 100%;
+  min-width: 0;
+}
+
+.royal-sidebar nav button .restaurant-sidebar-chevron {
+  display: flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  color: #e4d7b5 !important;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.restaurant-sidebar-parent:hover .restaurant-sidebar-chevron {
+  color: #ffe39b !important;
+}
+
+.restaurant-sidebar-parent button:focus-visible,
+.restaurant-submenu-link:focus-visible {
+  outline: 2px solid #e7bd58;
+  outline-offset: 2px;
+}
+
+.restaurant-submenu {
+  display: flex;
+  width: calc(100% - 12px);
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px 12px;
+  padding: 5px 0 5px 10px;
+  border-left: 2px solid #74602f;
+  box-sizing: border-box;
+}
+
+.royal-sidebar nav button.restaurant-submenu-link {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 11px;
+  border: 0 !important;
+  border-radius: 7px;
+  background: transparent !important;
+  color: #ded7c6 !important;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.royal-sidebar nav button.restaurant-submenu-link:hover {
+  background: #302a1d !important;
+  color: #fff !important;
+}
+
+.royal-sidebar nav button.restaurant-submenu-link[aria-current='page'] {
+  background: #433719 !important;
+  color: #ffdf91 !important;
+  font-weight: 700;
+  box-shadow: inset 3px 0 #e7bd58;
+}
+
 .bg-accent.text-white,
 button.text-white,
 a.text-white,

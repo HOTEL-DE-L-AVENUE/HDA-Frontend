@@ -6,7 +6,7 @@ import * as restaurantService from '../../../services/restaurantService';
 import type { Order } from '../types';
 import type { RestaurantHistoryPayment } from '../../../types/restaurant';
 import AuthService from '../../../services/authService';
-import { isAdmin, isManager } from '../../../utils/permissions';
+import { isAdmin } from '../../../utils/permissions';
 
 interface HistoryTabProps {
   orders: Order[];
@@ -38,7 +38,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
   const [pendingHideOrderId, setPendingHideOrderId] = useState<number | null>(null);
   const [isHidingOrder, setIsHidingOrder] = useState(false);
   const currentUser = AuthService.getCurrentUser();
-  const canDeleteSales = isAdmin(currentUser) || isManager(currentUser);
+  const canDeleteSales = isAdmin(currentUser);
 
   useEffect(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
@@ -184,6 +184,13 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                         )}
                       </span>
                     </div>
+                    {(payment.creator_nom || payment.cashier_nom) && (
+                      <p className="border-b border-base px-4 py-2 text-xs text-muted">
+                        {payment.creator_nom && <>Commande créée par : {[payment.creator_prenom, payment.creator_nom].filter(Boolean).join(' ')}</>}
+                        {payment.creator_nom && payment.cashier_nom && ' · '}
+                        {payment.cashier_nom && <>Encaissée par : {[payment.cashier_prenom, payment.cashier_nom].filter(Boolean).join(' ')}</>}
+                      </p>
+                    )}
                     {payment.correction_reason && <p className="border-b border-base px-4 py-2 text-xs text-amber-300">Correction : {payment.correction_reason}</p>}
                     {payment.items.length === 0 ? (
                       <p className="px-4 py-3 text-sm text-muted">Aucun article détaillé pour cette commande.</p>
