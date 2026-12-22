@@ -28,8 +28,7 @@ import AuthService from '../../services/authService';
 import { reservationService } from '../../services/reservation.service';
 import api from '../../lib/api';
 import { madagascarDate } from '../../lib/timezone';
-import { Modal } from '../UI/Modal';
-import { Button } from '../UI/Button';
+import { Button, Modal } from '../UI';
 
 interface ReservationListProps {
   reservations?: Reservation[];
