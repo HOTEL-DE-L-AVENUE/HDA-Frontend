@@ -193,11 +193,12 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       tableOccupee: new Set(paidOrdersForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
       np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.total), 0),
       credit: amountByPayment('CREDIT'),
+      pourboire: manual.pourboire || '0',
       roomChargeDetails,
       roomChargeTotal: roomChargeDetails.reduce((sum, order) => sum + order.total, 0),
       bouteilles: stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + item.quantite, 0),
     };
-  }, [commandesDuJour, stock, roomChargeDetails]);
+  }, [commandesDuJour, stock, roomChargeDetails, manual.pourboire]);
 
   const saveReport = async () => {
     setIsSaving(true);
@@ -285,7 +286,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
           {([['gerante', 'Gérante'], ['hotesse', 'Hôtesses'], ['cuisine', 'Cuisine'], ['accueil', 'Accueil'], ['securite', 'Sécurité']] as const).map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
         </div></div>
         <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la caisse ouverte</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}
+          {([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Orange Money', metrics.orangeMoney], ['Gratuit', metrics.gratuit], ['Pourboire', metrics.pourboire], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{label === 'Pourboire' ? formatCurrency(Number(String(value).replace(/\s/g, '').replace(',', '.')) || 0) : typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}
           {([['Dépense', 'depense'], ['Bouteille vendue', 'bouteille'], ['Pourboire', 'pourboire']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
         </div></div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">

@@ -85,6 +85,7 @@ export const CasinoPage: React.FC = () => {
   const lastHourlyReportAlertRef = useRef('');
   const [casinoOrders, setCasinoOrders] = useState<BarCommande[]>([]);
   const [casinoBarProducts, setCasinoBarProducts] = useState<BarProduct[]>([]);
+  const [casinoBarStock, setCasinoBarStock] = useState<Record<number, { quantite: number; unite: string }>>({});
 
   useEffect(() => {
     if (!table) return undefined;
@@ -186,17 +187,27 @@ export const CasinoPage: React.FC = () => {
     let active = true;
     const loadCasinoCommandData = async () => {
       try {
-        const [barProducts, restaurantProducts] = await Promise.all([
+        const [barProducts, restaurantProducts, barStock] = await Promise.all([
           barService.getBarProducts(),
           restaurantService.getProducts({ actif: true }),
+          barService.getBarStock(),
         ]);
         if (!active) return;
-        const barRows = Array.isArray(barProducts) ? barProducts : [];
+        const barRows = Array.isArray(barProducts)
+          ? barProducts
+          : ((barProducts as any)?.data?.length ? (barProducts as any).data : []);
+        const stockRows = Array.isArray(barStock)
+          ? barStock
+          : ((barStock as any)?.data?.length ? (barStock as any).data : []);
+        setCasinoBarStock(Object.fromEntries(stockRows.map((item: any) => [
+          Number(item.product_id),
+          { quantite: Number(item.quantite || 0), unite: item.unite || 'unités' },
+        ])));
         const restaurantRows = restaurantProducts?.success && Array.isArray(restaurantProducts.data)
           ? restaurantProducts.data
           : [];
         const restaurantMenu = restaurantRows
-          .filter((product: any) => Number(product.afficher_dans_bar) === 1 || Number(product.actif) === 1)
+          .filter((product: any) => Number(product.actif) === 1)
           .map((product: any): BarProduct => ({
             id: -Number(product.id),
             restaurant_product_id: Number(product.id),
@@ -206,6 +217,8 @@ export const CasinoPage: React.FC = () => {
             prix: Number(product.prix_vente || 0),
             categorie: product.category_nom || product.category?.nom || 'Restaurant',
             alcool: false,
+            quantite: product.quantite_stock == null ? null : Number(product.quantite_stock),
+            stock_suivi_recette: product.stock_suivi_recette,
           }));
         setCasinoBarProducts([...barRows, ...restaurantMenu]);
       } catch (error) {
@@ -214,13 +227,20 @@ export const CasinoPage: React.FC = () => {
     };
     void loadCasinoOrders();
     void loadCasinoCommandData();
+    const stockRefreshTimer = window.setInterval(() => {
+      if (active) void loadCasinoCommandData();
+    }, 30_000);
     const unsubscribeRealtime = onRealtimeChange(({ module }) => {
       if (['bar', 'restaurant', 'casino', 'global'].includes(module)) {
         void loadCasinoOrders();
         void loadCasinoCommandData();
       }
     });
-    return () => unsubscribeRealtime();
+    return () => {
+      active = false;
+      window.clearInterval(stockRefreshTimer);
+      unsubscribeRealtime();
+    };
   }, []);
 
   const changeGameDate = (value: string) => {
@@ -692,8 +712,10 @@ export const CasinoPage: React.FC = () => {
   }) => {
     const items = draft.items
       .map((item) => ({
-        product_id: Number(item.product_id ?? 0),
-        source_module: item.source_module || 'BAR',
+        product_id: Number(item.source_module === 'RESTAURANT'
+          ? item.restaurant_product_id ?? item.product_id
+          : item.product_id ?? 0),
+        source_module: item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
         nom: String(item.nom || '').trim(),
         quantite: Number(item.quantite) || 1,
         prix: Number(item.prix) || 0,
@@ -723,8 +745,10 @@ export const CasinoPage: React.FC = () => {
   }) => {
     const items = draft.items
       .map((item) => ({
-        product_id: Number(item.product_id ?? 0),
-        source_module: item.source_module || 'BAR',
+        product_id: Number(item.source_module === 'RESTAURANT'
+          ? item.restaurant_product_id ?? item.product_id
+          : item.product_id ?? 0),
+        source_module: item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
         nom: String(item.nom || '').trim(),
         quantite: Number(item.quantite) || 1,
         prix: Number(item.prix) || 0,
@@ -804,6 +828,7 @@ export const CasinoPage: React.FC = () => {
             visible
             commandes={casinoOrders}
             cocktails={casinoBarProducts}
+            stockMap={casinoBarStock}
             onCreateCommande={handleCreateCasinoOrder}
             onUpdateCommande={handleUpdateCasinoOrder}
             onDeleteCommande={async (id) => { await barService.deleteBarOrder(id); await loadCasinoOrders(); }}
@@ -824,8 +849,10 @@ export const CasinoPage: React.FC = () => {
             onMergeCommandes={async (sourceOrderId, targetOrderId) => { await barService.mergeBarOrders(sourceOrderId, targetOrderId); await loadCasinoOrders(); }}
             onAppendItemsToTable={async (tableId, items) => {
               await barService.appendBarItemsToActiveTable(tableId, items.map((item) => ({
-                product_id: Number(item.product_id || 0),
-                source_module: item.source_module || 'BAR',
+                product_id: Number(item.source_module === 'RESTAURANT'
+                  ? item.restaurant_product_id ?? item.product_id
+                  : item.product_id || 0),
+                source_module: item.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
                 nom: item.nom,
                 quantite: Number(item.quantite) || 1,
                 prix: Number(item.prix) || 0,

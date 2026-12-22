@@ -29,6 +29,7 @@ import { reservationService } from '../../services/reservation.service';
 import api from '../../lib/api';
 import { madagascarDate } from '../../lib/timezone';
 import { Button, Modal } from '../UI';
+import { onRealtimeChange } from '../../services/realtime.service';
 
 interface ReservationListProps {
   reservations?: Reservation[];
@@ -143,6 +144,15 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       loadReservations();
     }
   }, [loadReservations, refreshTrigger]);
+
+  useEffect(() => {
+    const unsubscribeRealtime = onRealtimeChange(({ module }) => {
+      if (['bar', 'restaurant', 'hotel', 'global'].includes(module)) {
+        void loadReservations();
+      }
+    });
+    return unsubscribeRealtime;
+  }, [loadReservations]);
 
   useEffect(() => {
     api.get('/api/hebergement/history/exclusions')

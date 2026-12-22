@@ -19,6 +19,8 @@ export interface BarProduct {
   categorie: string;
   alcool: boolean;
   quantite?: number | null;
+  quantite_stock?: number | null;
+  stock_suivi_recette?: boolean | number | null;
   unite?: string | null;
   unite_consommation?: string | null;
   source_module?: 'BAR' | 'RESTAURANT';
