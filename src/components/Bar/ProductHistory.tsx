@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Package, Printer, Search, TrendingUp, Trash2 } from 'lucide-react';
 import barService from '../../services/bar.service';
 import { Modal } from '../UI';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 import { printThermalText } from '../../utils/thermalPrint';
+import { onRealtimeChange } from '../../services/realtime.service';
 
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -55,17 +56,23 @@ export const ProductHistory: React.FC = () => {
   const [payingCredit, setPayingCredit] = useState(false);
   const [creditError, setCreditError] = useState<string | null>(null);
 
-  const loadHistory = async (filters = { dateFrom, dateTo, productName, paymentMethod }) => {
+  const filtersRef = useRef({ dateFrom, dateTo, productName, paymentMethod });
+  filtersRef.current = { dateFrom, dateTo, productName, paymentMethod };
+
+  const loadHistory = async (filters = filtersRef.current) => {
     setLoading(true);
     setError(null);
     try {
       const data = await barService.getProductHistory(filters);
-      setItems(Array.isArray(data) ? data : []);
+      if (!Array.isArray(data)) {
+        throw new Error("La réponse de l'historique Bar est invalide.");
+      }
+      setItems(data);
     } catch (err) {
       console.error('Erreur chargement historique produits:', err);
       const responseData = (err as { response?: { data?: { message?: string; error?: { message?: string } } } })?.response?.data;
       const serverMessage = responseData?.error?.message || responseData?.message;
-      setError(serverMessage || "Impossible de charger l'historique des produits.");
+      setError(serverMessage || (err instanceof Error ? err.message : "Impossible de charger l'historique des produits."));
     } finally {
       setLoading(false);
     }
@@ -83,7 +90,8 @@ export const ProductHistory: React.FC = () => {
       setPendingDelete(null);
     } catch (err) {
       console.error('Erreur suppression historique produit:', err);
-      setError("Impossible de supprimer cette ligne de l'historique.");
+      const apiError = err as { response?: { data?: { error?: { message?: string }; message?: string } }; message?: string };
+      setError(apiError.response?.data?.error?.message || apiError.response?.data?.message || apiError.message || 'Impossible de supprimer cette vente de l’inventaire.');
     } finally {
       setDeletingKey(null);
     }
@@ -109,7 +117,13 @@ export const ProductHistory: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadHistory();
+    void loadHistory(filtersRef.current);
+    const unsubscribe = onRealtimeChange(({ module }) => {
+      if (module === 'bar' || module === 'global') {
+        void loadHistory(filtersRef.current);
+      }
+    });
+    return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -396,7 +410,7 @@ export const ProductHistory: React.FC = () => {
           <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4">
             <p className="font-semibold text-primary">Supprimer cette vente de l’inventaire ?</p>
             <p className="mt-1 text-sm text-secondary">{pendingDelete?.item.produit} · {pendingDelete ? formatDateLong(pendingDelete.date) : ''}</p>
-            <p className="mt-2 text-xs text-muted">Cette vente ne sera plus comptée dans les montants de l’inventaire du Bar. Les commandes et le stock ne sont pas modifiés.</p>
+            <p className="mt-2 text-xs text-muted">Cette vente sera masquée de l’inventaire des produits vendus. Les commandes, paiements et stocks ne seront pas modifiés.</p>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setPendingDelete(null)} disabled={deletingKey !== null} className="rounded-lg border border-base px-4 py-2 text-sm text-secondary disabled:opacity-50">Annuler</button>

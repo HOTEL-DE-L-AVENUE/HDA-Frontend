@@ -254,6 +254,10 @@ export type RestaurantDailyReport = {
 export const getRestaurantDailyReport = (date: string) =>
   api.get<ApiResponse<RestaurantDailyReport | null>>(`/api/restaurant/reports/${date}`).then(res => res.data.data ?? null);
 
+export const getActiveRestaurantReport = () =>
+  api.get<ApiResponse<Pick<RestaurantDailyReport, 'personnel' | 'manual'> | null>>('/api/restaurant/reports/current')
+    .then(res => res.data.data ?? null);
+
 export const saveRestaurantDailyReport = (data: Omit<RestaurantDailyReport, 'id' | 'createdAt' | 'updatedAt'>) =>
   api.post<ApiResponse<RestaurantDailyReport>>('/api/restaurant/reports', data).then(res => res.data.data);
 
