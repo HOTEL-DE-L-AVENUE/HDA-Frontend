@@ -72,7 +72,6 @@ const getEffectivePayments = (order: BarCommande) => {
 };
 
 export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
-  const [reportDate] = useState(madagascarDate());
   // Bar orders returned here are from the active cashier batch. The batch
   // stays open across midnight and resets only when the cashier closes it.
   const commandesDuJour = commandes;
@@ -113,7 +112,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       }
     })();
     return () => { active = false; };
-  }, [reportDate]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -123,7 +122,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     setCopied(false);
     setIsLoadingReport(true);
     setSaveMessage(null);
-    void barService.getBarDailyReport(reportDate)
+    void barService.getActiveBarReport()
       .then((saved) => {
         if (!active || !saved || !('personnel' in saved)) return;
         setPersonnel((current) => ({ ...current, ...(saved.personnel || {}) }));
@@ -134,7 +133,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         if (active) setIsLoadingReport(false);
       });
     return () => { active = false; };
-  }, [reportDate]);
+  }, []);
 
   const metrics = useMemo(() => {
     const isRoomChargeOrder = (order: BarCommande) =>
@@ -180,7 +179,15 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       };
     }));
 
-    const unpaidOrders = ordersForDate.filter((order) => String(order.statut).toLowerCase() !== 'encaissée');
+    const unpaidOrders = ordersForDate.filter((order) =>
+      !['encaissée', 'annulée'].includes(String(order.statut).trim().toLocaleLowerCase('fr-FR'))
+    );
+    const unpaidAmount = (order: BarCommande) => {
+      const total = Number(order.total) || 0;
+      const paid = Number(order.montant_paye)
+        || (order.payments || []).reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+      return Math.max(0, Number(order.solde_restant ?? total - paid) || 0);
+    };
     const paidOrdersForDate = [...new Map(paymentsForDate.map(({ order }) => [order.id, order])).values()];
     return {
       c1: amountByPayment('ESPECES'),
@@ -191,7 +198,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
       gratuitDetails,
       creditDetails,
       tableOccupee: new Set(paidOrdersForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
-      np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.total), 0),
+      np: unpaidOrders.reduce((sum, order) => sum + unpaidAmount(order), 0),
       credit: amountByPayment('CREDIT'),
       pourboire: manual.pourboire || '0',
       roomChargeDetails,
@@ -204,7 +211,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     setIsSaving(true);
     setSaveMessage(null);
     try {
-      await barService.saveBarDailyReport({ reportDate, personnel, manual, metrics });
+      await barService.saveBarDailyReport({ reportDate: madagascarDate(), personnel, manual, metrics });
       setSavedReportText(buildReportText());
       setCopied(false);
       setSaveMessage('Rapport enregistré dans la base de données.');

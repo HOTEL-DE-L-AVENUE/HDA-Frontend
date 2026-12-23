@@ -994,7 +994,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
 
   const handleCloseBarSession = async () => {
     if (!currentBarSession) return;
-    if (pendingOrders.length > 0) {
+    if (unpaidOrders.length > 0) {
       setBackendError('Encaissez toutes les commandes avant de clôturer la caisse.');
       return;
     }
@@ -1374,7 +1374,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                 Clôturer toutes
               </Button>
               {currentBarSession && (
-                <Button size="md" variant="secondary" icon={<LockKeyhole size={16} />} onClick={() => void handleCloseBarSession()} disabled={isClosingBarSession || pendingOrders.length > 0} title={pendingOrders.length > 0 ? 'Encaissez les commandes restantes avant la clôture' : 'Clôturer la session de caisse'} className="w-full justify-center">
+                <Button size="md" variant="secondary" icon={<LockKeyhole size={16} />} onClick={() => void handleCloseBarSession()} disabled={isClosingBarSession || unpaidOrders.length > 0} title={unpaidOrders.length > 0 ? 'Encaissez les commandes restantes avant la clôture' : 'Clôturer la session de caisse'} className="w-full justify-center">
                   {isClosingBarSession ? 'Clôture...' : 'Clôturer la caisse'}
                 </Button>
               )}

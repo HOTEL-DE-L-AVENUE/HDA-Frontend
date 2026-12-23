@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Package, Printer, RefreshCw, Search, TrendingUp, Trash2 } from 'lucide-react';
 import { Button, Input, Modal } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../types';
 import { printThermalText } from '../../../utils/thermalPrint';
+import { onRealtimeChange } from '../../../services/realtime.service';
 
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -55,26 +56,34 @@ export const InventaireTab: React.FC = () => {
   const [payingCredit, setPayingCredit] = useState(false);
   const [creditError, setCreditError] = useState<string | null>(null);
 
-  const loadHistory = async (filters?: { dateFrom?: string; dateTo?: string; productName?: string; paymentMethod?: string }) => {
+  const filtersRef = useRef({ dateFrom, dateTo, productName, paymentMethod });
+  filtersRef.current = { dateFrom, dateTo, productName, paymentMethod };
+
+  const loadHistory = async (filters = filtersRef.current) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await restaurantService.getProductHistory(filters ?? { dateFrom, dateTo, productName, paymentMethod });
-      if (res.success && Array.isArray(res.data)) {
-        setItems(res.data);
-      } else {
-        setItems([]);
+      const res = await restaurantService.getProductHistory(filters);
+      if (!res.success || !Array.isArray(res.data)) {
+        throw new Error("La réponse de l'inventaire Restaurant est invalide.");
       }
+      setItems(res.data);
     } catch (err) {
       console.error('Erreur chargement inventaire restaurant:', err);
-      setError("Impossible de charger l'inventaire des produits.");
+      setError(err instanceof Error ? err.message : "Impossible de charger l'inventaire des produits.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadHistory();
+    void loadHistory(filtersRef.current);
+    const unsubscribe = onRealtimeChange(({ module }) => {
+      if (module === 'restaurant' || module === 'global') {
+        void loadHistory(filtersRef.current);
+      }
+    });
+    return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -125,7 +134,8 @@ export const InventaireTab: React.FC = () => {
       await loadHistory();
     } catch (hideError) {
       console.error('Erreur masquage de la vente Restaurant:', hideError);
-      setError('Impossible de supprimer cette vente des historiques liés.');
+      const apiError = hideError as { response?: { data?: { error?: { message?: string }; message?: string } }; message?: string };
+      setError(apiError.response?.data?.error?.message || apiError.response?.data?.message || apiError.message || 'Impossible de supprimer cette vente de l’inventaire.');
     } finally {
       setIsDeleting(false);
     }
@@ -161,7 +171,7 @@ export const InventaireTab: React.FC = () => {
               <h3 className="font-semibold text-primary">Inventaire des produits vendus</h3>
             </div>
             <p className="mt-1 text-sm text-secondary">
-              Liste des produits vendus par jour (commandes payées uniquement).
+              Liste des produits des commandes payées ou clôturées, regroupés par jour.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -350,7 +360,7 @@ export const InventaireTab: React.FC = () => {
         <div className="space-y-4">
           <p className="font-semibold text-primary">Masquer cette vente et ses commandes liées ?</p>
           <p className="text-sm text-secondary">{pendingDelete?.item.produit} · {pendingDelete ? formatDateLong(pendingDelete.date) : ''}</p>
-          <p className="text-xs text-muted">Elle disparaîtra de l’inventaire des ventes, de la caisse, de l’historique des paiements et de Finance. Les paiements restent conservés.</p>
+          <p className="text-xs text-muted">Cette vente sera masquée de l’inventaire des produits vendus. Les commandes, paiements et stocks ne seront pas modifiés.</p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" disabled={isDeleting} onClick={() => setPendingDelete(null)}>Annuler</Button>
             <Button type="button" disabled={isDeleting} onClick={() => void hideSale()}>{isDeleting ? 'Suppression...' : 'Supprimer'}</Button>

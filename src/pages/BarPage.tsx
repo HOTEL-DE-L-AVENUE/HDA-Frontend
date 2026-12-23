@@ -21,7 +21,7 @@ import { BarReports } from '../components/Bar/BarReports';
 import { MonthlySalesReport } from '../components/Reports/MonthlySalesReport';
 import { PafSection } from '../components/Bar/PafSection';
 import { BarHistory } from '../components/Bar/BarHistory';
-import { ProductHistory } from '../components/Bar/ProductHistory';
+import { BarOrderInventory } from '../components/Bar/BarOrderInventory';
 import { BarEquipmentManager } from '../components/Bar/BarEquipmentManager';
 import type { BarCommande } from '../types/bar.type';
 import type { BarOrderStatus } from '../services/bar.service';
@@ -39,9 +39,7 @@ export const BarPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
-  const userIsManager = String(currentUser?.role || '').toLowerCase() === 'manager';
   const userIsCashier = isCashier(currentUser);
-  const userCanViewOwnPaidHistory = ['serveur', 'hotesse'].includes(String(currentUser?.role || '').toLowerCase());
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
   const assignedModules = parseUserModules(currentUser?.module);
@@ -62,7 +60,8 @@ export const BarPage: React.FC = () => {
     const role = String(currentUser?.role || '').toLowerCase();
     const isAllowedTab = requestedTab === 'commandes'
       || (requestedTab === 'caisse' && (userIsAdmin || userIsCashier))
-      || (requestedTab === 'historique' && (userIsAdmin || userIsCashier || userCanViewOwnPaidHistory));
+      || requestedTab === 'historique'
+      || requestedTab === 'inventaire';
     if (isAllowedTab && BAR_TABS.some((tab) => tab.id === requestedTab)) {
       setActiveTab(requestedTab as BarTabId);
     }
@@ -77,7 +76,7 @@ export const BarPage: React.FC = () => {
       nextParams.delete('action');
       setSearchParams(nextParams, { replace: true });
     }
-  }, [searchParams, setSearchParams, currentUser?.role, userIsAdmin, userIsCashier, userCanViewOwnPaidHistory]);
+  }, [searchParams, setSearchParams, currentUser?.role, userIsAdmin, userIsCashier]);
 
   const [cocktails, setCocktails] = useState<BarProduct[]>([]);
   const [restaurantMenuProducts, setRestaurantMenuProducts] = useState<BarProduct[]>([]);
@@ -171,12 +170,10 @@ export const BarPage: React.FC = () => {
   const loadOrders = async () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
-      const historyRequest = userIsAdmin || userIsCashier || userCanViewOwnPaidHistory
-        ? barService.getBarHistory(true).catch((historyError) => {
-          console.warn('Impossible de charger les commandes archivées pour les statistiques Bar:', historyError);
-          return [];
-        })
-        : Promise.resolve([]);
+      const historyRequest = barService.getBarHistory(true).catch((historyError) => {
+        console.warn('Impossible de charger les commandes archivees pour les statistiques Bar:', historyError);
+        return [];
+      });
       const [data, history] = await Promise.all([
         barService.getBarOrders(),
         historyRequest,
@@ -608,7 +605,7 @@ export const BarPage: React.FC = () => {
       )}
 
       <div>
-        <BarTabs activeTab={userIsBarman ? 'commandes' : activeTab} onTabChange={setActiveTab} compact={activeTab === 'bar'} />
+        <BarTabs activeTab={activeTab} onTabChange={setActiveTab} compact={activeTab === 'bar'} />
       </div>
 
       {!userIsCashier && activeTab === 'bar' && (
@@ -682,9 +679,9 @@ export const BarPage: React.FC = () => {
         />
       )}
 
-      {(userIsAdmin || userIsCashier || userCanViewOwnPaidHistory) && activeTab === 'historique' && <BarHistory />}
+      {activeTab === 'historique' && <BarHistory />}
 
-      {(userIsAdmin || userIsManager) && activeTab === 'historique-produits' && <ProductHistory />}
+      {activeTab === 'inventaire' && <BarOrderInventory />}
 
       {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
         <div className="w-full">

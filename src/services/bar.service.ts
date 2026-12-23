@@ -231,6 +231,11 @@ export const getBarDailyReport = async (date: string): Promise<BarDailyReport | 
   if (response && typeof response === 'object' && 'data' in response) return response.data ?? null;
   return response as BarDailyReport | null;
 };
+export const getActiveBarReport = async (): Promise<Pick<BarDailyReport, 'personnel' | 'manual'> | null> => {
+  const response = await get<Pick<BarDailyReport, 'personnel' | 'manual'> | null | { data?: Pick<BarDailyReport, 'personnel' | 'manual'> | null }>('/reports/current');
+  if (response && typeof response === 'object' && 'data' in response) return response.data ?? null;
+  return response as Pick<BarDailyReport, 'personnel' | 'manual'> | null;
+};
 export const saveBarDailyReport = async (data: Omit<BarDailyReport, 'id' | 'createdAt' | 'updatedAt'>) => {
   const response = await post<BarDailyReport | { data?: BarDailyReport }>('/reports', data);
   return response && typeof response === 'object' && 'data' in response ? response.data : response;
@@ -271,10 +276,10 @@ export const getProductHistory = async (params: { dateFrom?: string; dateTo?: st
   const response = await get<ProductHistoryItem[] | { data?: ProductHistoryItem[] }>('/product-history', params);
   // Le backend enveloppe toujours la réponse dans { data: [...] } via `ok(res, ...)`.
   if (Array.isArray(response)) return response;
-  if (response && typeof response === 'object' && 'data' in response) {
-    return (response as { data?: ProductHistoryItem[] }).data ?? [];
+  if (response && typeof response === 'object' && 'data' in response && Array.isArray(response.data)) {
+    return response.data;
   }
-  return [];
+  throw new Error("La réponse de l'historique des produits Bar est invalide.");
 };
 
 export const deleteProductHistoryEntry = async (data: { product_id: number; date_vente: string }) => {
@@ -297,7 +302,7 @@ const barService = {
   getBarProducts, getBarProductById, createBarProduct, updateBarProduct, deleteBarProduct,
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
-  getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarHistoryExclusions, getBarDailyReport, saveBarDailyReport,
+  getBarOrders, getBarActiveOrderByTable, getBarHistory, getBarHistoryExclusions, getBarDailyReport, getActiveBarReport, saveBarDailyReport,
   createBarOrder, appendBarItemsToActiveTable, updateBarOrder, deleteBarOrder, deleteBarOrderItem, mergeBarOrders, closeAllBarOrders, updateBarOrderStatus, updateBarOrderItemStatus,
   getBarOrderPayments, recordBarOrderPayments, correctBarOrderPayment,
   getProductHistory, deleteProductHistoryEntry, getMonthlySalesReport,

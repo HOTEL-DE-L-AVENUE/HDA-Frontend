@@ -46,7 +46,6 @@ const mergeGratuitDetails = <T extends { name: string; items: string[]; total: n
 };
 
 export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
-  const [reportDate] = useState(madagascarDate());
   const [personnel, setPersonnel] = useState({ gerante: 'Mme Malala', hotesse: '', cuisine: '', accueil: '', securite: '' });
   const [manual, setManual] = useState({ depense: '', bouteille: '', pourboire: '' });
   const [isSaving, setIsSaving] = useState(false);
@@ -84,13 +83,13 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       }
     })();
     return () => { active = false; };
-  }, [reportDate]);
+  }, []);
 
   useEffect(() => {
     let active = true;
     setIsLoadingReport(true);
     setSaveMessage(null);
-    void restaurantService.getRestaurantDailyReport(reportDate)
+    void restaurantService.getActiveRestaurantReport()
       .then((saved) => {
         if (!active || !saved) return;
         setPersonnel((current) => ({ ...current, ...(saved.personnel || {}) }));
@@ -99,7 +98,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       .catch((error) => console.error('Erreur chargement rapport restaurant:', error))
       .finally(() => { if (active) setIsLoadingReport(false); });
     return () => { active = false; };
-  }, [reportDate]);
+  }, []);
 
   const metrics = useMemo(() => {
     const isRoomChargeOrder = (order: Order) =>
@@ -154,7 +153,15 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
           total: totalFromPayments || Number(order.montant_total || 0),
         };
       }));
-    const unpaidOrders = batchOrders.filter((order) => !['PAYE', 'PAYEE', 'ANNULEE'].includes(order.statut));
+    const unpaidOrders = batchOrders.filter((order) =>
+      !['PAYE', 'PAYEE', 'ANNULEE'].includes(String(order.statut).trim().toUpperCase())
+    );
+    const unpaidAmount = (order: Order) => {
+      const total = Number(order.montant_total) || 0;
+      const paid = Number(order.montant_paye)
+        || (order.payments || []).reduce((sum, payment) => sum + Number(payment.montant || 0), 0);
+      return Math.max(0, Number(order.solde_restant ?? total - paid) || 0);
+    };
     const occupiedTableOrders = unpaidOrders.filter((order) => Number(order.table_id) > 0);
     const creditDetails = paymentHistory
       .filter((payment) => !isFreePayment(payment) && String(payment.moyen_paiement || '').toUpperCase() === 'CREDIT' && Number(payment.montant) > 0)
@@ -173,7 +180,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       gratuit: Math.max(freeAmount, gratuitDetails.reduce((sum, order) => sum + order.total, 0)),
       gratuitDetails,
       tableOccupee: new Set(occupiedTableOrders.map((order) => Number(order.table_id))).size,
-      np: unpaidOrders.reduce((sum, order) => sum + Number(order.solde_restant ?? order.montant_total ?? 0), 0),
+      np: unpaidOrders.reduce((sum, order) => sum + unpaidAmount(order), 0),
       credit: amountByPayment('CREDIT'),
       pourboire: manual.pourboire || '0',
       creditDetails,
@@ -207,7 +214,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
   const saveReport = async () => {
     setIsSaving(true); setSaveMessage(null);
     try {
-      await restaurantService.saveRestaurantDailyReport({ reportDate, personnel, manual, metrics });
+      await restaurantService.saveRestaurantDailyReport({ reportDate: madagascarDate(), personnel, manual, metrics });
       setSavedReportText(buildReportText()); setCopied(false); setSaveMessage('Rapport enregistré dans la base de données.');
     } catch (error) { console.error('Erreur enregistrement rapport restaurant:', error); setSaveMessage('Impossible d’enregistrer le rapport.'); }
     finally { setIsSaving(false); }
