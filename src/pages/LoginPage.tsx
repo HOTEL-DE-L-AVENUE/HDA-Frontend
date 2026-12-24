@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useNavigate } from 'react-router-dom';
-import logo from '../assets/logo_s.png';
+const logo = '/logo.jpeg';
 import AuthService from '../services/authService';
 import { APP_VERSION } from '../config/appInfo';
 

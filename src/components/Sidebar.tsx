@@ -10,7 +10,7 @@ import {
   UserCog, UserRoundPlus, UsersRound, CalendarDays, Package, ChevronDown, ChevronUp,
   DoorOpen, Users, Sparkles, Hammer, Brush, BarChart3, History
 } from 'lucide-react';
-import logo from '../assets/logo_s.png';
+const logo = '/logo.jpeg';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 interface NavItem {
