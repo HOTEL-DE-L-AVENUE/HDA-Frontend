@@ -164,6 +164,7 @@ class AuthService {
 
       const mappedUser = this.mapUser(sessionUser);
       this.currentUser = mappedUser;
+      this.saveCachedUser(mappedUser);
       this.sessionInitialized = true;
       window.dispatchEvent(new Event("auth-change"));
       return { user: mappedUser };
@@ -181,27 +182,39 @@ class AuthService {
 
   static restoreSession(): Promise<void> {
     if (this.restorePromise) return this.restorePromise;
-    this.restorePromise = (async () => {
+    const cachedUser = this.getAccessToken() ? this.readCachedUser() : null;
+    if (cachedUser) {
+      this.currentUser = cachedUser;
+      this.sessionInitialized = true;
+      window.dispatchEvent(new Event('auth-change'));
+    }
+    const restoreRequest = (async () => {
       try {
         const response = await api.get("/api/auth/me");
         const data = response.data as ApiResponse<User>;
         const profileUser = data.user || data.data;
         if (!profileUser) throw new Error("Profil non trouvé");
         this.currentUser = this.mapUser(profileUser);
+        this.saveCachedUser(this.currentUser);
       } catch (error: any) {
-        this.currentUser = null;
-        if (error.response?.status === 401) {
+        const status = error.response?.status;
+        if (status === 401 || status === 403) {
           this.clearAuthData();
+          this.currentUser = null;
+        } else if (!cachedUser) {
+          this.currentUser = null;
         }
-        if (error.response?.status !== 401) {
+        if (status !== 401 && status !== 403) {
           console.error("Impossible de restaurer la session utilisateur :", error);
         }
       } finally {
         this.sessionInitialized = true;
         window.dispatchEvent(new Event("auth-change"));
+        this.restorePromise = null;
       }
     })();
-    return this.restorePromise;
+    this.restorePromise = restoreRequest;
+    return restoreRequest;
   }
 
   static isSessionInitialized(): boolean {
@@ -324,6 +337,27 @@ class AuthService {
     for (const key of ['auth-token', 'refresh-token', 'auth-session', 'token', 'user-data', 'user', 'rememberMe']) {
       localStorage.removeItem(key);
       sessionStorage.removeItem(key);
+    }
+  }
+
+  private static readCachedUser(): User | null {
+    try {
+      const serialized = localStorage.getItem('user-data') || sessionStorage.getItem('user-data');
+      if (!serialized) return null;
+      const user = JSON.parse(serialized);
+      if (!user || typeof user !== 'object' || !user.role || !(user.id || user.id_admin)) return null;
+      return this.mapUser(user);
+    } catch {
+      return null;
+    }
+  }
+
+  private static saveCachedUser(user: User): void {
+    try {
+      const storage = localStorage.getItem('auth-token') ? localStorage : sessionStorage;
+      storage.setItem('user-data', JSON.stringify(user));
+    } catch {
+      // L'authentification serveur reste prioritaire si le stockage navigateur est indisponible.
     }
   }
 

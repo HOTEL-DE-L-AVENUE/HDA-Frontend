@@ -70,14 +70,40 @@ function DocumentTitle() {
   return null;
 }
 
+function OfflineNotice() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+
+  useEffect(() => {
+    const markOnline = () => setOnline(true);
+    const markOffline = () => setOnline(false);
+    window.addEventListener('online', markOnline);
+    window.addEventListener('offline', markOffline);
+    return () => {
+      window.removeEventListener('online', markOnline);
+      window.removeEventListener('offline', markOffline);
+    };
+  }, []);
+
+  if (online) return null;
+  return (
+    <div role="status" className="fixed inset-x-0 top-0 z-[100] border-b border-amber-400/30 bg-amber-500/15 px-4 py-2 text-center text-sm text-amber-100 shadow-lg">
+      Connexion interrompue. Les échanges avec le serveur reprendront quand le réseau sera disponible.
+    </div>
+  );
+}
+
 function App() {
   useEffect(() => {
-    void AuthService.restoreSession();
+    const restoreWhenOnline = () => { void AuthService.restoreSession(); };
+    restoreWhenOnline();
+    window.addEventListener('online', restoreWhenOnline);
+    return () => window.removeEventListener('online', restoreWhenOnline);
   }, []);
 
   return (
     <ToastProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <OfflineNotice />
         <RealtimeBridge />
         <DocumentTitle />
         <Routes>

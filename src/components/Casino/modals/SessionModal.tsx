@@ -3,6 +3,7 @@ import { LockKeyhole, Unlock } from 'lucide-react';
 import { Modal, Field, NumberInput, TextArea, Button, ErrorBanner, formatAriary, SectionCard } from '../common';
 import { sessionsApi } from '../../../services/casino.service';
 import type { CashSession, Cashier, SessionSummary } from '../../../types/casino.types';
+import { escapeHtml, openPrintWindow, printThermal, thermalHeader } from '../../../utils/thermalPrint';
 
 interface OpenSessionModalProps {
   cashier: Cashier;
@@ -106,6 +107,7 @@ export const CloseSessionModal: React.FC<CloseSessionModalProps> = ({ session, s
       setError('Le montant du rack vérifié est requis pour valider le rack check.');
       return;
     }
+    const printWindow = openPrintWindow();
     setLoading(true);
     setError(null);
     try {
@@ -119,8 +121,26 @@ export const CloseSessionModal: React.FC<CloseSessionModalProps> = ({ session, s
         rack_check_manquant: rackCheckVerified ? Number(rackCheckMissing || 0) : undefined,
         commentaire: commentaire.trim() || undefined,
       });
+      const closedAt = updated.fermeture_at || new Date().toISOString();
+      const report = `${thermalHeader('Clôture de caisse Casino', [
+        `Caisse #${session.cashier_id}`,
+        `Session #${session.id}`,
+        `Ouverture : ${session.ouverture_at}`,
+        `Clôture : ${closedAt}`,
+      ])}
+      <div class="row line"><span>Fond initial</span><span>${formatAriary(session.fond_initial)}</span></div>
+      <div class="row line"><span>Entrées</span><span>${formatAriary(summary?.total_entrees)}</span></div>
+      <div class="row line"><span>Sorties</span><span>${formatAriary(summary?.total_sorties)}</span></div>
+      <div class="row line"><span>Solde théorique</span><span>${formatAriary(updated.fond_final_theorique ?? theorique)}</span></div>
+      <div class="row line total"><span>Fond final déclaré</span><span>${formatAriary(updated.fond_final_declare ?? Number(fondDeclare))}</span></div>
+      <div class="row line"><span>Écart</span><span>${formatAriary(updated.ecart ?? (Number(fondDeclare) - (theorique ?? 0)))}</span></div>
+      ${cashingVerified ? `<div class="row line"><span>Espèces vérifiées</span><span>${formatAriary(updated.cashing_montant_verifie ?? Number(cashingAmount))}</span></div>` : ''}
+      ${rackCheckVerified ? `<div class="row line"><span>Rack vérifié</span><span>${formatAriary(updated.rack_check_montant ?? Number(rackCheckAmount))}</span></div><div class="row line"><span>Manquant rack</span><span>${formatAriary(updated.rack_check_manquant ?? Number(rackCheckMissing || 0))}</span></div>` : ''}
+      ${updated.commentaire || commentaire.trim() ? `<p class="footer">${escapeHtml(updated.commentaire || commentaire.trim())}</p>` : ''}`;
+      printThermal('Clôture de caisse Casino', report, { target: printWindow });
       onSuccess(updated);
     } catch (e: any) {
+      printWindow?.close();
       setError(e?.message || 'Erreur à la fermeture de la session.');
     } finally {
       setLoading(false);

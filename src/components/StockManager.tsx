@@ -13,7 +13,7 @@ import { ModuleType } from '../types';
 import { financeService, FinancialTransaction, isFinancialInflow, isFinancialOutflow } from '../services/finance.service';
 import barService from '../services/bar.service';
 import type { BarSession } from '../types/bar.type';
-import { escapeHtml, printOrderReceipt, printOrderReceipts, printThermal, thermalHeader } from '../utils/thermalPrint';
+import { escapeHtml, openPrintWindow, printOrderReceipt, printOrderReceipts, printThermal, thermalHeader } from '../utils/thermalPrint';
 
 interface StockItem {
   id: number;
@@ -1008,6 +1008,8 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       return;
     }
 
+    const printWindow = openPrintWindow();
+    let reportPrintingStarted = false;
     try {
       setIsClosingBarSession(true);
       if (paidOrders.length > 0) {
@@ -1015,22 +1017,20 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
         await onCloseAllOrders(paidOrders.map((order) => order.id));
       }
       await barService.closeBarSession({ session_id: currentBarSession.id, fond_final: fondFinal });
-      handlePrintClosingReport(fondFinal);
+      reportPrintingStarted = handlePrintClosingReport(fondFinal, printWindow);
       setCurrentBarSession(null);
       await onRefresh?.();
       setBackendError(null);
       window.alert('La caisse Bar & Lounge a été clôturée.');
     } catch (error: any) {
+      if (!reportPrintingStarted) printWindow?.close();
       setBackendError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Impossible de clôturer la caisse.');
     } finally {
       setIsClosingBarSession(false);
     }
   };
 
-  const handlePrintClosingReport = (closedFund?: number) => {
-    const printWindow = window.open('', '_blank', 'width=420,height=720');
-    if (!printWindow) return;
-
+  const handlePrintClosingReport = (closedFund?: number, target?: Window | null) => {
     const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
     } as Record<string, string>)[character] || character);
@@ -1067,11 +1067,13 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       <div class="row"><span>Fond final</span><strong>${formatCurrency(finalFund)}</strong></div>
       <div class="row"><span>Écart caisse</span><strong>${formatCurrency(variance || 0)}</strong></div>`;
     const report = `<h1>Résumé de clôture</h1><p class="center"><strong>Caisse ${isBar ? 'Bar & Lounge' : 'Restaurant'}</strong></p><p class="meta">Caissier : ${escapeHtml(connectedCashier)}<br>Terminal : ${escapeHtml(terminal)}<br>Début : ${escapeHtml(openingDate)}<br>Clôture : ${escapeHtml(generatedAt)}</p><div class="separator"></div><h2>Totaux par mode de paiement</h2>${paymentRows}<div class="separator"></div><div class="total"><span>Total encaissé</span><strong>${formatCurrency(total)}</strong></div><div class="row"><span>Commandes</span><strong>${reportOrders.length}</strong></div>${cashControl}`;
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Résumé de clôture</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:11px;line-height:1.3}h1{text-align:center;font-size:15px;margin:0 0 8px}h2{font-size:12px;margin:9px 0 4px}.center{text-align:center}.meta{font-size:10px}.separator{border-top:1px dashed #111;margin:7px 0}.row{display:flex;justify-content:space-between;gap:6px;padding:2px 0}.row strong,.total strong{text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:13px}</style></head><body>${report}</body></html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    const reportWithLogo = `<div class="logo-wrap"><img class="logo" src="/logo.jpeg" alt="HDA" /></div>${report}`;
+    return printThermal('Résumé de clôture', reportWithLogo, {
+      css: '@page{size:80mm auto;margin:4mm}.logo-wrap{width:68mm;max-width:100%;height:auto;overflow:visible;margin:0 auto 2mm}.logo{display:block;width:68mm;max-width:100%;height:auto;margin:0 auto;object-fit:contain;filter:none}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:11px;line-height:1.3}h1{text-align:center;font-size:15px;margin:0 0 8px}h2{font-size:12px;margin:9px 0 4px}.center{text-align:center}.meta{font-size:10px}.separator{border-top:1px dashed #111;margin:7px 0}.row{display:flex;justify-content:space-between;gap:6px;padding:2px 0}.row strong,.total strong{text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:13px}',
+      target,
+    });
   };
+
 
   const handlePrintSingleOrder = (order: any) => {
     const currentUser = AuthService.getCurrentUser();

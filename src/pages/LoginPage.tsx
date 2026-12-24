@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 const logo = '/logo.jpeg';
 import AuthService from '../services/authService';
 import { APP_VERSION } from '../config/appInfo';
@@ -16,6 +16,7 @@ interface LoginFormData {
 export const LoginPage: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +28,16 @@ export const LoginPage: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const warningShownRef = useRef(false);
+
+  useEffect(() => {
+    const restoreAuthenticatedRoute = () => {
+      if (!AuthService.isAuthenticated()) return;
+      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+      navigate(from && from !== '/' ? from : AuthService.getRedirectPath(), { replace: true });
+    };
+    window.addEventListener('auth-change', restoreAuthenticatedRoute);
+    return () => window.removeEventListener('auth-change', restoreAuthenticatedRoute);
+  }, [location.state, navigate]);
 
   // Animation du fond avec particules
   useEffect(() => {

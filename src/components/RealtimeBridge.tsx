@@ -58,6 +58,7 @@ export function RealtimeBridge() {
           }
 
           attempt = 0;
+          dispatchResync();
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let buffer = '';
