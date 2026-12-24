@@ -18,7 +18,9 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
   const cashierTabs = cashier
     ? BAR_TABS.filter((tab) => cashierReportTabIds.has(tab.id) && !roleTabs.some((visibleTab) => visibleTab.id === tab.id))
     : [];
-  const visibleTabs = [...roleTabs, ...cashierTabs]
+  const historyTabs = BAR_TABS.filter((tab) => ['historique', 'inventaire'].includes(tab.id)
+    && !roleTabs.some((visibleTab) => visibleTab.id === tab.id));
+  const visibleTabs = [...roleTabs, ...cashierTabs, ...historyTabs]
     .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
 
   return (

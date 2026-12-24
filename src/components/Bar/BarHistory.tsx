@@ -101,6 +101,7 @@ const getCashOrderClientName = (order: CashHistoryOrder) => {
 export const BarHistory: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const canViewFullHistory = isAdmin(currentUser);
+  const canDeleteOrderHistory = canViewFullHistory || String(currentUser?.role || '').toLowerCase() === 'manager';
   const isScopedPaidHistory = !canViewFullHistory && (isCashier(currentUser) || ['serveur', 'hotesse'].includes(String(currentUser?.role || '').toLowerCase()));
   const [tab, setTab] = useState<HistoryTab>(isScopedPaidHistory ? 'caisse' : 'paf');
   const [query, setQuery] = useState('');
@@ -313,7 +314,7 @@ export const BarHistory: React.FC = () => {
       try {
         const [pafResult, caisseResult, roomResult, exclusionResult] = await Promise.allSettled([
           getPafHistory(),
-          getBarHistory(),
+          getBarHistory(true),
           loadRoomCharges(),
           getBarHistoryExclusions(),
         ]);
@@ -425,7 +426,7 @@ export const BarHistory: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between gap-3 sm:justify-end">
                       <strong className="text-lg text-accent">{formatCurrency(order.total)}</strong>
-                      {canViewFullHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}
+                      {canDeleteOrderHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'cash_order', order })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer ${cashLocation(order)} de l'historique`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}
                     </div>
                   </div>
                   <div className="mt-3 space-y-1 border-t border-base pt-3 text-xs text-secondary">

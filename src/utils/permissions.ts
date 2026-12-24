@@ -263,7 +263,7 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
     return tabs.filter(t => ['caisse', 'commandes', 'menu', 'historique'].includes(t.id) || t.id.includes('caisse'));
   }
 
-  const visibleTabs = tabs.filter(t => t.id !== 'historique' && t.id !== 'historique-produits' && t.id !== 'inventory');
+  const visibleTabs = tabs.filter(t => t.id !== 'historique' && t.id !== 'historique-produits' && t.id !== 'inventaire' && t.id !== 'inventory');
 
   // 2. Barman : UNIQUEMENT l'onglet commandes
   if (role === 'water' || role === 'barman') {

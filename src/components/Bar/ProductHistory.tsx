@@ -6,6 +6,7 @@ import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.ty
 import { formatCurrency } from '../../utils/data';
 import { printThermalText } from '../../utils/thermalPrint';
 import { onRealtimeChange } from '../../services/realtime.service';
+import AuthService from '../../services/authService';
 
 const formatDateLong = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -40,6 +41,8 @@ const parseCreditDetails = (value?: string | null) => {
 };
 
 export const ProductHistory: React.FC = () => {
+  const currentRole = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
+  const canDeleteHistory = ['admin', 'manager'].includes(currentRole);
   // Comme dans l'inventaire Restaurant, l'ouverture affiche tout l'historique.
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -363,7 +366,7 @@ export const ProductHistory: React.FC = () => {
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       <strong className="text-accent">{formatCurrency(item.montant_total)}</strong>
-                      <button
+                      {canDeleteHistory && <button
                         type="button"
                         onClick={() => setPendingDelete({ item, date: group.date })}
                         disabled={deletingKey !== null}
@@ -372,7 +375,7 @@ export const ProductHistory: React.FC = () => {
                         className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
                       >
                         <Trash2 size={16} />
-                      </button>
+                      </button>}
                     </div>
                   </li>
                     );

@@ -10,7 +10,7 @@ export const BAR_TABS = [
   { id: 'rapport-vente', label: 'Rapport de vente' },
   { id: 'caisse', label: 'Caisse' },
   { id: 'historique', label: 'Historique' },
-  { id: 'historique-produits', label: 'Inventaire' },
+  { id: 'inventaire', label: 'Inventaire' },
 ] as const;
   
 export type BarTabId = typeof BAR_TABS[number]['id'];
