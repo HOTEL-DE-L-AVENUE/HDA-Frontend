@@ -24,8 +24,8 @@ export const THERMAL_BASE_CSS = `
   th, td { padding: 2px 1px; text-align: left; vertical-align: top; border-bottom: 1px dashed #000; overflow-wrap: anywhere; }
   th { font-size: 11px; border-bottom: 1px solid #000; }
   .header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px; }
-  .header .logo-wrap { width: 68mm; max-width: 100%; height: 29mm; overflow: hidden; margin: 0 auto 2mm; }
-  .header img.logo { display: block; width: 68mm; max-width: 100%; height: auto; margin-top: -14.5mm; object-fit: contain; filter: grayscale(1) contrast(1.35); }
+  .header .logo-wrap { width: 68mm; max-width: 100%; height: auto; overflow: visible; margin: 0 auto 2mm; }
+  .header img.logo { display: block; width: 68mm; max-width: 100%; height: auto; margin: 0 auto; object-fit: contain; filter: none; }
   .center { text-align: center; }
   .right, .number { text-align: right; }
   .muted { color: #000; font-size: 10px; }
@@ -44,7 +44,7 @@ export const THERMAL_BASE_CSS = `
   pre.report { margin: 0; white-space: pre-wrap; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.4; }
 `;
 
-export const THERMAL_LOGO = '/logo_n.png';
+export const THERMAL_LOGO = '/logo.jpeg';
 
 export interface ThermalOrderReceipt {
   module: 'BAR' | 'RESTAURANT';

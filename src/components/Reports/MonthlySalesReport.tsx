@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, FileJson, FileSpreadsheet, FileText, RefreshCw, Search } from 'lucide-react';
 import type { MonthlyProductSalesItem, MonthlySalesProduct } from '../../types/monthlySales';
 import { onRealtimeChange } from '../../services/realtime.service';
-import logoUrl from '../../assets/logo_s.png';
+const logoUrl = '/logo.jpeg';
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => (
   new Date(2020, index, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '').toLocaleUpperCase('fr-FR')
