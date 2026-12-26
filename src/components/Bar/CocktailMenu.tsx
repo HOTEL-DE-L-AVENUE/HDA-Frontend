@@ -578,8 +578,13 @@ export const CocktailMenu: React.FC<Props> = ({
   };
 
   const handleAddArticle = async (cocktail: BarProduct) => {
-    const stock = stockMap?.[cocktail.id];
-    if (!stock || stock.quantite <= 0) {
+    const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT';
+    const stock = stockMap?.[cocktail.id] ?? (cocktail.quantite != null
+      ? { quantite: Number(cocktail.quantite), unite: cocktail.unite || 'unités' }
+      : undefined);
+    // Les plats du Restaurant sont gérés par leurs recettes et n'ont pas
+    // forcément de quantité directe dans le stock du Bar.
+    if (!isRestaurantMenuItem && (!stock || Number(stock.quantite) <= 0)) {
       showToast('Rupture de stock', 'error');
       return;
     }
@@ -657,9 +662,11 @@ export const CocktailMenu: React.FC<Props> = ({
             )}
             <div className="grid grid-cols-2 content-start gap-3 pr-1 lg:grid-cols-4">
               {menuItems.map((cocktail) => {
-                const stock = stockMap?.[cocktail.id];
                 const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT';
-                const isOutOfStock = !isRestaurantMenuItem && (!stock || stock.quantite <= 0);
+                const stock = stockMap?.[cocktail.id] ?? (cocktail.quantite != null
+                  ? { quantite: Number(cocktail.quantite), unite: cocktail.unite || 'unités' }
+                  : undefined);
+                const isOutOfStock = !isRestaurantMenuItem && (!stock || Number(stock.quantite) <= 0);
                 return (
                   <div key={cocktail.id} className={`group relative min-h-[112px] rounded-xl border p-3 text-left transition hover:-translate-y-0.5 ${isOutOfStock ? 'border-red-800 bg-red-600 hover:bg-red-600' : 'border-emerald-700/40 bg-[#00bd83] hover:bg-[#00ca8c]'}`}>
                     {onAddToOrder ? (
