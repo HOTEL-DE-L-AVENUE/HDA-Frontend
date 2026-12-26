@@ -714,19 +714,19 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const localCaisse = getModuleCaisseSolde(module);
   // Hôtel : la carte reflète la caisse ouverte (transactions non clôturées) ; le résumé
   // global /finance/summary inclut aussi les opérations déjà clôturées.
-  const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
-  const restaurantSalesTotal = isRestaurant && moduleStockSummary
-    ? Number(moduleStockSummary.entrees || 0)
-    : backendEntrees;
+  const sortiesStock = moduleStockSummary && !isHotel && !isOrderRegister
+    ? Number(moduleStockSummary.sorties)
+    : backendSorties;
+  // La caisse Bar/Restaurant affiche uniquement les opérations depuis la
+  // dernière clôture. Le résumé Finance et l'inventaire incluent l'historique.
+  const restaurantSalesTotal = backendEntrees;
   const solde = isHotel
     ? hotelTotalEntrees - hotelSupplierOutflow
     : isBackendCaisse ? (isRestaurant ? restaurantSalesTotal : backendEntrees) - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
     ? (isHotel
       ? hotelTotalEntrees
-      : isRestaurant && moduleStockSummary
-        // Le résumé Restaurant contient les paiements non masqués de l'inventaire.
-        // Éviter de réintégrer une vente supprimée via d'anciennes lignes brutes du grand livre.
+      : isOrderRegister
         ? restaurantSalesTotal
         : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
     : localCaisse.entrees;
@@ -1019,6 +1019,8 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       await barService.closeBarSession({ session_id: currentBarSession.id, fond_final: fondFinal });
       reportPrintingStarted = handlePrintClosingReport(fondFinal, printWindow);
       setCurrentBarSession(null);
+      setBackendTransactions([]);
+      setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
       await onRefresh?.();
       setBackendError(null);
       window.alert('La caisse Bar & Lounge a été clôturée.');
@@ -1144,6 +1146,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       handlePrintClosingReport();
       await onCloseAllOrders(paidOrderIds);
       setBackendTransactions([]);
+      setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
       setTransactionsRefreshTrigger((value) => value + 1);
       await onRefresh?.();
       setShowCloseOrdersModal(false);
