@@ -177,6 +177,8 @@ export interface CentralDepotItem {
   unite: string | null;
   depot_location_id: number;
   depot_nom: string;
+  fournisseur_nom?: string | null;
+  fournisseur_id?: number | null;
   quantite: number;
   prix_achat?: number | null;
   prix_vente?: number | null;
@@ -196,6 +198,7 @@ export interface StockArticleInput {
   prix_achat?: number;
   prix_vente?: number;
   description?: string;
+  supplier_id?: number;
   code?: string;
   location_id?: number;
   alcool?: boolean;
@@ -327,6 +330,7 @@ export const stockService = {
     date_operation?: string; motif?: string; reference_externe?: string; commentaire?: string;
     nom?: string; categorie?: string; unite?: string; seuil_minimum?: number;
     seuil_maximum?: number | null; prix_achat?: number; prix_vente?: number; description?: string;
+    supplier_id?: number | null;
   }) {
     const response = await api.put(
       `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
@@ -344,8 +348,16 @@ export const stockService = {
   },
 
   async getSuppliers(): Promise<Array<{ id: number; nom: string }>> {
-    const response = await api.get('/api/stock/suppliers');
-    return unwrap<Array<{ id: number; nom: string }>>(response) || [];
+    return getAllCrudRows<{ id: number; nom: string }>('/api/stock/suppliers');
+  },
+
+  async createSupplier(data: { nom: string; telephone?: string; email?: string }): Promise<{ id: number; nom: string }> {
+    const response = await api.post('/api/stock/suppliers', data);
+    return unwrap<{ id: number; nom: string }>(response);
+  },
+
+  async deleteSupplier(id: number): Promise<void> {
+    await api.delete(`/api/stock/suppliers/${id}`);
   },
 
   async receiveCentralStock(data: { item_type: CentralDepotItem['item_type']; item_id: number; depot_location_id: number; quantite: number; supplier_id?: number; reference_externe?: string; commentaire?: string }) {

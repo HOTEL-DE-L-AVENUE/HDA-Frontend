@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Lock, Bell, X, Check, AlertCircle, LogIn, LogOut, Clock, Shield, Info, User } from 'lucide-react';
+import { Settings as SettingsIcon, Lock, Bell, X, Check, AlertCircle, LogIn, LogOut, Clock, Shield, Info, User, Monitor, Smartphone } from 'lucide-react';
 import AuthService from '../services/authService';
+import { getPwaInstallState, promptPwaInstall, subscribeToPwaInstall } from '../services/pwaInstallService';
+import type { PwaInstallState } from '../services/pwaInstallService';
 import { APP_BUILD_DATE_LABEL, APP_VERSION } from '../config/appInfo';
 
 interface SettingsItem {
@@ -31,6 +33,9 @@ const SettingsPage: React.FC = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+  const [installState, setInstallState] = useState<PwaInstallState>(() => getPwaInstallState());
+  const [installTarget, setInstallTarget] = useState<'computer' | 'mobile' | null>(null);
+  const [installFeedback, setInstallFeedback] = useState('');
   const [notificationSettings, setNotificationSettings] = useState({
     emailNotifications: true,
     pushNotifications: false,
@@ -44,6 +49,34 @@ const SettingsPage: React.FC = () => {
       setNotificationSettings(JSON.parse(savedSettings));
     }
   }, []);
+
+  useEffect(() => subscribeToPwaInstall(setInstallState), []);
+
+  const handleInstallClick = async (target: 'computer' | 'mobile') => {
+    setInstallFeedback('');
+    try {
+      const result = await promptPwaInstall();
+      if (result === 'accepted') {
+        setInstallFeedback('La fen\u00eatre d\'installation a \u00e9t\u00e9 ouverte. Suivez les \u00e9tapes du navigateur pour terminer.');
+        setInstallTarget(null);
+        return;
+      }
+      if (result === 'dismissed') {
+        setInstallFeedback('Installation annul\u00e9e. Vous pouvez la relancer ou suivre les \u00e9tapes ci-dessous.');
+      } else if (result === 'installed') {
+        setInstallFeedback('HDA est d\u00e9j\u00e0 install\u00e9 sur cet appareil.');
+      } else {
+        setInstallFeedback('');
+      }
+    } catch {
+      setInstallFeedback('Le navigateur n\'a pas pu ouvrir l\'installation. Suivez les \u00e9tapes ci-dessous.');
+    }
+    setInstallTarget(target);
+  };
+  const isAppleMobile = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
 
   const saveNotificationSettings = (settings: typeof notificationSettings) => {
     setNotificationSettings(settings);
@@ -217,6 +250,84 @@ const SettingsPage: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* Software installation */}
+      <section
+        className="rounded-2xl p-5"
+        style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-primary font-semibold">Installer le logiciel HDA</h3>
+            <p className="text-muted text-sm mt-1">
+              Ajoutez HDA &#224; votre ordinateur, t&#233;l&#233;phone ou tablette pour l&apos;ouvrir comme une application.
+            </p>
+          </div>
+          <span
+            className="text-xs px-3 py-1 rounded-full w-fit"
+            style={{ backgroundColor: 'var(--color-surface-2)', color: 'var(--color-muted)' }}
+          >
+            {installState.installed ? 'D\u00e9j\u00e0 install\u00e9' : installState.available ? 'Installation disponible' : 'Installation depuis le navigateur'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => void handleInstallClick('computer')}
+            className="flex items-center gap-3 p-4 rounded-xl text-left transition-colors"
+            style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
+          >
+            <span className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--color-accent)', color: 'black' }}>
+              <Monitor size={20} />
+            </span>
+            <span>
+              <span className="block text-primary text-sm font-semibold">T&#233;l&#233;charger le logiciel</span>
+              <span className="block text-muted text-xs mt-1">Installer sur ordinateur</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleInstallClick('mobile')}
+            className="flex items-center gap-3 p-4 rounded-xl text-left transition-colors"
+            style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
+          >
+            <span className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--color-accent)', color: 'black' }}>
+              <Smartphone size={20} />
+            </span>
+            <span>
+              <span className="block text-primary text-sm font-semibold">T&#233;l&#233;charger l&apos;application</span>
+              <span className="block text-muted text-xs mt-1">Installer sur t&#233;l&#233;phone ou tablette</span>
+            </span>
+          </button>
+        </div>
+
+        {installFeedback && (
+          <p className="text-sm mt-3" role="status" style={{ color: 'var(--color-muted)' }}>{installFeedback}</p>
+        )}
+
+        {installTarget && (
+          <div className="mt-4 p-4 rounded-xl" style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}>
+            <p className="text-primary text-sm font-semibold mb-2">
+              {installTarget === 'computer' ? 'Installation sur ordinateur' : 'Installation sur t\u00e9l\u00e9phone ou tablette'}
+            </p>
+            {installTarget === 'computer' ? (
+              <p className="text-muted text-sm">
+                Ouvrez HDA dans Chrome ou Edge, puis choisissez l&apos;ic&#244;ne d&apos;installation dans la barre d&apos;adresse ou « Installer HDA » dans le menu du navigateur.
+              </p>
+            ) : isAppleMobile ? (
+              <p className="text-muted text-sm">
+                Sur iPhone ou iPad, ouvrez cette page dans Safari, touchez « Partager », puis « Sur l&apos;&#233;cran d&apos;accueil » et « Ajouter ». Activez « Ouvrir comme app » si cette option appara&#238;t.
+              </p>
+            ) : (
+              <p className="text-muted text-sm">
+                Dans Chrome, ouvrez le menu et choisissez « Installer l&apos;application » ou « Ajouter &#224; l&apos;&#233;cran d&apos;accueil », puis confirmez.
+              </p>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Additional Info */}
       <div
