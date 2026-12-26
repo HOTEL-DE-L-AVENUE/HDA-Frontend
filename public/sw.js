@@ -11,7 +11,10 @@ self.addEventListener('install', (event) => {
         await cache.put(APP_SHELL_URL, response);
         const assets = [...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
           .map((match) => new URL(match[1], self.registration.scope))
-          .filter((url) => url.origin === self.location.origin && url.pathname.startsWith('/assets/'));
+          .filter((url) => url.origin === self.location.origin && (
+            url.pathname.startsWith('/assets/') ||
+            ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'].includes(url.pathname)
+          ));
         await Promise.all(assets.map(async (url) => {
           try {
             const asset = await fetch(url.href, { cache: 'reload' });
@@ -57,7 +60,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (!url.pathname.startsWith('/assets/') && !['/logo.jpeg', '/logo_n.png', '/logo_s.png', '/favicon.svg'].includes(url.pathname)) return;
+  if (!url.pathname.startsWith('/assets/') && ![
+    '/logo.jpeg', '/logo_n.png', '/logo_s.png', '/favicon.svg',
+    '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png',
+  ].includes(url.pathname)) return;
   event.respondWith(caches.match(request).then((cached) => {
     if (cached) return cached;
     return fetch(request).then((response) => {
