@@ -978,6 +978,8 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
             <input value={nom} onChange={e => setNom(e.target.value)} className={inputClass} autoFocus />
           </label>
 
+
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block"><span className={labelClass}>Module</span><input value={MODULE_LABELS[item.module] || item.module} readOnly className={inputClass} /></label>
           <div className="block">
@@ -1049,6 +1051,11 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
 const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }> = ({ onClose, onCreated }) => {
   const [module, setModule] = useState<StockModule>('BAR');
   const [nom, setNom] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [suppliers, setSuppliers] = useState<Array<{ id: number; nom: string }>>([]);
+  const [supplierFormOpen, setSupplierFormOpen] = useState(false);
+  const [supplierForm, setSupplierForm] = useState({ nom: '', telephone: '', email: '' });
+  const [supplierBusy, setSupplierBusy] = useState(false);
   const [categorie, setCategorie] = useState('');
   const [unite, setUnite] = useState('unités');
   const [quantite, setQuantite] = useState('0');
@@ -1066,6 +1073,14 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
     stockService.getCategories()
       .then(setCategories)
       .catch(err => toast.error(apiError(err, 'Impossible de charger les catégories')));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    stockService.getSuppliers()
+      .then(rows => { if (active) setSuppliers(rows); })
+      .catch(err => { if (active) toast.error(apiError(err, 'Impossible de charger les fournisseurs')); });
+    return () => { active = false; };
   }, []);
 
   const whole = module === 'BAR' || module === 'HOTEL';
@@ -1096,6 +1111,47 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
       toast.error(apiError(err, 'Impossible de créer cette catégorie'));
     } finally {
       setCategoryBusy(false);
+    }
+  };
+
+  const addSupplier = async () => {
+    const supplierName = supplierForm.nom.trim();
+    if (!supplierName || supplierBusy) return;
+    setSupplierBusy(true);
+    try {
+      const created = await stockService.createSupplier({
+        nom: supplierName,
+        telephone: supplierForm.telephone.trim() || undefined,
+        email: supplierForm.email.trim() || undefined,
+      });
+      setSuppliers(current => [
+        ...current.filter(supplier => supplier.id !== created.id),
+        { id: created.id, nom: created.nom || supplierName },
+      ]);
+      setSupplierId(String(created.id));
+      setSupplierForm({ nom: '', telephone: '', email: '' });
+      setSupplierFormOpen(false);
+      toast.success('Fournisseur ajout\u00e9');
+    } catch (err) {
+      toast.error(apiError(err, 'Impossible d\'ajouter ce fournisseur'));
+    } finally {
+      setSupplierBusy(false);
+    }
+  };
+
+  const removeSupplier = async () => {
+    const selected = suppliers.find(supplier => String(supplier.id) === supplierId);
+    if (!selected || supplierBusy || !window.confirm(`Supprimer le fournisseur ${selected.nom} ?`)) return;
+    setSupplierBusy(true);
+    try {
+      await stockService.deleteSupplier(selected.id);
+      setSuppliers(current => current.filter(supplier => supplier.id !== selected.id));
+      setSupplierId('');
+      toast.success('Fournisseur supprim\u00e9');
+    } catch (err) {
+      toast.error(apiError(err, 'Impossible de supprimer ce fournisseur'));
+    } finally {
+      setSupplierBusy(false);
     }
   };
 
@@ -1131,6 +1187,7 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
         prix_achat: purchase,
         prix_vente: sale,
         description: description.trim() || undefined,
+        supplier_id: supplierId ? Number(supplierId) : undefined,
         ...(module === 'STOCK' ? { location_id: 6 } : {}),
       });
       toast.success(`Article « ${nom.trim()} » créé`);
@@ -1179,6 +1236,50 @@ const StockArticleModal: React.FC<{ onClose: () => void; onCreated: () => void }
             <span className={labelClass}>Nom de l’article *</span>
             <input value={nom} onChange={e => setNom(e.target.value)} className={inputClass} autoFocus />
           </label>
+          <div className="block">
+            <label className="block">
+              <span className={labelClass}>Fournisseur</span>
+              <SearchableStockDropdown
+                value={supplierId}
+                options={suppliers.map(supplier => ({ value: String(supplier.id), label: supplier.nom }))}
+                onChange={setSupplierId}
+                placeholder="Rechercher un fournisseur..."
+                emptyLabel="Aucun fournisseur"
+              />
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setSupplierFormOpen(open => !open)} disabled={supplierBusy || saving} className="rounded-lg border border-base px-3 py-2 text-sm text-primary disabled:opacity-50">
+                {supplierFormOpen ? 'Fermer le formulaire' : '+ Ajouter fournisseur'}
+              </button>
+              <button type="button" onClick={() => void removeSupplier()} disabled={!supplierId || supplierBusy || saving} className="rounded-lg border border-danger/30 px-3 py-2 text-sm text-danger disabled:opacity-50">
+                Supprimer
+              </button>
+            </div>
+            {supplierFormOpen && <div className="mt-3 rounded-xl border border-base bg-surface-2/50 p-3">
+              <p className="mb-3 text-sm font-medium text-primary">Nouveau fournisseur</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block sm:col-span-2">
+                  <span className={labelClass}>Nom *</span>
+                  <input value={supplierForm.nom} onChange={event => setSupplierForm(form => ({ ...form, nom: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} disabled={supplierBusy || saving} className={inputClass} autoFocus />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>T&#233;l&#233;phone</span>
+                  <input value={supplierForm.telephone} onChange={event => setSupplierForm(form => ({ ...form, telephone: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} disabled={supplierBusy || saving} className={inputClass} />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>E-mail</span>
+                  <input type="email" value={supplierForm.email} onChange={event => setSupplierForm(form => ({ ...form, email: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} disabled={supplierBusy || saving} className={inputClass} />
+                </label>
+              </div>
+              <div className="mt-3 flex justify-end gap-2">
+                <button type="button" onClick={() => { setSupplierFormOpen(false); setSupplierForm({ nom: '', telephone: '', email: '' }); }} disabled={supplierBusy} className="rounded-lg border border-base px-3 py-2 text-sm text-muted disabled:opacity-50">Annuler</button>
+                <button type="button" onClick={() => void addSupplier()} disabled={!supplierForm.nom.trim() || supplierBusy || saving} className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-black disabled:opacity-50">
+                  {supplierBusy ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </div>}
+            {suppliers.length === 0 && !supplierFormOpen && <span className="mt-1 block text-xs text-muted">Aucun fournisseur enregistr&#233;.</span>}
+          </div>
 
           <div className="block">
             <label className="block">
@@ -2104,6 +2205,8 @@ const StockCentralArticleEditModal: React.FC<{
   onSaved: () => void;
 }> = ({ item, onClose, onSaved }) => {
   const [nom, setNom] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [suppliers, setSuppliers] = useState<Array<{ id: number; nom: string }>>([]);
   const [categorie, setCategorie] = useState('');
   const [unite, setUnite] = useState('unités');
   const [quantite, setQuantite] = useState('');
@@ -2116,6 +2219,14 @@ const StockCentralArticleEditModal: React.FC<{
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    stockService.getSuppliers()
+      .then(rows => { if (active) setSuppliers(rows); })
+      .catch(error => { if (active) toast.error(apiError(error, 'Impossible de charger les fournisseurs')); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (!item) return;
     let active = true;
     stockService.getCategories().then(rows => {
@@ -2124,6 +2235,7 @@ const StockCentralArticleEditModal: React.FC<{
       if (active) toast.error(apiError(error, 'Impossible de charger les catégories'));
     });
     setNom(item.nom);
+    setSupplierId(item.fournisseur_id == null ? '' : String(item.fournisseur_id));
     setCategorie(item.categorie || '');
     setUnite(item.unite || 'unités');
     setQuantite(String(item.quantite));
@@ -2167,6 +2279,7 @@ const StockCentralArticleEditModal: React.FC<{
         prix_achat: purchase,
         ...(item.item_type !== 'INGREDIENT' ? { prix_vente: sale } : {}),
         description: description.trim(),
+        supplier_id: supplierId ? Number(supplierId) : null,
       };
       await stockService.updateCentralDepotItem(item, qty, { ...metadata, motif: 'Modification article' });
       toast.success(`Article « ${nom.trim()} » modifié`);
@@ -2185,6 +2298,16 @@ const StockCentralArticleEditModal: React.FC<{
         <button type="button" onClick={onClose} className="text-muted hover:text-primary" aria-label="Fermer"><X size={20} /></button>
       </div>
       <label className="block"><span className={labelClass}>Nom *</span><input value={nom} onChange={event => setNom(event.target.value)} className={inputClass} autoFocus /></label>
+      <label className="block">
+        <span className={labelClass}>Fournisseur</span>
+        <SearchableStockDropdown
+          value={supplierId}
+          options={suppliers.map(supplier => ({ value: String(supplier.id), label: supplier.nom }))}
+          onChange={setSupplierId}
+          placeholder="Rechercher un fournisseur..."
+          emptyLabel="Aucun fournisseur"
+        />
+      </label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {item.item_type !== 'INGREDIENT' && <label className="block"><span className={labelClass}>Catégorie</span><SearchableStockDropdown value={categorie} options={categoryOptions} onChange={setCategorie} placeholder="Rechercher ou saisir une catégorie…" allowCustom /></label>}
         <label className="block"><span className={labelClass}>Unité *</span><StockUnitSelect value={unite} onChange={setUnite} /></label>
@@ -2431,6 +2554,7 @@ const StockPage: React.FC = () => {
     return centralDepotItems.filter(item => Number(item.depot_location_id) === centralLocation).filter(item =>
       !term ||
       item.nom.toLocaleLowerCase('fr').includes(term)
+      || (item.fournisseur_nom || '').toLocaleLowerCase('fr').includes(term)
       || item.depot_nom.toLocaleLowerCase('fr').includes(term)
       || (centralLocation === 6 ? 'bar service' : 'cuisine quintana sky rdc rooftop').includes(term)
     );
@@ -2649,11 +2773,11 @@ const StockPage: React.FC = () => {
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="bg-surface-2 text-muted text-xs"><tr>
               <th className="p-3 text-left">DÉPÔT PRINCIPAL {centralLocation === 6 ? 'BAR' : 'CUISINE'}</th><th className="p-3 text-left">ARTICLE</th>
-              <th className="p-3 text-left">DESTINATION</th><th className="p-3 text-right">QUANTITÉ DISPONIBLE</th><th className="p-3 text-right">ACTIONS</th>
+              <th className="p-3 text-left">FOURNISSEUR</th><th className="p-3 text-left">DESTINATION</th><th className="p-3 text-right">QUANTITÉ DISPONIBLE</th><th className="p-3 text-right">ACTIONS</th>
             </tr></thead>
-            <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-muted">{selectedCentralItemCount === 0 ? 'Aucun article dans ce dépôt principal.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
+            <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={6} className="p-8 text-center text-muted">{selectedCentralItemCount === 0 ? 'Aucun article dans ce dépôt principal.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
               <tr key={`${item.item_type}:${item.item_id}:${item.depot_location_id}`} className="border-t border-base">
-                <td className="p-3 text-secondary">{item.depot_nom}</td><td className="p-3 text-primary font-medium">{item.nom}</td>
+                <td className="p-3 text-secondary">{item.depot_nom}</td><td className="p-3 text-primary font-medium">{item.nom}</td><td className="p-3 text-secondary">{item.fournisseur_nom || '-'}</td>
                 <td className="p-3 text-secondary">{item.depot_nom || (Number(item.depot_location_id) === 6 ? 'Service Bar' : 'Alcool & Rooftop')}</td>
                 <td className="p-3 text-right font-semibold">{formatQty(Number(item.quantite))} {item.unite || ''}</td>
                 <td className="p-3">
