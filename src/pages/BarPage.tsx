@@ -467,7 +467,7 @@ export const BarPage: React.FC = () => {
         ? restaurantProductsRes.data as Array<RestaurantProduct & { category_nom?: string }>
         : [];
       setRestaurantBarProducts(restaurantProducts
-        .filter((product) => Number(product.afficher_dans_bar) === 1)
+        .filter((product) => Number(product.actif) === 1 && Number(product.afficher_dans_bar) === 1)
         .map((product) => ({
           id: -Number(product.id),
           restaurant_product_id: Number(product.id),
