@@ -59,10 +59,16 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
     const role = String(currentUser?.role || '').toLowerCase();
-    const isAllowedTab = requestedTab === 'commandes'
+    const isVipRestrictedUser = isVipModule && (userIsHostess || userIsCashier);
+    const isAllowedVipTab = !isVipRestrictedUser
+      || (userIsHostess
+        ? requestedTab === 'commandes'
+        : ['commandes', 'caisse', 'rapports', 'rapport-vente'].includes(requestedTab || ''));
+    const isAllowedTab = isAllowedVipTab && (requestedTab === 'commandes'
       || (requestedTab === 'caisse' && (userIsAdmin || userIsCashier))
+      || (isVipModule && userIsCashier && ['rapports', 'rapport-vente'].includes(requestedTab || ''))
       || requestedTab === 'historique'
-      || requestedTab === 'inventaire';
+      || requestedTab === 'inventaire');
     if (isAllowedTab && BAR_TABS.some((tab) => tab.id === requestedTab)) {
       setActiveTab(requestedTab as BarTabId);
     }
@@ -77,7 +83,17 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       nextParams.delete('action');
       setSearchParams(nextParams, { replace: true });
     }
-  }, [searchParams, setSearchParams, currentUser?.role, userIsAdmin, userIsCashier]);
+  }, [searchParams, setSearchParams, currentUser?.role, userIsAdmin, userIsCashier, userIsHostess, isVipModule]);
+
+  useEffect(() => {
+    if (!isVipModule) return;
+    const allowedTabs = userIsHostess
+      ? ['commandes']
+      : userIsCashier
+        ? ['commandes', 'caisse', 'rapports', 'rapport-vente']
+        : null;
+    if (allowedTabs && !allowedTabs.includes(activeTab)) setActiveTab('commandes');
+  }, [activeTab, isVipModule, userIsCashier, userIsHostess]);
 
   const [cocktails, setCocktails] = useState<BarProduct[]>([]);
   const [restaurantMenuProducts, setRestaurantMenuProducts] = useState<BarProduct[]>([]);
