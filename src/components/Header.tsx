@@ -14,6 +14,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/hotel': 'Hôtel',
   '/restaurant': 'Restaurant',
   '/bar': 'Bar & Lounge',
+  '/vip': 'VIP',
   '/alcool': 'Boissons',
   '/casino': 'Casino',
   '/planning': 'Planning',

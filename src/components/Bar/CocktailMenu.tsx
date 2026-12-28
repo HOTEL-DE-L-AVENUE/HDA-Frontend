@@ -578,7 +578,7 @@ export const CocktailMenu: React.FC<Props> = ({
   };
 
   const handleAddArticle = async (cocktail: BarProduct) => {
-    const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT';
+    const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT' || isFoodBarProduct(cocktail);
     const stock = stockMap?.[cocktail.id] ?? (cocktail.quantite != null
       ? { quantite: Number(cocktail.quantite), unite: cocktail.unite || 'unités' }
       : undefined);
@@ -662,7 +662,10 @@ export const CocktailMenu: React.FC<Props> = ({
             )}
             <div className="grid grid-cols-2 content-start gap-3 pr-1 lg:grid-cols-4">
               {menuItems.map((cocktail) => {
-                const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT';
+                // Les plats proposés au bar ne sont pas des articles de stock bar.
+                // Certains plats historiques sont encore marqués source_module=BAR;
+                // on les reconnaît par leur catégorie/unité/nom.
+                const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT' || isFoodBarProduct(cocktail);
                 const stock = stockMap?.[cocktail.id] ?? (cocktail.quantite != null
                   ? { quantite: Number(cocktail.quantite), unite: cocktail.unite || 'unités' }
                   : undefined);

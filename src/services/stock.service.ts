@@ -34,7 +34,7 @@ export interface StockItem {
 export type StockStatus = 'ok' | 'faible' | 'eleve' | 'rupture';
 
 export type StockModule = 'BAR' | 'RESTAURANT' | 'HOTEL' | 'HEBERGEMENT' | 'CASINO' | 'STOCK';
-export type StockItemType = 'PRODUCT' | 'INGREDIENT';
+export type StockItemType = 'PRODUCT' | 'INGREDIENT' | 'BAR_PRODUCT';
 export type StockMovementType = 'ENTREE' | 'SORTIE' | 'AJUSTEMENT';
 
 // Ligne de la vue consolidée du stock (tous modules confondus)
@@ -258,9 +258,12 @@ export const stockService = {
 
   // Tous les articles du bar, du restaurant et de l'hôtel avec leur quantité restante.
   // `month` (AAAA-MM) alimente les colonnes mensuelles (début de mois, entrées, sorties, ventes).
-  async getOverview(month?: string | null): Promise<StockOverviewItem[]> {
+  async getOverview(month?: string | null, businessModule?: 'vip'): Promise<StockOverviewItem[]> {
     const response = await api.get('/api/stock/overview', {
-      params: month ? { month } : undefined,
+      params: {
+        ...(month ? { month } : {}),
+        ...(businessModule ? { business_module: businessModule } : {}),
+      },
     });
     return unwrap<StockOverviewItem[]>(response) || [];
   },
@@ -271,9 +274,12 @@ export const stockService = {
   },
 
   // Détail d'un article de la vue consolidée et ses derniers mouvements
-  async getOverviewItem(cle: string, month?: string | null): Promise<StockItemDetails> {
+  async getOverviewItem(cle: string, month?: string | null, businessModule?: 'vip'): Promise<StockItemDetails> {
     const response = await api.get(`/api/stock/overview/${encodeURIComponent(cle)}`, {
-      params: month ? { month } : undefined,
+      params: {
+        ...(month ? { month } : {}),
+        ...(businessModule ? { business_module: businessModule } : {}),
+      },
     });
     return unwrap<StockItemDetails>(response);
   },
@@ -284,14 +290,20 @@ export const stockService = {
   },
 
   // Entrée ou sortie manuelle sur une ligne (article bar, produit ou ingrédient)
-  async recordItemMovement(cle: string, data: StockMovementInput) {
-    const response = await api.post(`/api/stock/overview/${encodeURIComponent(cle)}/movements`, data);
+  async recordItemMovement(cle: string, data: StockMovementInput, businessModule?: 'vip') {
+    const response = await api.post(`/api/stock/overview/${encodeURIComponent(cle)}/movements`, {
+      ...data,
+      ...(businessModule ? { business_module: businessModule } : {}),
+    });
     return unwrap<{ cle: string; movement: StockMovement }>(response);
   },
 
   // Inventaire physique : stock théorique, stock réel et écart, avec régularisation optionnelle
-  async createInventory(cle: string, data: StockInventoryInput) {
-    const response = await api.post(`/api/stock/overview/${encodeURIComponent(cle)}/inventories`, data);
+  async createInventory(cle: string, data: StockInventoryInput, businessModule?: 'vip') {
+    const response = await api.post(`/api/stock/overview/${encodeURIComponent(cle)}/inventories`, {
+      ...data,
+      ...(businessModule ? { business_module: businessModule } : {}),
+    });
     return unwrap<{
       inventory: StockInventory;
       theoretical: number;
@@ -316,8 +328,10 @@ export const stockService = {
     return unwrap<StockTransfer[]>(response) || [];
   },
 
-  async getCentralDepotItems(): Promise<CentralDepotItem[]> {
-    const response = await api.get('/api/stock/central-depots/items');
+  async getCentralDepotItems(businessModule?: 'vip'): Promise<CentralDepotItem[]> {
+    const response = await api.get('/api/stock/central-depots/items', {
+      params: businessModule ? { business_module: businessModule } : undefined,
+    });
     return unwrap<CentralDepotItem[]>(response) || [];
   },
 
@@ -334,7 +348,12 @@ export const stockService = {
   }) {
     const response = await api.put(
       `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
-      { depot_location_id: item.depot_location_id, quantite, ...movement }
+      {
+        depot_location_id: item.depot_location_id,
+        quantite,
+        ...movement,
+        ...(Number(item.depot_location_id) === 13 ? { business_module: 'vip' } : {}),
+      }
     );
     return unwrap(response);
   },
@@ -342,7 +361,12 @@ export const stockService = {
   async deleteCentralDepotItem(item: CentralDepotItem) {
     const response = await api.delete(
       `/api/stock/central-depots/items/${item.item_type}/${item.item_id}`,
-      { params: { depot_location_id: item.depot_location_id } }
+      {
+        params: {
+          depot_location_id: item.depot_location_id,
+          ...(Number(item.depot_location_id) === 13 ? { business_module: 'vip' } : {}),
+        },
+      }
     );
     return unwrap(response);
   },
@@ -361,7 +385,10 @@ export const stockService = {
   },
 
   async receiveCentralStock(data: { item_type: CentralDepotItem['item_type']; item_id: number; depot_location_id: number; quantite: number; supplier_id?: number; reference_externe?: string; commentaire?: string }) {
-    const response = await api.post('/api/stock/central-depots/receipts', data);
+    const response = await api.post('/api/stock/central-depots/receipts', {
+      ...data,
+      ...(Number(data.depot_location_id) === 13 ? { business_module: 'vip' } : {}),
+    });
     return unwrap(response);
   },
 
@@ -374,17 +401,27 @@ export const stockService = {
     motif?: string;
     commentaire?: string;
   }): Promise<StockTransfer> {
-    const response = await api.post('/api/stock/transfers', data);
+    const response = await api.post('/api/stock/transfers', {
+      ...data,
+      ...(data.depot_location_id === 13 || data.destination_location_id === 13 ? { business_module: 'vip' } : {}),
+    });
     return unwrap<StockTransfer>(response);
   },
 
-  async reviewTransfer(id: number, decision: 'APPROUVE' | 'REFUSE', commentaire?: string) {
-    const response = await api.put(`/api/stock/transfers/${id}/review`, { decision, commentaire });
+  async reviewTransfer(id: number, decision: 'APPROUVE' | 'REFUSE', commentaire?: string, businessModule?: 'vip') {
+    const response = await api.put(`/api/stock/transfers/${id}/review`, {
+      decision,
+      commentaire,
+      ...(businessModule ? { business_module: businessModule } : {}),
+    });
     return unwrap<StockTransfer>(response);
   },
 
   async updateTransfer(id: number, data: { item_type: CentralDepotItem['item_type']; item_id: number; source_location_id: number; quantite: number; destination_location_id: number; motif?: string | null }) {
-    const response = await api.put(`/api/stock/transfers/${id}`, data);
+    const response = await api.put(`/api/stock/transfers/${id}`, {
+      ...data,
+      ...(data.source_location_id === 13 || data.destination_location_id === 13 ? { business_module: 'vip' } : {}),
+    });
     return unwrap<StockTransfer>(response);
   },
 
@@ -422,14 +459,17 @@ export const stockService = {
     prix_achat?: number;
     prix_vente?: number;
     description?: string;
-  }) {
+  }, businessModule?: 'vip') {
     // Le backend gère les trois types de lignes (BAR, STK, ING) sur cette route,
     // y compris la validation d'unité des ingrédients utilisés dans les recettes.
-    const response = await api.put(`/api/stock/overview/${encodeURIComponent(cle)}`, data);
+    const response = await api.put(`/api/stock/overview/${encodeURIComponent(cle)}`, {
+      ...data,
+      ...(businessModule ? { business_module: businessModule } : {}),
+    });
     return unwrap(response);
   },
 
-  async deleteOverviewItem(cle: string) {
+  async deleteOverviewItem(cle: string, businessModule?: 'vip') {
     const ingredientMatch = /^ING-(\d+)-(\d+)$/.exec(cle);
     if (ingredientMatch) {
       const response = await api.delete('/api/restaurant/stock', {
@@ -440,7 +480,9 @@ export const stockService = {
       });
       return unwrap(response);
     }
-    const response = await api.delete(`/api/stock/overview/${encodeURIComponent(cle)}`);
+    const response = await api.delete(`/api/stock/overview/${encodeURIComponent(cle)}`, {
+      params: businessModule ? { business_module: businessModule } : undefined,
+    });
     return unwrap(response);
   },
 

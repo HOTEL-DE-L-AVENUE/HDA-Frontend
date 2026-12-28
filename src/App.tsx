@@ -27,7 +27,7 @@ import { RealtimeBridge } from './components/RealtimeBridge';
 
 const routeTitles: Record<string, string> = {
   '/dashboard': 'Tableau de bord', '/hotel': 'Hôtel', '/hebergement': 'Hébergement',
-  '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/alcool': 'Boissons',
+  '/restaurant': 'Restaurant', '/bar': 'Bar & Lounge', '/vip': 'VIP', '/alcool': 'Boissons',
   '/casino': 'Casino', '/stock': 'Stock', '/stock/transferts': 'Demandes de transfert', '/finances': 'Finances',
   '/planning': 'Planning', '/rh': 'Ressources humaines', '/clients': 'Clients',
   '/utilisateurs': 'Utilisateurs', '/profile': 'Profil', '/settings': 'Paramètres',
@@ -168,6 +168,17 @@ function App() {
                 }
               >
                 <Route path="/bar" element={<BarModulePage />} />
+              </Route>
+
+              <Route
+                element={
+                  <ProtectedRoute
+                    moduleId="vip"
+                    allowedRoles={['admin', 'super_admin', 'superadmin', 'super admin', 'manager', 'water', 'barman', 'hotesse', 'caisse', 'caissier', 'serveur']}
+                  />
+                }
+              >
+                <Route path="/vip" element={<BarPage mode="vip" />} />
               </Route>
 
               <Route

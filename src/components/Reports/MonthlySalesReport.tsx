@@ -55,7 +55,7 @@ const loadLogoDataUrl = async () => {
 interface MonthlySalesReportProps {
   moduleName: string;
   salesBasis: string;
-  realtimeModule: 'restaurant' | 'bar';
+  realtimeModule: 'restaurant' | 'bar' | 'vip';
   loadMonthlySales: (year: number) => Promise<MonthlyProductSalesItem[]>;
   loadProducts?: () => Promise<MonthlySalesProduct[]>;
 }

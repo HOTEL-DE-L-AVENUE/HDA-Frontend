@@ -13,30 +13,35 @@ import type {
 } from '../types/bar.type';
 import type { MonthlyProductSalesItem } from '../types/monthlySales';
 
-const BASE = '/api/bar';
 export const BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT = 'bar-history-exclusions-changed';
+
+export const getBarApiBase = () => {
+  const route = typeof window === 'undefined' ? '' : window.location.pathname.split('/')[1]?.toLowerCase();
+  return route === 'vip' ? '/api/vip' : '/api/bar';
+};
+export const getBarBusinessModule = () => getBarApiBase() === '/api/vip' ? 'vip' : 'bar';
 
 const notifyBarHistoryExclusionsChanged = () => {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT));
 };
 
 async function get<T>(path: string, params?: Record<string, unknown>): Promise<T> {
-  const { data } = await api.get<T>(`${BASE}${path}`, params ? { params } : undefined);
+  const { data } = await api.get<T>(`${getBarApiBase()}${path}`, params ? { params } : undefined);
   return data;
 }
 
 async function post<T>(path: string, body?: unknown): Promise<T> {
-  const { data } = await api.post<T>(`${BASE}${path}`, body);
+  const { data } = await api.post<T>(`${getBarApiBase()}${path}`, body);
   return data;
 }
 
 async function put<T>(path: string, body?: unknown): Promise<T> {
-  const { data } = await api.put<T>(`${BASE}${path}`, body);
+  const { data } = await api.put<T>(`${getBarApiBase()}${path}`, body);
   return data;
 }
 
 async function remove<T>(path: string): Promise<T> {
-  const { data } = await api.delete<T>(`${BASE}${path}`);
+  const { data } = await api.delete<T>(`${getBarApiBase()}${path}`);
   return data;
 }
 
@@ -213,7 +218,7 @@ export const getBarHistoryExclusions = async (): Promise<Array<{ entry_type: str
   return Array.isArray(response) ? response : response.data ?? [];
 };
 export const hideBarHistoryEntry = async (entry_type: 'cash_order' | 'room_charge', entry_key: string) => {
-  const response = await api.delete(`${BASE}/history/exclusions`, { data: { entry_type, entry_key } });
+  const response = await api.delete(`${getBarApiBase()}/history/exclusions`, { data: { entry_type, entry_key } });
   notifyBarHistoryExclusionsChanged();
   return response;
 };
@@ -283,7 +288,7 @@ export const getProductHistory = async (params: { dateFrom?: string; dateTo?: st
 };
 
 export const deleteProductHistoryEntry = async (data: { product_id: number; date_vente: string }) => {
-  const response = await api.delete(`${BASE}/product-history`, { data });
+  const response = await api.delete(`${getBarApiBase()}/product-history`, { data });
   notifyBarHistoryExclusionsChanged();
   return response;
 };

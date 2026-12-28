@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { getBarHistory, hideBarHistoryEntry } from '../../services/bar.service';
+import { getBarBusinessModule, getBarHistory, hideBarHistoryEntry } from '../../services/bar.service';
 import { onRealtimeChange } from '../../services/realtime.service';
 import { formatCurrency } from '../../utils/data';
 import { Modal } from '../UI';
@@ -15,6 +15,7 @@ const formatDate = (value?: string) => {
 };
 
 export const BarOrderInventory: React.FC = () => {
+  const moduleLabel = getBarBusinessModule() === 'vip' ? 'VIP' : 'Bar';
   const role = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
   const canDelete = ['admin', 'manager'].includes(role);
   const [orders, setOrders] = useState<ClosedOrder[]>([]);
@@ -41,7 +42,7 @@ export const BarOrderInventory: React.FC = () => {
   useEffect(() => {
     void loadOrders();
     return onRealtimeChange(({ module }) => {
-      if (module === 'bar' || module === 'global') void loadOrders();
+      if (module === getBarBusinessModule() || module === 'global') void loadOrders();
     });
   }, []);
 
@@ -83,7 +84,7 @@ export const BarOrderInventory: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 text-primary">
               <ClipboardList size={18} className="text-accent" />
-              <h2 className="font-semibold">Inventaire des commandes clôturées</h2>
+              <h2 className="font-semibold">Inventaire {moduleLabel} des commandes clôturées</h2>
             </div>
             <p className="mt-1 text-sm text-secondary">Les commandes quittent la caisse active après clôture et restent consultables ici et dans l’historique.</p>
           </div>

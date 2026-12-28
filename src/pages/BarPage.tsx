@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService, { BAR_HISTORY_EXCLUSIONS_CHANGED_EVENT } from '../services/bar.service';
 import * as restaurantService from '../services/restaurantService';
-import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem, BarTable } from '../types/bar.type';
+import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarTable } from '../types/bar.type';
 import type { Product as RestaurantProduct } from '../types/restaurant';
 
 // ─── Layout ───────────────────────────────────────────────
@@ -35,7 +35,8 @@ import { onRealtimeChange } from '../services/realtime.service';
 import { normalizeVipTableLabel } from '../utils/restaurantTables';
 import { normalizeBarTables } from '../utils/barTables';
 
-export const BarPage: React.FC = () => {
+export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) => {
+  const isVipModule = mode === 'vip';
   const [searchParams, setSearchParams] = useSearchParams();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
@@ -45,7 +46,7 @@ export const BarPage: React.FC = () => {
   const assignedModules = parseUserModules(currentUser?.module);
   // Bar orders can include restaurant menu items (for example pizza and billiards).
   // A cashier assigned to Bar needs the same read-only catalog to ring these items.
-  const canLoadRestaurantProducts = !userIsCashier || assignedModules.includes('bar');
+  const canLoadRestaurantProducts = !userIsCashier || assignedModules.includes(isVipModule ? 'vip' : 'bar');
   const { showToast } = useToast();
   const previousOrderStatuses = useRef<Record<number, string> | null>(null);
   const alertAudioContext = useRef<AudioContext | null>(null);
@@ -418,7 +419,7 @@ export const BarPage: React.FC = () => {
 
     const printContact = getOrderPrintContact(order);
     printOrderInvoice({
-      module: 'BAR',
+      module: isVipModule ? 'VIP' : 'BAR',
       orderId: order.id,
       status: order.statut,
       ...printContact,
@@ -446,9 +447,8 @@ export const BarPage: React.FC = () => {
     if (showLoading) setLoading(true);
     setError(null);
     try {
-      const [cocktailsRes, stockRes, restaurantProductsRes, tablesRes] = await Promise.all([
+      const [cocktailsRes, restaurantProductsRes, tablesRes] = await Promise.all([
         barService.getBarProducts(),
-        barService.getBarStock(),
         !canLoadRestaurantProducts
           ? Promise.resolve(null)
           : restaurantService.getProducts().catch((error) => {
@@ -459,8 +459,19 @@ export const BarPage: React.FC = () => {
       ]);
       if (requestVersion !== dataRequestVersion.current) return;
       const cocktailsData = Array.isArray(cocktailsRes) ? cocktailsRes : (cocktailsRes as { data?: BarProduct[] }).data;
-      const stock = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: BarStockItem[] }).data;
-      const baseCocktails = Array.isArray(cocktailsData) ? (cocktailsData as BarProduct[]) : [];
+      // Le module VIP n'affiche que les articles ayant un stock réel dans le dépôt VIP.
+      // Le Bar affiche les articles liés à ses stocks de service, hors dépôt principal.
+      const baseCocktails = (Array.isArray(cocktailsData) ? (cocktailsData as BarProduct[]) : [])
+        .filter((product) => isVipModule
+          ? Number(product.stock_bar_quantite || 0) > 0
+          : product.stock_bar_quantite != null
+            || product.stock_bar_product_id != null
+            || product.stock_alcool_product_id != null
+            || product.stock_frigo_product_id != null
+            || product.fridge_product_id != null)
+        .map((product) => isVipModule
+          ? { ...product, quantite: Number(product.stock_bar_quantite || 0) }
+          : product);
       setCocktails(baseCocktails);
       setTables(normalizeBarTables(Array.isArray(tablesRes) ? tablesRes : []));
       const restaurantProducts = restaurantProductsRes?.success && Array.isArray(restaurantProductsRes.data)
@@ -490,13 +501,14 @@ export const BarPage: React.FC = () => {
           categorie: product.category_nom || 'Pizza',
           alcool: false,
         })));
-      if (Array.isArray(stock)) {
-        const map: Record<number, { quantite: number; unite: string }> = {};
-        (stock as BarStockItem[]).forEach((s) => {
-          map[s.product_id] = { quantite: s.quantite, unite: s.unite || 'unités' };
-        });
-        setStockMap(map);
-      }
+      const map: Record<number, { quantite: number; unite: string }> = {};
+      baseCocktails.forEach((product) => {
+        map[product.id] = {
+          quantite: Number(product.quantite ?? product.quantite_stock ?? 0),
+          unite: product.unite || 'unités',
+        };
+      });
+      setStockMap(map);
     } catch (err) {
       if (requestVersion === dataRequestVersion.current) console.error('Erreur chargement bar:', err);
     } finally {
@@ -527,8 +539,8 @@ export const BarPage: React.FC = () => {
       void fetchData(false);
     }, 30_000);
     const unsubscribeRealtime = onRealtimeChange(({ module }) => {
-      if (['bar', 'restaurant', 'global'].includes(module)) void loadOrders();
-      if (['bar', 'restaurant', 'stock', 'alcool', 'global'].includes(module)) void fetchData(false);
+      if ([isVipModule ? 'vip' : 'bar', 'restaurant', 'global'].includes(module)) void loadOrders();
+      if ([isVipModule ? 'vip' : 'bar', 'restaurant', 'stock', 'alcool', 'global'].includes(module)) void fetchData(false);
     });
     return () => {
       window.clearInterval(refreshOrders);
@@ -539,7 +551,7 @@ export const BarPage: React.FC = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-slate-400 text-lg">Chargement du Bar & Lounge...</div>
+        <div className="text-slate-400 text-lg">Chargement du {isVipModule ? 'module VIP' : 'Bar & Lounge'}...</div>
       </div>
     );
   }
@@ -565,7 +577,11 @@ export const BarPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <BarHeader compact={activeTab === 'bar'} />
+      <BarHeader
+        title={isVipModule ? 'VIP' : 'Bar & Lounge'}
+        subtitle={isVipModule ? 'Commandes VIP avec les articles du Bar' : undefined}
+        compact={activeTab === 'bar'}
+      />
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
@@ -605,7 +621,7 @@ export const BarPage: React.FC = () => {
       )}
 
       <div>
-        <BarTabs activeTab={activeTab} onTabChange={setActiveTab} compact={activeTab === 'bar'} />
+        <BarTabs activeTab={activeTab} onTabChange={setActiveTab} compact={activeTab === 'bar'} moduleName={isVipModule ? 'VIP' : 'Bar'} />
       </div>
 
       {!userIsCashier && activeTab === 'bar' && (
@@ -655,6 +671,8 @@ export const BarPage: React.FC = () => {
           onPrintInvoice={handlePrintBarInvoice}
           cocktails={[...cocktails, ...restaurantMenuProducts]}
           stockMap={stockMap}
+          moduleName={isVipModule ? 'VIP' : 'BAR'}
+          realtimeModule={isVipModule ? 'vip' : 'bar'}
         />
       )}
 
@@ -662,7 +680,7 @@ export const BarPage: React.FC = () => {
 
       {activeTab === 'stock' && (
         <StockManager
-          module="bar"
+          module={isVipModule ? 'vip' : 'bar'}
           categories={['Spiritueux', 'Vins', 'Bières', 'Soft', 'Sirop', 'Champagne', 'Autre']}
         />
       )}
@@ -671,9 +689,9 @@ export const BarPage: React.FC = () => {
 
       {activeTab === 'rapport-vente' && (
         <MonthlySalesReport
-          moduleName="Bar & Lounge"
+          moduleName={isVipModule ? 'VIP · Bar & Lounge' : 'Bar & Lounge'}
           salesBasis="ventes encaissées uniquement"
-          realtimeModule="bar"
+          realtimeModule={isVipModule ? 'vip' : 'bar'}
           loadMonthlySales={barService.getMonthlySalesReport}
           loadProducts={loadBarReportProducts}
         />
@@ -686,9 +704,9 @@ export const BarPage: React.FC = () => {
       {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
         <div className="w-full">
           <CaisseManager
-            module="bar"
-            categories={['Ventes Bar', 'Stock', 'Personnel', 'Événement', 'Autre']}
-            title="Caisse Bar & Lounge"
+            module={isVipModule ? 'vip' : 'bar'}
+            categories={isVipModule ? ['Ventes VIP', 'Stock VIP', 'Personnel', 'Événement', 'Autre'] : ['Ventes Bar', 'Stock', 'Personnel', 'Événement', 'Autre']}
+            title={isVipModule ? 'Caisse VIP' : 'Caisse Bar & Lounge'}
             gradient="from-accent to-accent-2"
             pendingOrders={commandes.filter((commande) =>
               commande.statut === 'Servie'

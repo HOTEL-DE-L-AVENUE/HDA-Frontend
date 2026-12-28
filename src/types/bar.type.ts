@@ -20,6 +20,12 @@ export interface BarProduct {
   alcool: boolean;
   quantite?: number | null;
   quantite_stock?: number | null;
+  stock_bar_quantite?: number | null;
+  stock_frigo_quantite?: number | null;
+  fridge_product_id?: number | null;
+  stock_bar_product_id?: number | null;
+  stock_alcool_product_id?: number | null;
+  stock_frigo_product_id?: number | null;
   stock_suivi_recette?: boolean | number | null;
   unite?: string | null;
   unite_consommation?: string | null;
