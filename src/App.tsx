@@ -252,11 +252,9 @@ function App() {
                 <Route path="/utilisateurs" element={<UtilisateursPage />} />
               </Route>
 
-              {/* Profil accessible, paramètres réservés aux responsables */}
+              {/* Profil et paramètres accessibles à tout utilisateur connecté */}
               <Route path="/profile" element={<ProfilePage />} />
-              <Route element={<ProtectedRoute allowedRoles={['admin', 'manager']} />}>
-                <Route path="/settings" element={<SettingsPage />} />
-              </Route>
+              <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>
 
