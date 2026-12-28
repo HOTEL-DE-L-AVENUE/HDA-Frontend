@@ -2464,19 +2464,24 @@ const StockPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [overview, vipOverview, depotItems] = await Promise.all([
-        stockService.getOverview(month),
-        stockService.getOverview(month, 'vip'),
-        stockService.getCentralDepotItems(),
-      ]);
-      setItems([...overview, ...vipOverview]);
-      setCentralDepotItems(depotItems.filter(item => Number(item.depot_location_id) !== 13));
+      if (activeTab === 'central') {
+        const depotItems = await stockService.getCentralDepotItems();
+        setCentralDepotItems(depotItems.filter(item => Number(item.depot_location_id) !== 13));
+      } else if (activeTab === 'production') {
+        setItems(await stockService.getOverview(month));
+      } else {
+        const [overview, vipOverview] = await Promise.all([
+          stockService.getOverview(month),
+          stockService.getOverview(month, 'vip'),
+        ]);
+        setItems([...overview, ...vipOverview]);
+      }
     } catch (err: any) {
       setError(apiError(err, 'Impossible de charger le stock'));
     } finally {
       setLoading(false);
     }
-  }, [month, canManageStock]);
+  }, [month, canManageStock, activeTab]);
 
   useEffect(() => {
     if (activeTab !== 'production') return;
