@@ -1,7 +1,7 @@
 import React from 'react';
 import { BAR_TABS, BarTabId } from '../../data/Bar.data';
 import AuthService from '../../services/authService';
-import { filterTabsByRole } from '../../utils/permissions';
+import { filterTabsByRole, isCashier, isHostess } from '../../utils/permissions';
 
 interface Props {
   activeTab: BarTabId;
@@ -21,7 +21,14 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
     : [];
   const historyTabs = BAR_TABS.filter((tab) => ['historique', 'inventaire'].includes(tab.id)
     && !roleTabs.some((visibleTab) => visibleTab.id === tab.id));
-  const visibleTabs = [...roleTabs, ...cashierTabs, ...historyTabs]
+  const isVipModule = moduleName.toLocaleUpperCase() === 'VIP';
+  const vipCashierTabIds = new Set<string>(['commandes', 'caisse', 'rapports', 'rapport-vente']);
+  const vipRestrictedTabs = isVipModule && isHostess(currentUser)
+    ? BAR_TABS.filter((tab) => tab.id === 'commandes')
+    : isVipModule && isCashier(currentUser)
+      ? BAR_TABS.filter((tab) => vipCashierTabIds.has(tab.id))
+      : null;
+  const visibleTabs = (vipRestrictedTabs || [...roleTabs, ...cashierTabs, ...historyTabs])
     .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
 
   return (
