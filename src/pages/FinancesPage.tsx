@@ -17,6 +17,7 @@ const moduleConfig: Record<string, { label: string; gradient: string; color: str
   hotel: { label: 'Hôtel', gradient: 'from-indigo-500 to-blue-600', color: '#6366f1' },
   restaurant: { label: 'Restaurant', gradient: 'from-orange-500 to-amber-600', color: '#f97316' },
   bar: { label: 'Bar & Lounge', gradient: 'from-rose-500 to-pink-600', color: '#f43f5e' },
+  vip: { label: 'VIP', gradient: 'from-violet-500 to-fuchsia-600', color: '#8b5cf6' },
   casino: { label: 'Casino', gradient: 'from-emerald-500 to-green-600', color: '#10b981' },
   // Removed General, Facturation, and Hébergement (disabled)
 };

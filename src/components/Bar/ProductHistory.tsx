@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Package, Printer, Search, TrendingUp, Trash2 } from 'lucide-react';
-import barService from '../../services/bar.service';
+import barService, { getBarBusinessModule } from '../../services/bar.service';
 import { Modal } from '../UI';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
@@ -41,6 +41,7 @@ const parseCreditDetails = (value?: string | null) => {
 };
 
 export const ProductHistory: React.FC = () => {
+  const moduleLabel = getBarBusinessModule() === 'vip' ? 'VIP' : 'Bar';
   const currentRole = String(AuthService.getCurrentUser()?.role || '').toLowerCase();
   const canDeleteHistory = ['admin', 'manager'].includes(currentRole);
   // Comme dans l'inventaire Restaurant, l'ouverture affiche tout l'historique.
@@ -122,7 +123,7 @@ export const ProductHistory: React.FC = () => {
   useEffect(() => {
     void loadHistory(filtersRef.current);
     const unsubscribe = onRealtimeChange(({ module }) => {
-      if (module === 'bar' || module === 'global') {
+      if (module === getBarBusinessModule() || module === 'global') {
         void loadHistory(filtersRef.current);
       }
     });
@@ -154,7 +155,7 @@ export const ProductHistory: React.FC = () => {
   const grandTotalCommandes = groups.reduce((sum, g) => sum + g.totalCommandes, 0);
   const printDate = (group: ProductHistoryGroup) => {
     printThermalText(
-      'Inventaire des ventes Bar',
+      `Inventaire des ventes ${moduleLabel}`,
       [
       `Date : ${formatDateLong(group.date)}`,
       `Commandes : ${group.totalCommandes}`,
@@ -184,7 +185,7 @@ export const ProductHistory: React.FC = () => {
             <div>
               <h2 className="font-semibold text-primary">Historique des produits</h2>
               <p className="mt-1 text-sm text-muted">
-                Sorties de stock du Bar par jour (commandes annulées exclues).
+                Sorties de stock du {moduleLabel} par jour (commandes annulées exclues).
               </p>
             </div>
           </div>
@@ -326,7 +327,7 @@ export const ProductHistory: React.FC = () => {
                     <TrendingUp size={13} />
                     {formatCurrency(group.totalMontant)}
                   </span>
-                  <button type="button" onClick={() => printDate(group)} className="inline-flex items-center gap-1.5 rounded-lg border border-base px-3 py-2 font-semibold text-primary transition hover:border-accent hover:text-accent" aria-label={`Imprimer l'inventaire des ventes Bar du ${formatDateLong(group.date)}`}>
+                  <button type="button" onClick={() => printDate(group)} className="inline-flex items-center gap-1.5 rounded-lg border border-base px-3 py-2 font-semibold text-primary transition hover:border-accent hover:text-accent" aria-label={`Imprimer l'inventaire des ventes ${moduleLabel} du ${formatDateLong(group.date)}`}>
                     <Printer size={14} /> Imprimer
                   </button>
                 </div>

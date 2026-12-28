@@ -37,6 +37,8 @@ interface Props {
   cocktails?: BarProduct[];
   stockMap?: Record<number, { quantite: number; unite: string }>;
   visible?: boolean;
+  moduleName?: 'BAR' | 'VIP';
+  realtimeModule?: 'bar' | 'vip';
 }
 
 const statusClasses: Record<string, { label: string; variant: string }> = {
@@ -117,12 +119,12 @@ const DEFAULT_BAR_STAFF_STYLE = {
   tile: 'border-amber-600 bg-amber-500/40 hover:border-amber-500 hover:bg-amber-500/50',
 };
 
-function getBarOrderDraftKey(userId: number | string | undefined, location: OrderLocationOption | null) {
+function getBarOrderDraftKey(userId: number | string | undefined, location: OrderLocationOption | null, moduleName: string) {
   if (userId == null || !location) return null;
   const scope = location.kind === 'table'
     ? `table-${location.tableId}`
     : `special-${encodeURIComponent(location.label.trim().toLowerCase())}`;
-  return `hda.bar.order-draft.v2:${userId}:${scope}`;
+  return `hda.${moduleName.toLowerCase()}.order-draft.v2:${userId}:${scope}`;
 }
 
 function parseBarOrderDraft(serialized: string): BarOrderDraft | null {
@@ -174,6 +176,8 @@ export const BarCommandeView: React.FC<Props> = ({
   cocktails = [],
   stockMap = {},
   visible = true,
+  moduleName = 'BAR',
+  realtimeModule = 'bar',
 }) => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
@@ -272,7 +276,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLocationSelectionOpen, setIsLocationSelectionOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<OrderLocationOption | null>(null);
-  const draftKey = getBarOrderDraftKey(currentUserId, selectedLocation);
+  const draftKey = getBarOrderDraftKey(currentUserId, selectedLocation, moduleName);
   const [occupiedTableDetails, setOccupiedTableDetails] = useState<OccupiedBarTableDetails | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
   const [detailsOrder, setDetailsOrder] = useState<BarCommande | null>(null);
@@ -365,7 +369,7 @@ export const BarCommandeView: React.FC<Props> = ({
 
     try {
       let serialized = localStorage.getItem(draftKey);
-      if (!serialized && currentUserId != null) {
+      if (!serialized && currentUserId != null && moduleName === 'BAR') {
         const legacyKey = `hda.bar.order-draft.v1:${currentUserId}`;
         const legacySerialized = localStorage.getItem(legacyKey);
         const legacyDraft = legacySerialized ? parseBarOrderDraft(legacySerialized) : null;
@@ -502,7 +506,7 @@ export const BarCommandeView: React.FC<Props> = ({
     void loadTables();
     const refreshTimer = window.setInterval(() => void loadTables(), 30_000);
     const unsubscribeRealtime = onRealtimeChange(({ module }) => {
-      if (['bar', 'restaurant', 'global'].includes(module)) void loadTables();
+      if ([realtimeModule, 'restaurant', 'global'].includes(module)) void loadTables();
     });
     return () => {
       window.clearInterval(refreshTimer);
@@ -1315,13 +1319,13 @@ export const BarCommandeView: React.FC<Props> = ({
         return `${label}${creditPerson} : ${formatCurrency(payment.montant)}`;
       }).join(' · ');
       printOrderReceipt({
-        module: 'BAR',
+        module: moduleName,
         orderId: paymentOrder.id,
         ...getOrderPrintContact(paymentOrder),
         table: tables.find((tableItem) => Number(tableItem.id) === Number(paymentOrder.table))?.numero || `Table ${paymentOrder.table}`,
         date: new Date(),
         cashier,
-        terminal: 'BAR-CAISSE',
+        terminal: `${moduleName}-CAISSE`,
         paymentMethod: paymentSummary,
         items: paymentOrder.items.map((item) => ({
           name: item.nom,
@@ -1345,7 +1349,7 @@ export const BarCommandeView: React.FC<Props> = ({
     const tableName = normalizeVipTableLabel(tableNumber);
     const printContact = getOrderPrintContact(commande);
     const printed = printOrderTicket({
-      module: 'BAR',
+      module: moduleName,
       orderId: commande.id,
       status: commande.statut,
       ...printContact,

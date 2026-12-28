@@ -3,7 +3,7 @@ import type { BarCommande, BarStockItem } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 import { printThermalText } from '../../utils/thermalPrint';
 import { Clipboard, Printer, Save } from 'lucide-react';
-import barService from '../../services/bar.service';
+import barService, { getBarBusinessModule } from '../../services/bar.service';
 import { reservationService } from '../../services/reservation.service';
 import { madagascarDate } from '../../lib/timezone';
 
@@ -72,6 +72,7 @@ const getEffectivePayments = (order: BarCommande) => {
 };
 
 export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
+  const moduleLabel = getBarBusinessModule() === 'vip' ? 'VIP' : 'Bar';
   // Bar orders returned here are from the active cashier batch. The batch
   // stays open across midnight and resets only when the cashier closes it.
   const commandesDuJour = commandes;
@@ -268,7 +269,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
     setCopied(true);
   };
 
-  const printReport = () => printThermalText('Rapport Bar', buildReportText());
+  const printReport = () => printThermalText(`Rapport ${moduleLabel}`, buildReportText());
   const updatePersonnel = (key: keyof typeof personnel, value: string) => setPersonnel((current) => ({ ...current, [key]: value }));
   const updateManual = (key: keyof typeof manual, value: string) => setManual((current) => ({ ...current, [key]: value }));
   const statuses: Array<{ label: string; value: BarCommande['statut'] }> = [
@@ -282,7 +283,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
   return (
     <section className="space-y-4">
       <div className="print:hidden">
-        <p className="text-[11px] uppercase tracking-[0.2em] text-accent font-semibold">Bar & Lounge</p>
+        <p className="text-[11px] uppercase tracking-[0.2em] text-accent font-semibold">{moduleLabel === 'VIP' ? 'VIP' : 'Bar & Lounge'}</p>
         <h2 className="text-2xl font-bold text-primary">Rapports</h2>
       </div>
       <div className="space-y-5 rounded-xl border border-base bg-surface p-5">
@@ -306,7 +307,7 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
         </div>
         <div className="rounded-lg border border-base bg-surface-2 p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h4 className="font-semibold text-primary">Détail des commandes Bar à la chambre</h4>
+            <h4 className="font-semibold text-primary">Détail des commandes {moduleLabel} à la chambre</h4>
             <strong className="text-accent">{formatCurrency(metrics.roomChargeTotal)}</strong>
           </div>
           {metrics.roomChargeDetails.length > 0 ? <div className="space-y-2">{metrics.roomChargeDetails.map((order) => <div key={order.orderId} className="border-b border-base/60 pb-2 text-sm"><p className="font-medium text-secondary">Commande #{order.orderId} · {order.name}{order.room ? ` · Chambre ${order.room}` : ''}</p>{order.items.length > 0 && <p className="text-xs text-muted">{order.items.join(', ')}</p>}<strong className="text-accent">{formatCurrency(order.total)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucune consommation Bar à la chambre.</p>}

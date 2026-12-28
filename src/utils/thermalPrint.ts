@@ -47,7 +47,7 @@ export const THERMAL_BASE_CSS = `
 export const THERMAL_LOGO = '/logo.jpeg';
 
 export interface ThermalOrderReceipt {
-  module: 'BAR' | 'RESTAURANT';
+  module: 'BAR' | 'RESTAURANT' | 'VIP';
   orderId: number | string;
   client: string;
   clientLabel?: string;
@@ -66,7 +66,7 @@ export interface ThermalOrderReceipt {
 }
 
 export interface ThermalOrderInvoice {
-  module: 'BAR' | 'RESTAURANT';
+  module: 'BAR' | 'RESTAURANT' | 'VIP';
   orderId: number | string;
   client: string;
   clientLabel?: string;

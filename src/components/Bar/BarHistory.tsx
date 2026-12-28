@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, History, Search, WalletCards, Trash2 } from 'lucide-react';
 import api from '../../lib/api';
-import { getBarHistory, getBarHistoryExclusions, hideBarHistoryEntry } from '../../services/bar.service';
+import { getBarApiBase, getBarBusinessModule, getBarHistory, getBarHistoryExclusions, hideBarHistoryEntry } from '../../services/bar.service';
 import { deletePafClosure, deletePafHistory, getPafHistory, type PafClosure } from '../../services/paf.service';
 import { formatCurrency } from '../../utils/data';
 import { Modal } from '../UI';
@@ -99,6 +99,7 @@ const getCashOrderClientName = (order: CashHistoryOrder) => {
 };
 
 export const BarHistory: React.FC = () => {
+  const moduleLabel = getBarBusinessModule() === 'vip' ? 'VIP' : 'Bar';
   const currentUser = AuthService.getCurrentUser();
   const canViewFullHistory = isAdmin(currentUser);
   const canDeleteOrderHistory = canViewFullHistory || String(currentUser?.role || '').toLowerCase() === 'manager';
@@ -169,7 +170,7 @@ export const BarHistory: React.FC = () => {
       }
       setPendingHistoryDeletion(null);
     } catch (deleteError) {
-      console.error('Erreur masquage historique Bar:', deleteError);
+      console.error(`Erreur masquage historique ${moduleLabel}:`, deleteError);
       setError("Cette ligne n'a pas pu etre supprimee de l'historique.");
     } finally {
       setDeletingHistoryEntry(false);
@@ -180,7 +181,7 @@ export const BarHistory: React.FC = () => {
     const [reservationsResponse, consumptionsResponse, barOrdersResponse] = await Promise.all([
       api.get('/api/hebergement/reservations'),
       api.get('/api/hebergement/minibar-consumptions'),
-      api.get('/api/bar/orders'),
+      api.get(`${getBarApiBase()}/orders`),
     ]);
 
     const reservations = Array.isArray(reservationsResponse.data?.data)
@@ -304,7 +305,7 @@ export const BarHistory: React.FC = () => {
         try {
           setCashOrders(await getBarHistory(true) as CashHistoryOrder[]);
         } catch (loadError) {
-          console.error('Erreur chargement des commandes payées Bar:', loadError);
+          console.error(`Erreur chargement des commandes payées ${moduleLabel}:`, loadError);
           setError("L'historique des commandes payées n'a pas pu être chargé.");
         } finally {
           setLoading(false);
@@ -338,7 +339,7 @@ export const BarHistory: React.FC = () => {
           setError("L'historique n'a pas pu être chargé.");
         }
       } catch (loadError) {
-        console.error('Erreur chargement historique Bar:', loadError);
+        console.error(`Erreur chargement historique ${moduleLabel}:`, loadError);
         setError("L'historique n'a pas pu être chargé.");
       } finally {
         setLoading(false);
@@ -445,7 +446,7 @@ export const BarHistory: React.FC = () => {
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <p className="font-medium text-secondary">Historique chambres</p>
-                <p className="mt-1 text-xs text-muted">Total de la chambre + achats bar ajoutés au compte hôtel.</p>
+                <p className="mt-1 text-xs text-muted">Total de la chambre + achats {moduleLabel.toLowerCase()} ajoutés au compte hôtel.</p>
               </div>
             </div>
 
@@ -466,7 +467,7 @@ export const BarHistory: React.FC = () => {
                       </div>
                       <div className="flex items-center justify-between gap-3 sm:justify-end">
                         <div className="text-left sm:text-right">
-                        <p className="text-xs text-muted">Chambre {formatCurrency(entry.roomAmount)} · Bar {formatCurrency(entry.barAmount)}</p>
+                        <p className="text-xs text-muted">Chambre {formatCurrency(entry.roomAmount)} · {moduleLabel} {formatCurrency(entry.barAmount)}</p>
                         <strong className="text-lg text-accent">{formatCurrency(entry.total)}</strong>
                         </div>
                         {canViewFullHistory && <button type="button" onClick={() => setPendingHistoryDeletion({ type: 'room_charge', entry })} disabled={deletingHistoryEntry} title="Supprimer de l'historique" aria-label={`Supprimer l'historique de ${entry.roomLabel}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"><Trash2 size={16} /></button>}

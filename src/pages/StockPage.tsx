@@ -22,6 +22,7 @@ import type { Product as RestaurantProduct, Category } from '../components/Resta
 
 const MODULE_LABELS: Record<string, string> = {
   BAR: 'Bar & alcools',
+  VIP: 'VIP',
   RESTAURANT: 'Alcool & Rooftop',
   HOTEL: 'Hôtel',
   HEBERGEMENT: 'Hébergement',
@@ -78,7 +79,8 @@ const monthLabel = (month: string) => {
 };
 
 // Le bar et l'hôtel comptent en unités entières ; le restaurant accepte les décimales (kg, L…).
-const wholeUnitsOnly = (item: StockOverviewItem) => item.module === 'BAR' || item.module === 'HOTEL' || [10, 11].includes(Number(item.location_id));
+const wholeUnitsOnly = (item: StockOverviewItem) => ['BAR', 'VIP', 'HOTEL'].includes(item.module) || [10, 11, 13].includes(Number(item.location_id));
+const stockBusinessModule = (item: StockOverviewItem): 'vip' | undefined => item.module === 'VIP' ? 'vip' : undefined;
 
 const inputClass = 'w-full px-4 py-2.5 bg-surface-2 border border-base rounded-xl text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition';
 const labelClass = 'block text-sm text-secondary mb-1.5';
@@ -280,7 +282,7 @@ const StockDetailsModal: React.FC<{
     if (!item) return;
     setDetails(null);
     setError(null);
-    stockService.getOverviewItem(item.cle, month)
+    stockService.getOverviewItem(item.cle, month, stockBusinessModule(item))
       .then(setDetails)
       .catch(err => setError(apiError(err, 'Impossible de charger le détail')));
   }, [item, month]);
@@ -437,7 +439,7 @@ const StockMovementModal: React.FC<{
         date_operation: date || undefined,
         reference_externe: reference.trim() || undefined,
         commentaire: commentaire.trim() || undefined,
-      });
+      }, stockBusinessModule(item));
       toast.success(`${type === 'ENTREE' ? 'Entrée' : 'Sortie'} de ${formatQty(qty)} ${item.unite || ''} enregistrée`);
       onSaved();
     } catch (err) {
@@ -555,7 +557,7 @@ const StockInventoryModal: React.FC<{
         inventory_date: date || undefined,
         motif: motif.trim() || undefined,
         commentaire: commentaire.trim() || undefined,
-      });
+      }, stockBusinessModule(item));
       const gap = Number(result?.difference ?? difference);
       toast.success(
         gap === 0
@@ -893,7 +895,7 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
   const maximumValid = maximum === null || (Number.isFinite(maximum) && maximum >= 0 && (!whole || Number.isInteger(maximum)));
   const invalid = quantite === '' || !Number.isFinite(qty) || qty < 0 || !nom.trim() || !unite.trim()
     || (ingredient && (!nom.trim() || !unite.trim() || prixAchat === '' || !Number.isFinite(purchasePrice) || purchasePrice < 0))
-    || (item.module === 'BAR' && (prixAchat === '' || !Number.isFinite(purchasePrice) || purchasePrice < 0))
+    || (['BAR', 'VIP'].includes(item.module) && (prixAchat === '' || !Number.isFinite(purchasePrice) || purchasePrice < 0))
     || prixAchat === '' || !Number.isFinite(purchasePrice) || purchasePrice < 0
     || (!ingredient && (prixVente === '' || !Number.isFinite(salePrice) || salePrice < 0))
     || seuil === '' || !Number.isFinite(threshold) || threshold < 0
@@ -949,10 +951,10 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
         ...(ingredient
           ? { nom: nom.trim(), unite: unite.trim(), prix_achat: purchasePrice }
           : {
-            ...(item.module === 'BAR' ? { prix_achat: purchasePrice } : {}),
-            ...(item.module === 'BAR' ? { unite: unite.trim() || 'unités' } : {}),
+            ...(['BAR', 'VIP'].includes(item.module) ? { prix_achat: purchasePrice } : {}),
+            ...(['BAR', 'VIP'].includes(item.module) ? { unite: unite.trim() || 'unités' } : {}),
           }),
-      });
+      }, stockBusinessModule(item));
       toast.success(ingredient ? `Ingrédient « ${nom.trim()} » mis à jour` : `Stock de « ${item.nom} » mis à jour`);
       onSaved();
     } catch (err) {
@@ -1034,7 +1036,7 @@ const StockEditModal: React.FC<{ item: StockOverviewItem | null; onClose: () => 
           )}
         </label>
 
-        {whole && <p className="text-muted text-xs">Les quantités {item.module === 'BAR' ? 'du bar' : ['FRIGO_BAR', 'FRIGO_ROOFTOP'].includes(item.module) ? 'du frigo' : 'de l’hôtel'} s’expriment en nombres entiers.</p>}
+        {whole && <p className="text-muted text-xs">Les quantités {['BAR', 'VIP'].includes(item.module) ? 'du bar' : ['FRIGO_BAR', 'FRIGO_ROOFTOP'].includes(item.module) ? 'du frigo' : 'de l’hôtel'} s’expriment en nombres entiers.</p>}
 
         <div className="flex gap-3 pt-3 border-t border-base">
           <button type="button" onClick={onClose} disabled={saving} className="flex-1 px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-muted hover:text-primary text-sm">Annuler</button>
@@ -1376,7 +1378,7 @@ const StockDeleteModal: React.FC<{ item: StockOverviewItem | null; onClose: () =
   const remove = async () => {
     setDeleting(true);
     try {
-      const result = await stockService.deleteOverviewItem(item.cle);
+      const result = await stockService.deleteOverviewItem(item.cle, stockBusinessModule(item));
       if (result && typeof result === 'object' && 'archived' in result && (result as any).archived) {
         toast.success(`« ${item.nom} » archivé : historique conservé`);
       } else {
@@ -1695,6 +1697,7 @@ export const StockTransfersModal: React.FC<{
     && pendingTransfers.every(transfer => selectedTransferIds.includes(transfer.id));
   const sourceItems = useMemo(() => centralItems.filter(item => Number(item.depot_location_id) === sourceId)
     .sort((a, b) => a.nom.localeCompare(b.nom)), [centralItems, sourceId]);
+  const sourceHasBarProducts = sourceItems.some(item => item.item_type === 'BAR_PRODUCT');
   const selectedItems = sourceItems.filter(item => itemKeys.includes(`${item.item_type}:${item.item_id}`));
   const editSourceItems = centralItems.filter(item => Number(item.depot_location_id) === editSourceId
     && (Number(item.quantite) > 0 || `${item.item_type}:${item.item_id}` === editItemKey));
@@ -1704,23 +1707,32 @@ export const StockTransfersModal: React.FC<{
   const matchingItems = useMemo(() => {
     const query = itemSearch.trim().toLocaleLowerCase('fr');
     return sourceItems.filter(item => (showZeroStock || Number(item.quantite) > 0)
+      && (destinationId !== 13 || item.item_type === 'BAR_PRODUCT')
       && (!query || [item.nom, item.categorie || ''].some(value => value.toLocaleLowerCase('fr').includes(query))));
-  }, [sourceItems, itemSearch, showZeroStock]);
+  }, [sourceItems, itemSearch, showZeroStock, destinationId]);
   const invalid = selectedItems.length === 0 || selectedItems.some(item => {
     const key = `${item.item_type}:${item.item_id}`;
     const quantityValue = Number(quantities[key]);
-    const wholeQuantity = [3, 5, 6, 10, 11].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6, 10, 11].includes(destinationId);
+    const wholeQuantity = [3, 5, 6, 10, 11, 13].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6, 10, 11, 13].includes(destinationId);
     return !Number.isFinite(quantityValue) || quantityValue <= 0 || quantityValue > Number(item.quantite)
-      || (wholeQuantity && !Number.isInteger(quantityValue));
+      || (wholeQuantity && !Number.isInteger(quantityValue))
+      || (destinationId === 13 && item.item_type !== 'BAR_PRODUCT');
   });
 
   const loadTransfers = async () => {
     setLoading(true);
     try {
-      const [transferRows, depotItems] = await Promise.all([stockService.getTransfers(), stockService.getCentralDepotItems()]);
+      const [transferRows, depotItems, vipDepotItems] = await Promise.all([
+        stockService.getTransfers(),
+        stockService.getCentralDepotItems(),
+        stockService.getCentralDepotItems('vip'),
+      ]);
       setTransfers(transferRows);
       setSelectedTransferIds(current => current.filter(id => transferRows.some(transfer => transfer.id === id && transfer.statut === 'EN_ATTENTE')));
-      setCentralItems(depotItems);
+      setCentralItems([
+        ...depotItems.filter(item => Number(item.depot_location_id) !== 13),
+        ...vipDepotItems.filter(item => Number(item.depot_location_id) === 13),
+      ]);
     } catch (err) {
       setError(apiError(err, 'Impossible de charger les transferts'));
     } finally {
@@ -1737,7 +1749,10 @@ export const StockTransfersModal: React.FC<{
     let firstError = '';
     for (const transfer of selected) {
       try {
-        await stockService.reviewTransfer(transfer.id, 'APPROUVE');
+        await stockService.reviewTransfer(
+          transfer.id, 'APPROUVE', undefined,
+          [Number(transfer.source_location_id), Number(transfer.destination_location_id)].includes(13) ? 'vip' : undefined
+        );
         approvedCount += 1;
       } catch (err) {
         failedIds.push(transfer.id);
@@ -1821,8 +1836,8 @@ export const StockTransfersModal: React.FC<{
     if (!transferToEdit || savingEdit) return;
     const quantity = Number(editQuantity);
     const whole = transferToEdit.item_type === 'BAR_PRODUCT'
-      || [3, 5, 6, 10, 11].includes(Number(transferToEdit.source_location_id))
-      || [3, 5, 6, 10, 11].includes(editDestinationId);
+      || [3, 5, 6, 10, 11, 13].includes(Number(transferToEdit.source_location_id))
+      || [3, 5, 6, 10, 11, 13].includes(editDestinationId);
     if (!editItemKey || !Number.isFinite(quantity) || quantity <= 0 || (whole && !Number.isInteger(quantity))) return;
     setSavingEdit(true);
     try {
@@ -1885,12 +1900,24 @@ export const StockTransfersModal: React.FC<{
           </label>
           <label className="block">
             <span className="block text-xs text-secondary mb-1">2. Destination</span>
-            <select value={destinationId} onChange={event => setDestinationId(Number(event.target.value))} className={transferInputClass}>
+            <select value={destinationId} onChange={event => {
+              const nextDestination = Number(event.target.value);
+              setDestinationId(nextDestination);
+              if (nextDestination === 13) {
+                const barProductKeys = new Set(sourceItems.filter(item => item.item_type === 'BAR_PRODUCT')
+                  .map(item => `${item.item_type}:${item.item_id}`));
+                setItemKeys(current => current.filter(key => barProductKeys.has(key)));
+                setQuantities(current => Object.fromEntries(Object.entries(current).filter(([key]) => barProductKeys.has(key))));
+              }
+            }} className={transferInputClass}>
               {[
                 { id: 1, label: 'Hébergement' }, { id: 2, label: 'Alcool & Rooftop' }, { id: 3, label: 'Bar' },
                 { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
-                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' },
-              ].filter(location => location.id !== sourceId).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
+                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' }, { id: 13, label: 'Dépôt VIP' },
+              ].filter(location => location.id !== sourceId
+                && (location.id !== 13 || (sourceId !== 13 && (sourceId === 6 || sourceHasBarProducts)))
+                && (sourceId !== 13 || [3, 6].includes(location.id)))
+                .map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
             </select>
           </label>
           <label className="block">
@@ -1932,7 +1959,7 @@ export const StockTransfersModal: React.FC<{
             <span className="block text-xs text-secondary mb-1">4. Quantité à envoyer pour chaque article</span>
             {selectedItems.length === 0 ? <p className="rounded-lg border border-dashed border-base px-3 py-2 text-xs text-muted">Selectionnez un ou plusieurs articles dans la liste.</p> : selectedItems.map(item => {
               const key = `${item.item_type}:${item.item_id}`;
-              const whole = [3, 5, 6, 10, 11].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6, 10, 11].includes(destinationId);
+              const whole = [3, 5, 6, 10, 11, 13].includes(sourceId) || item.item_type === 'BAR_PRODUCT' || [3, 5, 6, 10, 11, 13].includes(destinationId);
               return <div key={key} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_160px_auto] items-center gap-2 rounded-lg border border-base bg-surface p-2">
                 <div className="min-w-0"><p className="text-primary text-xs font-medium truncate">{item.nom}</p><p className="text-muted text-[11px]">Disponible : {formatQty(item.quantite)} {item.unite || ''}</p></div>
                 <input type="text" inputMode={whole ? 'numeric' : 'decimal'} value={quantities[key] || ''} onChange={event => {
@@ -2016,7 +2043,7 @@ export const StockTransfersModal: React.FC<{
                   </div>
                   {transfer.motif && <p className="mt-2 text-xs text-muted">Motif : {transfer.motif}</p>}
                   {(canReview && pending || canDeleteTransfer) && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-base pt-3">
-                    {canReview && pending && canDeleteTransfer && <button type="button" onClick={() => {
+                    {canReview && pending && canDeleteTransfer && Number(transfer.source_location_id) !== 13 && <button type="button" onClick={() => {
                       setTransferToEdit(transfer);
                       setEditSourceId(Number(transfer.source_location_id));
                       setEditItemKey(`${transfer.item_type}:${transfer.item_id}`);
@@ -2029,7 +2056,10 @@ export const StockTransfersModal: React.FC<{
                     {canReview && pending && <>
                       <button type="button" disabled={bulkValidating} onClick={async () => {
                         try {
-                          await stockService.reviewTransfer(transfer.id, 'APPROUVE');
+                          await stockService.reviewTransfer(
+                            transfer.id, 'APPROUVE', undefined,
+                            [Number(transfer.source_location_id), Number(transfer.destination_location_id)].includes(13) ? 'vip' : undefined
+                          );
                           toast.success('Transfert validé');
                           await loadTransfers();
                           onSaved();
@@ -2039,7 +2069,10 @@ export const StockTransfersModal: React.FC<{
                       }} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black hover:bg-accent-2 disabled:opacity-50"><CheckCircle size={14} />Valider</button>
                       <button type="button" disabled={bulkValidating} onClick={async () => {
                         try {
-                          await stockService.reviewTransfer(transfer.id, 'REFUSE');
+                          await stockService.reviewTransfer(
+                            transfer.id, 'REFUSE', undefined,
+                            [Number(transfer.source_location_id), Number(transfer.destination_location_id)].includes(13) ? 'vip' : undefined
+                          );
                           toast.success('Demande refusée');
                           await loadTransfers();
                         } catch (err) {
@@ -2063,7 +2096,9 @@ export const StockTransfersModal: React.FC<{
                 setEditSourceId(nextSource);
                 const first = centralItems.find(item => Number(item.depot_location_id) === nextSource && Number(item.quantite) > 0);
                 setEditItemKey(first ? `${first.item_type}:${first.item_id}` : '');
-                if (editDestinationId === nextSource) setEditDestinationId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].find(locationId => locationId !== nextSource) || 1);
+                if (editDestinationId === nextSource || (nextSource === 13 && ![3, 6].includes(editDestinationId))) {
+                  setEditDestinationId(nextSource === 13 ? 3 : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].find(locationId => locationId !== nextSource) || 1);
+                }
               }} className={transferInputClass}>
                 {[{ id: 1, label: 'Hébergement' }, { id: 2, label: 'Alcool & Rooftop' }, { id: 3, label: 'Bar' }, { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' }, { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' }].map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
@@ -2081,7 +2116,14 @@ export const StockTransfersModal: React.FC<{
               {editArticleOpen && <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-base bg-surface shadow-lg">
                 {filteredEditItems.length ? filteredEditItems.map(item => {
                   const key = `${item.item_type}:${item.item_id}`;
-                  return <button type="button" key={key} onClick={() => { setEditItemKey(key); setEditArticleSearch(''); setEditArticleOpen(false); }}
+                  return <button type="button" key={key} onClick={() => {
+                    setEditItemKey(key);
+                    if (editDestinationId === 13 && item.item_type !== 'BAR_PRODUCT') {
+                      setEditDestinationId(editSourceId === 3 ? 6 : 3);
+                    }
+                    setEditArticleSearch('');
+                    setEditArticleOpen(false);
+                  }}
                     className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-surface-2 ${key === editItemKey ? 'bg-surface-2' : ''}`}>
                     <span className="truncate text-primary">{item.nom}</span><span className="shrink-0 text-xs text-muted">Stock : {formatQty(item.quantite)} {item.unite || ''}</span>
                   </button>;
@@ -2093,14 +2135,17 @@ export const StockTransfersModal: React.FC<{
                 {[
                   { id: 1, label: 'Hébergement' }, { id: 2, label: 'Alcool & Rooftop' }, { id: 3, label: 'Bar' },
                   { id: 4, label: 'Casino' }, { id: 5, label: 'Hôtel' }, { id: 6, label: 'Dépôt principal Bar' },
-                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' },
-                ].filter(location => location.id !== Number(transferToEdit.source_location_id)).map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
+                { id: 7, label: 'Dépôt principal Cuisine' }, { id: 8, label: 'Cuisine RDC' }, { id: 9, label: 'Cuisine rooftop' }, { id: 10, label: 'Frigo Bar' }, { id: 11, label: 'Frigo Rooftop' }, { id: 12, label: 'Dépôt Production' }, { id: 13, label: 'Dépôt VIP' },
+                ].filter(location => location.id !== editSourceId
+                  && (editSourceId !== 13 || [3, 6].includes(location.id))
+                  && (location.id !== 13 || editItemKey.startsWith('BAR_PRODUCT:')))
+                  .map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
               </select>
             </label>
             <label className="block"><span className="block text-xs text-secondary mb-1">Quantité ({transferToEdit.unite || 'unités'})</span>
-              <input type="text" inputMode={editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6, 10, 11].includes(editSourceId) || [3, 5, 6, 10, 11].includes(editDestinationId) ? 'numeric' : 'decimal'} value={editQuantity} onChange={event => {
+              <input type="text" inputMode={editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6, 10, 11, 13].includes(editSourceId) || [3, 5, 6, 10, 11, 13].includes(editDestinationId) ? 'numeric' : 'decimal'} value={editQuantity} onChange={event => {
                 const raw = event.target.value.replace(',', '.');
-                const whole = editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6, 10, 11].includes(editSourceId) || [3, 5, 6, 10, 11].includes(editDestinationId);
+                const whole = editItemKey.startsWith('BAR_PRODUCT:') || [3, 5, 6, 10, 11, 13].includes(editSourceId) || [3, 5, 6, 10, 11, 13].includes(editDestinationId);
                 setEditQuantity(whole ? raw.replace(/\D/g, '') : raw.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'));
               }} maxLength={15} className={transferInputClass} />
               <span className="text-muted text-xs">Le stock disponible sera vérifié lors de l’enregistrement.</span>
@@ -2419,9 +2464,13 @@ const StockPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [overview, depotItems] = await Promise.all([stockService.getOverview(month), stockService.getCentralDepotItems()]);
-      setItems(overview);
-      setCentralDepotItems(depotItems);
+      const [overview, vipOverview, depotItems] = await Promise.all([
+        stockService.getOverview(month),
+        stockService.getOverview(month, 'vip'),
+        stockService.getCentralDepotItems(),
+      ]);
+      setItems([...overview, ...vipOverview]);
+      setCentralDepotItems(depotItems.filter(item => Number(item.depot_location_id) !== 13));
     } catch (err: any) {
       setError(apiError(err, 'Impossible de charger le stock'));
     } finally {
@@ -2772,10 +2821,10 @@ const StockPage: React.FC = () => {
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="bg-surface-2 text-muted text-xs"><tr>
-              <th className="p-3 text-left">DÉPÔT PRINCIPAL {centralLocation === 6 ? 'BAR' : 'CUISINE'}</th><th className="p-3 text-left">ARTICLE</th>
+              <th className="p-3 text-left">{`DÉPÔT PRINCIPAL ${centralLocation === 6 ? 'BAR' : 'CUISINE'}`}</th><th className="p-3 text-left">ARTICLE</th>
               <th className="p-3 text-left">FOURNISSEUR</th><th className="p-3 text-left">DESTINATION</th><th className="p-3 text-right">QUANTITÉ DISPONIBLE</th><th className="p-3 text-right">ACTIONS</th>
             </tr></thead>
-            <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={6} className="p-8 text-center text-muted">{selectedCentralItemCount === 0 ? 'Aucun article dans ce dépôt principal.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
+            <tbody>{filteredCentralItems.length === 0 ? <tr><td colSpan={6} className="p-8 text-center text-muted">{selectedCentralItemCount === 0 ? 'Aucun article dans ce dépôt.' : 'Aucun article ne correspond à cette recherche.'}</td></tr> : filteredCentralItems.map(item => (
               <tr key={`${item.item_type}:${item.item_id}:${item.depot_location_id}`} className="border-t border-base">
                 <td className="p-3 text-secondary">{item.depot_nom}</td><td className="p-3 text-primary font-medium">{item.nom}</td><td className="p-3 text-secondary">{item.fournisseur_nom || '-'}</td>
                 <td className="p-3 text-secondary">{item.depot_nom || (Number(item.depot_location_id) === 6 ? 'Service Bar' : 'Alcool & Rooftop')}</td>

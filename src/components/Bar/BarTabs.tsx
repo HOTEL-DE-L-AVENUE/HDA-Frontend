@@ -7,9 +7,10 @@ interface Props {
   activeTab: BarTabId;
   onTabChange: (id: BarTabId) => void;
   compact?: boolean;
+  moduleName?: string;
 }
 
-export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = false }) => {
+export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = false, moduleName = 'Bar' }) => {
   const currentUser = AuthService.getCurrentUser();
   const role = currentUser?.role?.toLowerCase();
   const cashier = role === 'caisse' || role === 'caissier';
@@ -24,7 +25,7 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
     .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
 
   return (
-    <div role="tablist" aria-label="Navigation du module Bar" className={`bar-tabs-scroll flex w-full gap-1 overflow-x-auto border border-base bg-surface scrollbar-hide ${compact ? 'rounded-xl p-0.5' : 'rounded-2xl p-1'}`}>
+    <div role="tablist" aria-label={`Navigation du module ${moduleName}`} className={`bar-tabs-scroll flex w-full gap-1 overflow-x-auto border border-base bg-surface scrollbar-hide ${compact ? 'rounded-xl p-0.5' : 'rounded-2xl p-1'}`}>
       {visibleTabs.map(tab => (
         <button
           key={tab.id}
@@ -38,7 +39,7 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
               : 'text-muted hover:text-primary'
           }`}
         >
-          {tab.label}
+          {moduleName === 'VIP' ? `${tab.label} VIP` : tab.label}
         </button>
       ))}
     </div>

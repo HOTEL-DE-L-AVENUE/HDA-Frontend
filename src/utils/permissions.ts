@@ -11,7 +11,7 @@ import { ModuleType, UserRole } from '../types';
  * - stock_manager : uniquement les fonctions de gestion de stock (onglets stock)
  */
 export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
-  admin: ['dashboard', 'hebergement', 'hotel', 'restaurant', 'bar', 'alcool', 'casino', 'finances', 'clients', 'utilisateurs', 'rh', 'planning', 'stock'],
+  admin: ['dashboard', 'hebergement', 'hotel', 'restaurant', 'bar', 'vip', 'alcool', 'casino', 'finances', 'clients', 'utilisateurs', 'rh', 'planning', 'stock'],
   manager: ['dashboard', 'rh'],
   caissier: ['finances', 'restaurant', 'bar', 'alcool', 'casino', 'hebergement'],
   caisse: ['finances', 'restaurant', 'bar', 'alcool', 'casino', 'hebergement'],
@@ -122,7 +122,7 @@ export function canAccessModule(
 
   // 3. Barman : accès UNIQUEMENT au module bar (en dehors de RH ci-dessus)
   if (role === 'water' || role === 'barman') {
-    return moduleId === 'bar';
+    return moduleId === 'bar' || (moduleId === 'vip' && parseUserModules(user.module).includes('vip'));
   }
 
   // 4. Manager : accès UNIQUEMENT aux modules assignés
@@ -137,7 +137,7 @@ export function canAccessModule(
   // 5. Caissier : finances ou modules avec encaissement
   if (role === 'caissier' || role === 'caisse') {
     const userModules = parseUserModules(user.module);
-    return ['restaurant', 'bar', 'hotel'].includes(moduleId) && userModules.includes(moduleId);
+    return ['restaurant', 'bar', 'vip', 'hotel'].includes(moduleId) && userModules.includes(moduleId);
   }
 
   // 6. Stock Manager : uniquement modules de stock (restaurant, bar, hotel, hebergement)

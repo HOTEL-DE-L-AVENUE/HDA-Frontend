@@ -46,9 +46,10 @@ interface OrderTransaction {
 interface BarTransactionsCardProps {
   title?: string;
   refreshTrigger?: number;
+  moduleName?: 'BAR' | 'VIP';
 }
 
-export default function BarTransactionsCard({ title = 'Transactions Caisse', refreshTrigger = 0 }: BarTransactionsCardProps) {
+export default function BarTransactionsCard({ title = 'Transactions Caisse', refreshTrigger = 0, moduleName = 'BAR' }: BarTransactionsCardProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -184,7 +185,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   const handlePrintTransaction = (transaction: OrderTransaction) => {
     const cashier = [currentUser?.prenom, currentUser?.nom].filter(Boolean).join(' ') || currentUser?.email || 'Utilisateur connecté';
     printOrderReceipt({
-      module: 'BAR',
+      module: moduleName,
       orderId: transaction.orderId,
       client: transaction.client,
       clientLabel: transaction.creator && transaction.client === transaction.creator ? 'Saisie par' : 'Client',
@@ -193,7 +194,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         : transaction.tableId ? `Table ${transaction.tableId}` : '—',
       date: transaction.createdAt,
       cashier,
-      terminal: 'BAR-CAISSE',
+      terminal: `${moduleName}-CAISSE`,
       paymentMethod: transaction.paymentMethod,
       items: transaction.items.map((item) => ({
         name: item.nom,
@@ -324,7 +325,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-white">Commande #{transaction.orderId} · {transaction.client}</p>
                   <p className="text-xs text-slate-400">
-                    Vente Bar{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {new Date(transaction.createdAt).toLocaleDateString('fr-FR')}
+                    {moduleName === 'VIP' ? 'Vente VIP' : 'Vente Bar'}{transaction.tableLabel || transaction.tableId ? ` · Table ${transaction.tableLabel || transaction.tableId}` : ''}{transaction.creator ? ` · Saisie par ${transaction.creator}` : ''} · {new Date(transaction.createdAt).toLocaleDateString('fr-FR')}
                     {formatOrderPayments(transaction.payments, transaction.paymentMethod) ? ` · ${formatOrderPayments(transaction.payments, transaction.paymentMethod)}` : ''}
                   </p>
                 </div>

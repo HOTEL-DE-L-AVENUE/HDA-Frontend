@@ -12,6 +12,7 @@ import { useHDA } from '../context/HDAContext';
 import { ModuleType } from '../types';
 import { financeService, FinancialTransaction, isFinancialInflow, isFinancialOutflow } from '../services/finance.service';
 import barService from '../services/bar.service';
+import { stockService } from '../services/stock.service';
 import type { BarSession } from '../types/bar.type';
 import { escapeHtml, openPrintWindow, printOrderReceipt, printOrderReceipts, printThermal, thermalHeader } from '../utils/thermalPrint';
 
@@ -27,7 +28,7 @@ interface StockItem {
 }
 
 interface StockManagerProps {
-  module: 'hotel' | 'bar' | 'restaurant';
+  module: 'hotel' | 'bar' | 'vip' | 'restaurant';
   categories: string[];
   refreshTrigger?: number;
 }
@@ -45,8 +46,10 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
   const userIsAdmin = isAdmin(currentUser);
 
   const isHotel = module === 'hotel';
-  const isBar = module === 'bar';
+  const isVip = module === 'vip';
+  const isBar = module === 'bar' || isVip;
   const isRestaurant = module === 'restaurant';
+  const businessModuleParams = isVip ? { business_module: 'vip' } : {};
 
   // Form state
   const [form, setForm] = useState({
@@ -73,8 +76,24 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
     setLoading(true);
     setError(null);
     try {
+      if (isVip) {
+        const vipItems = await stockService.getOverview(null, 'vip');
+        setStockItems(vipItems
+          .filter((item) => item.module === 'VIP' && Number(item.location_id) === 13)
+          .map((item) => ({
+            id: Number(item.product_id),
+            product_id: Number(item.product_id),
+            nom: item.nom,
+            categorie: item.categorie || 'Stock VIP',
+            quantite: Number(item.quantite) || 0,
+            unite: item.unite || 'unités',
+            prix: Number(item.prix_vente) || 0,
+            seuil_minimum: Number(item.seuil_minimum) || 0,
+          })));
+        return;
+      }
       const response = await api.get('/api/stock/stocks/with-products', {
-        params: { location_id: locationId }
+        params: { location_id: locationId, ...businessModuleParams }
       });
       const payload = response.data?.data ?? response.data;
       const mappedItems = (Array.isArray(payload) ? payload : []).map((p: any) => ({
@@ -110,8 +129,12 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
       setError('Le nom du produit est requis.');
       return;
     }
-    if ((isHotel && !Number.isInteger(quantite)) || quantite < 0 || prix < 0 || !Number.isInteger(seuilMinimum) || seuilMinimum < 0) {
+    if (((isHotel || isVip) && !Number.isInteger(quantite)) || quantite < 0 || prix < 0 || !Number.isInteger(seuilMinimum) || seuilMinimum < 0) {
       setError('La quantité, le prix et le seuil doivent être des nombres positifs.');
+      return;
+    }
+    if (isVip && !editItem) {
+      setError('Les articles VIP doivent être ajoutés par transfert depuis le dépôt principal Bar.');
       return;
     }
 
@@ -120,33 +143,40 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
 
     try {
       if (editItem) {
-        const updates = {
-          nom: productName,
-          categorie: form.categorie,
-          prix: prix,
-          unite: form.unite,
-          quantite,
-          seuil_minimum: seuilMinimum,
-        };
-        if (isHotel) {
+        if (isVip) {
+          await stockService.updateOverviewItem(`VIP-${editItem.product_id}`, {
+            quantite,
+            seuil_minimum: seuilMinimum,
+          }, 'vip');
+        } else if (isHotel) {
+          const updates = {
+            nom: productName,
+            categorie: form.categorie,
+            prix: prix,
+            unite: form.unite,
+            quantite,
+            seuil_minimum: seuilMinimum,
+          };
           await api.put(`/api/hebergement/stock/${editItem.id}`, updates);
         } else {
           await api.put(`/api/stock/stocks/${editItem.id}`, {
             quantite,
             seuil_minimum: seuilMinimum,
+            ...businessModuleParams,
           });
         }
       } else {
         await api.post('/api/stock/products-with-stock', {
           nom: productName,
           categorie: form.categorie || categories[0] || 'Hôtel',
-          code: `${module.toUpperCase()}-${Date.now()}`,
+          code: `${isVip ? 'VIP' : module.toUpperCase()}-${Date.now()}`,
           unite: form.unite,
           prix_vente: prix,
           quantite,
           seuil_minimum: seuilMinimum,
           location_id: locationId,
-          source_module: module.toUpperCase(),
+          source_module: isVip ? 'BAR' : module.toUpperCase(),
+          ...businessModuleParams,
         });
       }
 
@@ -168,8 +198,9 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
     setLoading(true);
     setError(null);
     try {
-      if (isHotel) await api.delete(`/api/hebergement/stock/${item.id}`);
-      else await api.delete(`/api/stock/stocks/${item.id}`);
+      if (isVip) await stockService.deleteOverviewItem(`VIP-${item.product_id}`, 'vip');
+      else if (isHotel) await api.delete(`/api/hebergement/stock/${item.id}`);
+      else await api.delete(`/api/stock/stocks/${item.id}`, { params: businessModuleParams });
       await fetchData();
     } catch (err) {
       setError('Erreur lors de la suppression');
@@ -345,7 +376,7 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 py-4 border-b border-slate-800/50">
           <h3 className="text-white font-semibold flex items-center gap-2">
             <Package size={18} className="text-amber-400" />
-            Inventaire {isHotel ? 'Hôtel' : isBar ? 'Bar & Lounge' : 'Quintana SKY'}
+            Inventaire {isHotel ? 'Hôtel' : isVip ? 'VIP' : isBar ? 'Bar & Lounge' : 'Quintana SKY'}
           </h3>
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="relative flex-1 sm:flex-none">
@@ -367,7 +398,7 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
               <option value="faible">Faible</option>
               <option value="epuise">Épuisé</option>
             </select>
-            {userIsAdmin && (
+            {userIsAdmin && !isVip && (
               <Button icon={<Plus size={16} />} onClick={openCreateModal}>
                 Ajouter
               </Button>
@@ -414,9 +445,9 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
               label="Quantité" 
               type="number" 
               min="0"
-              step={isHotel ? '1' : 'any'}
+              step={isHotel || isVip ? '1' : 'any'}
               value={form.quantite} 
-              onChange={e => setForm({...form, quantite: isHotel ? Math.max(0, Math.floor(Number(e.target.value) || 0)) : Number(e.target.value) || 0})}
+              onChange={e => setForm({...form, quantite: isHotel || isVip ? Math.max(0, Math.floor(Number(e.target.value) || 0)) : Number(e.target.value) || 0})}
               placeholder="0" 
             />
             <Select 
@@ -610,7 +641,8 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const [processingItemId, setProcessingItemId] = useState<number | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
 
-  const isBar = module === 'bar';
+  const isVip = module === 'vip';
+  const isBar = module === 'bar' || isVip;
   const isRestaurant = module === 'restaurant';
   const isOrderRegister = isBar || isRestaurant;
   const paidOrders = allOrders.filter(isPaidOrder);
@@ -648,8 +680,10 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // const isHebergement = module === 'hebergement'; // COMMENTED OUT
   const isHebergement = false; // Disabled
   const isHotel = module === 'hotel';
-  const isBackendCaisse = module === 'restaurant' /* || module === 'hebergement' */ || module === 'hotel' || module === 'bar'; // COMMENTED OUT hebergement
-  const transactionTitle = isBar
+  const isBackendCaisse = module === 'restaurant' /* || module === 'hebergement' */ || module === 'hotel' || isBar; // COMMENTED OUT hebergement
+  const transactionTitle = isVip
+    ? 'Transactions VIP'
+    : isBar
     ? 'Transactions Bar'
     : isHebergement
       ? 'Transactions Hébergement'
@@ -954,7 +988,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     const orderDates = allOrders.map((order) => order.created_at).filter(Boolean).sort();
     const startDate = orderDates[0] ? new Date(orderDates[0]).toLocaleString('fr-FR') : (currentBarSession?.ouverture_at ? new Date(currentBarSession.ouverture_at).toLocaleString('fr-FR') : '-');
     const ticketLines = allItems.length;
-    printWindow.document.write(`<!doctype html><html><head><title>Partial Cash Report</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:11px}h1{text-align:center;font-size:16px;margin:4px 0 12px}h2{text-align:center;font-size:14px;margin:14px 0 5px}.meta{margin:2px 0}.line{border-bottom:1px dashed #111;margin:7px 0}.row{display:grid;grid-template-columns:minmax(0,1fr) 34px 68px 68px;gap:3px;border-bottom:1px dotted #aaa;padding:2px 0}.row span:last-child,.row strong{text-align:right}.category{display:grid;grid-template-columns:minmax(0,1fr) 34px 68px;gap:3px;border-bottom:1px dotted #aaa;padding:2px 0}.category span:last-child,.category strong{text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:13px;margin-top:4px}.summary{display:flex;justify-content:space-between;padding:2px 0}</style></head><body><h1>Partial Cash Report</h1><p class="meta">Caissier : <strong>${connectedCashier}</strong></p><p class="meta">Terminal : BAR-${currentBarSession?.id || 'CAISSE'}<br>Sequence : ${allOrders.length}<br>Start Date : ${startDate}<br>End Date : ${generatedAt}</p><div class="line"></div><h2>Sales</h2><div class="row"><strong>Name</strong><strong>Sold</strong><strong>Net</strong><strong>Total</strong></div>${salesRows || '<p>Aucune vente.</p>'}<div class="line"></div><div class="total"><span>Total</span><span>${formatCurrency(total)}</span></div><h2>Product Categories</h2><div class="category"><strong>Name</strong><strong>Sold</strong><strong>Total</strong></div>${categoryRows || '<p>Aucune catégorie.</p>'}<div class="line"></div><div class="total"><span>Total</span><span>${formatCurrency(total)}</span></div><h2>Lines Removed</h2><div class="category"><span>${connectedCashier}</span><span>0</span><strong>${formatCurrency(0)}</strong></div><h2>Taxes</h2><div class="category"><span>Tax Exempt</span><span></span><strong>${formatCurrency(total)}</strong></div><div class="line"></div><h2>Payments</h2><div class="category"><strong>Type</strong><span></span><strong>Total</strong></div>${paymentRows || '<div class="row"><span>Aucun paiement</span><span></span><strong>AR0</strong></div>'}<div class="line"></div><div class="total"><span>Total</span><span>${formatCurrency(total)}</span></div><h2>SUMMARY</h2><div class="summary"><span>Tickets</span><strong>${allOrders.length}</strong></div><div class="summary"><span>Ticket Lines</span><strong>${ticketLines}</strong></div><div class="summary"><span>Payments</span><strong>${allOrders.length}</strong></div><div class="summary"><span>Net Sales</span><strong>${formatCurrency(total)}</strong></div><div class="summary"><span>Tax</span><strong>${formatCurrency(0)}</strong></div></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><title>${isVip ? 'VIP' : 'Bar'} cash report</title><style>@page{size:80mm auto;margin:4mm}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:11px}h1{text-align:center;font-size:16px;margin:4px 0 12px}h2{text-align:center;font-size:14px;margin:14px 0 5px}.meta{margin:2px 0}.line{border-bottom:1px dashed #111;margin:7px 0}.row{display:grid;grid-template-columns:minmax(0,1fr) 34px 68px 68px;gap:3px;border-bottom:1px dotted #aaa;padding:2px 0}.row span:last-child,.row strong{text-align:right}.category{display:grid;grid-template-columns:minmax(0,1fr) 34px 68px;gap:3px;border-bottom:1px dotted #aaa;padding:2px 0}.category span:last-child,.category strong{text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:13px;margin-top:4px}.summary{display:flex;justify-content:space-between;padding:2px 0}</style></head><body><h1>${isVip ? 'Rapport caisse VIP' : 'Rapport caisse Bar'}</h1><p class="meta">Caissier : <strong>${connectedCashier}</strong></p><p class="meta">Terminal : ${isVip ? 'VIP' : 'BAR'}-${currentBarSession?.id || 'CAISSE'}<br>Sequence : ${allOrders.length}<br>Start Date : ${startDate}<br>End Date : ${generatedAt}</p><div class="line"></div><h2>Sales</h2><div class="row"><strong>Name</strong><strong>Sold</strong><strong>Net</strong><strong>Total</strong></div>${salesRows || '<p>Aucune vente.</p>'}<div class="line"></div><div class="total"><span>Total</span><span>${formatCurrency(total)}</span></div><h2>Product Categories</h2><div class="category"><strong>Name</strong><strong>Sold</strong><strong>Total</strong></div>${categoryRows || '<p>Aucune catégorie.</p>'}<div class="line"></div><div class="total"><span>Total</span><span>${formatCurrency(total)}</span></div><h2>Lines Removed</h2><div class="category"><span>${connectedCashier}</span><span>0</span><strong>${formatCurrency(0)}</strong></div><h2>Taxes</h2><div class="category"><span>Tax Exempt</span><span></span><strong>${formatCurrency(total)}</strong></div><div class="line"></div><h2>Payments</h2><div class="category"><strong>Type</strong><span></span><strong>Total</strong></div>${paymentRows || '<div class="row"><span>Aucun paiement</span><span></span><strong>AR0</strong></div>'}<div class="line"></div><div class="total"><span>Total</span><span>${formatCurrency(total)}</span></div><h2>SUMMARY</h2><div class="summary"><span>Tickets</span><strong>${allOrders.length}</strong></div><div class="summary"><span>Ticket Lines</span><strong>${ticketLines}</strong></div><div class="summary"><span>Payments</span><strong>${allOrders.length}</strong></div><div class="summary"><span>Net Sales</span><strong>${formatCurrency(total)}</strong></div><div class="summary"><span>Tax</span><strong>${formatCurrency(0)}</strong></div></body></html>`);
     printWindow.document.close();
     Array.from(printWindow.document.querySelectorAll('h2'))
       .filter((heading) => ['Sales', 'Product Categories'].includes(heading.textContent?.trim() || ''))
@@ -973,9 +1007,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const handlePrintDailyOrderDetails = () => {
     const currentUser = AuthService.getCurrentUser();
     const cashier = [currentUser?.prenom, currentUser?.nom].filter(Boolean).join(' ') || currentUser?.email || 'Utilisateur connecté';
-    const terminal = isBar && currentBarSession?.id ? `BAR-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
+    const terminal = isBar && currentBarSession?.id ? `${isVip ? 'VIP' : 'BAR'}-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
     printOrderReceipts(paidOrders.map((order) => ({
-      module: isBar ? 'BAR' : 'RESTAURANT',
+      module: isVip ? 'VIP' : isBar ? 'BAR' : 'RESTAURANT',
       orderId: order.id,
       client: order.client || 'Client anonyme',
       table: order.table ?? '—',
@@ -1023,7 +1057,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
       await onRefresh?.();
       setBackendError(null);
-      window.alert('La caisse Bar & Lounge a été clôturée.');
+      window.alert(`La caisse ${isVip ? 'VIP' : 'Bar & Lounge'} a été clôturée.`);
     } catch (error: any) {
       if (!reportPrintingStarted) printWindow?.close();
       setBackendError(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Impossible de clôturer la caisse.');
@@ -1041,7 +1075,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     const reportOrders = paidOrders;
     const orderDates = reportOrders.map((order) => order.created_at).filter(Boolean).sort();
     const startDate = orderDates[0] ? new Date(orderDates[0]).toLocaleString('fr-FR') : '-';
-    const terminal = isBar && currentBarSession?.id ? `BAR-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
+    const terminal = isBar && currentBarSession?.id ? `${isVip ? 'VIP' : 'BAR'}-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
     const paymentTotals = getOrderPaymentTotals(reportOrders);
     const total = Array.from(paymentTotals.values()).reduce((sum, amount) => sum + amount, 0);
     const paymentLabels: Record<string, string> = {
@@ -1068,7 +1102,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       <div class="row"><span>Fond initial</span><strong>${formatCurrency(Number(currentBarSession?.fond_initial || 0))}</strong></div>
       <div class="row"><span>Fond final</span><strong>${formatCurrency(finalFund)}</strong></div>
       <div class="row"><span>Écart caisse</span><strong>${formatCurrency(variance || 0)}</strong></div>`;
-    const report = `<h1>Résumé de clôture</h1><p class="center"><strong>Caisse ${isBar ? 'Bar & Lounge' : 'Restaurant'}</strong></p><p class="meta">Caissier : ${escapeHtml(connectedCashier)}<br>Terminal : ${escapeHtml(terminal)}<br>Début : ${escapeHtml(openingDate)}<br>Clôture : ${escapeHtml(generatedAt)}</p><div class="separator"></div><h2>Totaux par mode de paiement</h2>${paymentRows}<div class="separator"></div><div class="total"><span>Total encaissé</span><strong>${formatCurrency(total)}</strong></div><div class="row"><span>Commandes</span><strong>${reportOrders.length}</strong></div>${cashControl}`;
+    const report = `<h1>Résumé de clôture</h1><p class="center"><strong>Caisse ${isVip ? 'VIP' : isBar ? 'Bar & Lounge' : 'Restaurant'}</strong></p><p class="meta">Caissier : ${escapeHtml(connectedCashier)}<br>Terminal : ${escapeHtml(terminal)}<br>Début : ${escapeHtml(openingDate)}<br>Clôture : ${escapeHtml(generatedAt)}</p><div class="separator"></div><h2>Totaux par mode de paiement</h2>${paymentRows}<div class="separator"></div><div class="total"><span>Total encaissé</span><strong>${formatCurrency(total)}</strong></div><div class="row"><span>Commandes</span><strong>${reportOrders.length}</strong></div>${cashControl}`;
     const reportWithLogo = `<div class="logo-wrap"><img class="logo" src="/logo.jpeg" alt="HDA" /></div>${report}`;
     return printThermal('Résumé de clôture', reportWithLogo, {
       css: '@page{size:80mm auto;margin:4mm}.logo-wrap{width:68mm;max-width:100%;height:auto;overflow:visible;margin:0 auto 2mm}.logo{display:block;width:68mm;max-width:100%;height:auto;margin:0 auto;object-fit:contain;filter:none}body{font-family:monospace;width:72mm;margin:0;color:#111;font-size:11px;line-height:1.3}h1{text-align:center;font-size:15px;margin:0 0 8px}h2{font-size:12px;margin:9px 0 4px}.center{text-align:center}.meta{font-size:10px}.separator{border-top:1px dashed #111;margin:7px 0}.row{display:flex;justify-content:space-between;gap:6px;padding:2px 0}.row strong,.total strong{text-align:right}.total{display:flex;justify-content:space-between;font-weight:bold;font-size:13px}',
@@ -1080,9 +1114,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const handlePrintSingleOrder = (order: any) => {
     const currentUser = AuthService.getCurrentUser();
     const connectedCashier = [currentUser?.prenom, currentUser?.nom].filter(Boolean).join(' ') || currentUser?.email || 'Utilisateur connecté';
-    const terminal = isBar && currentBarSession?.id ? `BAR-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
+    const terminal = isBar && currentBarSession?.id ? `${isVip ? 'VIP' : 'BAR'}-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
     printOrderReceipt({
-      module: isBar ? 'BAR' : 'RESTAURANT',
+      module: isVip ? 'VIP' : isBar ? 'BAR' : 'RESTAURANT',
       orderId: order.id,
       client: order.client || 'Client anonyme',
       table: order.table ?? '—',
@@ -1109,7 +1143,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     const connectedCashier = [AuthService.getCurrentUser()?.prenom, AuthService.getCurrentUser()?.nom].filter(Boolean).join(' ') || AuthService.getCurrentUser()?.email || 'Utilisateur connecté';
     const generatedAt = new Date().toLocaleString('fr-FR');
     const transactionDate = transaction.heure ? new Date(transaction.heure).toLocaleString('fr-FR') : '-';
-    const terminal = isBar && currentBarSession?.id ? `BAR-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
+    const terminal = isBar && currentBarSession?.id ? `${isVip ? 'VIP' : 'BAR'}-${currentBarSession.id}` : `${module.toUpperCase()}-CAISSE`;
     const transactionAmount = Number(transaction.montant || 0);
     const isInflow = transaction.type === 'entree';
 
@@ -1353,7 +1387,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           solde={solde}
           entrees={entrees}
           sorties={sorties}
-          title={title || (isBar ? 'Caisse Bar & Lounge' : 'Caisse')}
+          title={title || (isVip ? 'Caisse VIP' : isBar ? 'Caisse Bar & Lounge' : 'Caisse')}
           gradient={gradient}
         />}
         {isOrderRegister && (
@@ -1583,6 +1617,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
         <BarTransactionsCard
           title={transactionTitle}
           refreshTrigger={transactionsRefreshTrigger}
+          moduleName={isVip ? 'VIP' : 'BAR'}
         />
       ) : (
         <div className="bg-slate-900 border border-slate-800/50 rounded-2xl overflow-hidden">
@@ -1599,7 +1634,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                     <p className="text-white font-medium text-sm">
                       Commande #{order.id} · {isRestaurant ? 'Client / bénéficiaire : ' : isBar ? 'Client : ' : ''}{order.client || 'Client anonyme'}
                     </p>
-                    <p className="text-slate-500 text-xs">{isBar ? 'Vente Bar' : isRestaurant ? 'Vente Restaurant' : 'Vente Quintana SKY'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleDateString('fr-FR')}` : ''}</p>
+                    <p className="text-slate-500 text-xs">{isVip ? 'Vente VIP' : isBar ? 'Vente Bar' : isRestaurant ? 'Vente Restaurant' : 'Vente Quintana SKY'}{order.table ? ` · Table ${order.table}` : ''}{order.creator ? ` · Saisie par ${order.creator}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleDateString('fr-FR')}` : ''}</p>
                     {isPaidOrder(order) && getOrderPaymentDetails(order) && <p className="mt-1 text-xs text-slate-400">Paiement : {getOrderPaymentDetails(order)}</p>}
                   </div>
                 </div>
