@@ -96,7 +96,6 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   }, [activeTab, isVipModule, userIsCashier, userIsHostess]);
 
   const [cocktails, setCocktails] = useState<BarProduct[]>([]);
-  const [restaurantMenuProducts, setRestaurantMenuProducts] = useState<BarProduct[]>([]);
   const [restaurantBarProducts, setRestaurantBarProducts] = useState<BarProduct[]>([]);
   const [stockMap, setStockMap] = useState<Record<number, { quantite: number; unite: string }>>({});
   const [tables, setTables] = useState<BarTable[]>([]);
@@ -505,18 +504,6 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
           categorie: product.category_nom || 'Plats',
           alcool: false,
         })));
-      setRestaurantMenuProducts(restaurantProducts
-        .filter((product) => Number(product.actif) === 1 && Number(product.afficher_dans_bar) === 1)
-        .map((product) => ({
-          id: -Number(product.id),
-          restaurant_product_id: Number(product.id),
-          source_module: 'RESTAURANT',
-          nom: product.nom,
-          ingredients: '',
-          prix: Number(product.prix_vente || 0),
-          categorie: product.category_nom || 'Pizza',
-          alcool: false,
-        })));
       const map: Record<number, { quantite: number; unite: string }> = {};
       baseCocktails.forEach((product) => {
         map[product.id] = {
@@ -685,7 +672,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
           onAppendItemsToTable={handleAppendItemsToTable}
           onEncaisserCommande={handleEncaisserCommande}
           onPrintInvoice={handlePrintBarInvoice}
-          cocktails={[...cocktails, ...restaurantMenuProducts]}
+          cocktails={[...cocktails, ...restaurantBarProducts]}
           stockMap={stockMap}
           moduleName={isVipModule ? 'VIP' : 'BAR'}
           realtimeModule={isVipModule ? 'vip' : 'bar'}
