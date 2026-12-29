@@ -4,6 +4,7 @@ import { formatCurrency, formatDate } from '../../utils/data';
 import { openPrintWindow, printOrderReceipt, printOrderTicket } from '../../utils/thermalPrint';
 import api from '../../lib/api';
 import barService from '../../services/bar.service';
+import type { BarOrderStatus } from '../../services/bar.service';
 import { BAR_COMMANDES_ACTIONS } from '../../data/Bar.data';
 import { Badge, Button, Input, Modal, Select } from '../UI';
 import { Plus, Printer, XCircle, ChefHat, CheckCircle2, DollarSign, AlertTriangle, Gift, Dices, Hotel, MapPin, Pencil, ArrowLeftRight } from 'lucide-react';
@@ -30,7 +31,7 @@ interface Props {
   onDeleteCommande?: (id: number) => Promise<void> | void;
   onDeleteTicketItem?: (orderId: number, itemId: number) => Promise<void>;
   onMergeCommandes?: (sourceOrderId: number, targetOrderId: number) => Promise<void> | void;
-  onUpdateStatut?: (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
+  onUpdateStatut?: (id: number, statut: BarOrderStatus, moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
   onUpdateItemStatus?: (itemId: number, statut: 'PRETE' | 'SERVIE') => Promise<void>;
   onAppendItemsToTable?: (tableId: number, items: BarCommande['items']) => Promise<void> | void;
   onEncaisserCommande?: (id: number, payments: BarPaymentAllocation[], discountPercent?: number) => Promise<void> | void;
@@ -182,14 +183,15 @@ export const BarCommandeView: React.FC<Props> = ({
 }) => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
-  const userIsCroupier = currentUser?.role?.toLowerCase() === 'croupier';
-  const canPrintTicket = currentUser?.role?.toLowerCase() !== 'hotesse';
+  const normalizedRole = currentUser?.role?.trim().toLowerCase() || '';
+  const userIsCroupier = normalizedRole === 'croupier';
+  const canPrintTicket = normalizedRole !== 'hotesse';
   const canPrintInvoice = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser) || userIsCroupier;
   const userIsHostess = isHostess(currentUser);
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser) || userIsCroupier;
   const userIsCashier = isCashier(currentUser);
   const canMergeOrders = userIsCashier || userIsAdmin || userIsCroupier;
-  const userIsReceptionist = currentUser?.role?.toLowerCase() === 'receptioniste';
+  const userIsReceptionist = normalizedRole === 'receptioniste';
   const isOrderOwnerRole = userIsHostess;
   const canStartOrder = isAdmin(currentUser) || isManager(currentUser) || userIsReceptionist || userIsCroupier || isBarman(currentUser) || userIsHostess || userIsCashier;
   const handleUpdateItemStatus = async (itemId: number, statut: 'PRETE' | 'SERVIE') => {
@@ -236,7 +238,7 @@ export const BarCommandeView: React.FC<Props> = ({
   const canAdjustTicketQuantity = isAdmin(currentUser) || isManager(currentUser);
   const canIncreaseTicketQuantity = canModifyCommande;
   const currentUserId = currentUser?.id_admin ?? currentUser?.id;
-  const currentUserRole = currentUser?.role?.toLowerCase() || '';
+  const currentUserRole = normalizedRole;
   const ownsOrder = (order: Pick<BarCommande, 'created_by'>) => {
     const userId = Number(currentUserId);
     return Number.isSafeInteger(userId) && userId > 0 && Number(order.created_by) === userId;
@@ -1245,26 +1247,26 @@ export const BarCommandeView: React.FC<Props> = ({
     setPendingDeleteOrder(commande);
   };
 
-  const handleStatusChange = async (commandeId: number, nouveauStatut: BarCommande['statut']) => {
+  const handleStatusChange = async (commandeId: number, nouveauStatut: BarOrderStatus) => {
     try {
       setUpdatingId(commandeId);
 
       if (onUpdateStatut) {
         await onUpdateStatut(commandeId, nouveauStatut);
       } else {
-        const statuses: Record<BarCommande['statut'], 'EN_ATTENTE' | 'EN_PREPARATION' | 'PRETE' | 'SERVIE' | 'ENCAISSEE' | 'ANNULEE'> = {
-          'En attente': 'EN_ATTENTE',
-          'En préparation': 'EN_PREPARATION',
-          'Prête': 'PRETE',
-          'Servie': 'SERVIE',
-          'Encaissée': 'ENCAISSEE',
-          'Annulée': 'ANNULEE',
-        };
-        await barService.updateBarOrderStatus(commandeId, statuses[nouveauStatut]);
+        await barService.updateBarOrderStatus(commandeId, nouveauStatut);
       }
 
+      const displayStatuses: Record<BarOrderStatus, BarCommande['statut']> = {
+        EN_ATTENTE: 'En attente',
+        EN_PREPARATION: 'En préparation',
+        PRETE: 'Prête',
+        SERVIE: 'Servie',
+        ENCAISSEE: 'Encaissée',
+        ANNULEE: 'Annulée',
+      };
       setLocalCommandes((prev) =>
-        prev.map((cmd) => (cmd.id === commandeId ? { ...cmd, statut: nouveauStatut } : cmd))
+        prev.map((cmd) => (cmd.id === commandeId ? { ...cmd, statut: displayStatuses[nouveauStatut] } : cmd))
       );
       void loadTables();
 
@@ -1585,7 +1587,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 size="sm"
                 variant="secondary"
                 icon={<ChefHat size={14} />}
-                onClick={() => void handleStatusChange(commande.id, 'En préparation')}
+                onClick={() => void handleStatusChange(commande.id, 'EN_PREPARATION')}
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Démarrer'}
@@ -1598,7 +1600,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 icon={<XCircle size={14} />}
                 onClick={() => {
                   if (window.confirm('Annuler cette commande ?')) {
-                    void handleStatusChange(commande.id, 'Annulée');
+                    void handleStatusChange(commande.id, 'ANNULEE');
                   }
                 }}
                 disabled={isUpdating}
@@ -2287,7 +2289,7 @@ export const BarCommandeView: React.FC<Props> = ({
                 <p className="text-sm text-secondary">× {item.quantite}{item.unite_consommation ? ` ${item.unite_consommation}` : ''}</p>
                 <p className="font-semibold text-primary">{formatCurrency(Number(item.prix) * Number(item.quantite))}</p>
                 {Number(item.remise_pourcentage) > 0 && <p className="text-[11px] text-emerald-500">Remise {item.remise_pourcentage}%</p>}
-                {canUpdateItemStatus && detailsOrder && ['EN PREPARATION', 'PRETE'].includes(detailsOrder.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()) && item.statut_traitement !== 'SERVIE' && item.id && (
+                {canUpdateItemStatus && detailsOrder && ['EN_PREPARATION', 'EN_COURS', 'PRETE'].includes(detailsOrder.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/[\s-]+/g, '_')) && item.statut_traitement !== 'SERVIE' && item.id && (
                   <div className="mt-2 flex flex-wrap justify-end gap-1">
                     {item.statut_traitement !== 'PRETE'
                       ? (!item.requires_preparation || isAdmin(currentUser) || isCashier(currentUser) || isBarman(currentUser) || userIsCroupier) && <Button size="sm" icon={<CheckCircle2 size={14} />} onClick={() => void handleUpdateItemStatus(item.id!, 'PRETE')} disabled={updatingItemId !== null}>Marquer comme prête</Button>

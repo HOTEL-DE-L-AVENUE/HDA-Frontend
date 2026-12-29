@@ -12,7 +12,7 @@ interface Props {
 
 export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = false, moduleName = 'Bar' }) => {
   const currentUser = AuthService.getCurrentUser();
-  const role = currentUser?.role?.toLowerCase();
+  const role = currentUser?.role?.trim().toLowerCase();
   const cashier = role === 'caisse' || role === 'caissier';
   const roleTabs = filterTabsByRole([...BAR_TABS], currentUser?.role);
   const cashierReportTabIds = new Set<string>(['rapports', 'rapport-vente']);
@@ -29,7 +29,7 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
       ? BAR_TABS.filter((tab) => vipCashierTabIds.has(tab.id))
       : null;
   const visibleTabs = (vipRestrictedTabs || [...roleTabs, ...cashierTabs, ...historyTabs])
-    .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
+    .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.trim().toLowerCase() === 'admin');
 
   return (
     <div role="tablist" aria-label={`Navigation du module ${moduleName}`} className={`bar-tabs-scroll flex w-full gap-1 overflow-x-auto border border-base bg-surface scrollbar-hide ${compact ? 'rounded-xl p-0.5' : 'rounded-2xl p-1'}`}>
