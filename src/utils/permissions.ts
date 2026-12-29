@@ -186,7 +186,7 @@ export function isAdmin(userOrRole?: { role?: string } | string | null): boolean
 export function isCashier(userOrRole?: { role?: string } | string | null): boolean {
   if (!userOrRole) return false;
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;
-  return ['caisse', 'caissier'].includes((role || '').toLowerCase());
+  return ['caisse', 'caissier'].includes((role || '').trim().toLowerCase());
 }
 
 export function canStartRestaurantOrder(userOrRole?: { role?: string } | string | null): boolean {
@@ -208,13 +208,13 @@ export function isBarman(userOrRole?: { role?: string } | string | null): boolea
 export function isHostess(userOrRole?: { role?: string } | string | null): boolean {
   if (!userOrRole) return false;
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;
-  return (role || '').toLowerCase() === 'hotesse';
+  return (role || '').trim().toLowerCase() === 'hotesse';
 }
 
 export function isManager(userOrRole?: { role?: string } | string | null): boolean {
   if (!userOrRole) return false;
   const role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;
-  return (role || '').toLowerCase() === 'manager';
+  return (role || '').trim().toLowerCase() === 'manager';
 }
 
 /**
@@ -227,7 +227,7 @@ export function isManager(userOrRole?: { role?: string } | string | null): boole
  * - Admin : Tous les onglets
  */
 export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?: string): T[] {
-  const role = userRole?.toLowerCase() || '';
+  const role = userRole?.trim().toLowerCase() || '';
 
   // 1. Si admin : accès à tous les onglets
   if (role === 'admin') {
@@ -286,7 +286,7 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
  * Retourne l'onglet par défaut d'un module selon le rôle de l'utilisateur
  */
 export function getDefaultTabForRole(defaultTab: string, userRole?: string): string {
-  const role = userRole?.toLowerCase() || '';
+  const role = userRole?.trim().toLowerCase() || '';
   if (role === 'receptioniste' && defaultTab === 'commandes') return 'paf';
   if (role === 'water' || role === 'barman' || role === 'hotesse') return 'commandes';
   if (role === 'serveur') return 'commandes';

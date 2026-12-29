@@ -43,6 +43,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   const userIsCashier = isCashier(currentUser);
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
+  const canManageHistoryExclusions = userIsAdmin || String(currentUser?.role || '').trim().toLowerCase() === 'manager';
   const assignedModules = parseUserModules(currentUser?.module);
   // Bar orders can include restaurant menu items (for example pizza and billiards).
   // A cashier assigned to Bar needs the same read-only catalog to ring these items.
@@ -119,11 +120,11 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
 
   const orderStatusLabels: Record<string, BarCommande['statut']> = {
     EN_ATTENTE: 'En attente',
-    EN_PREPARATION: 'En prÃ©paration',
-    PRETE: 'PrÃªte',
+    EN_PREPARATION: 'En préparation',
+    PRETE: 'Prête',
     SERVIE: 'Servie',
-    ENCAISSEE: 'EncaissÃ©e',
-    ANNULEE: 'AnnulÃ©e',
+    ENCAISSEE: 'Encaissée',
+    ANNULEE: 'Annulée',
   };
 
   useEffect(() => {
@@ -140,15 +141,19 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       }
     };
     const refreshHiddenOrders = () => {
-      void barService.getBarHistoryExclusions()
-        .then((entries) => {
-          if (!isMounted) return;
-          setHiddenBarOrderIds(new Set(entries
-            .filter((entry) => entry.entry_type === 'cash_order')
-            .map((entry) => Number(entry.entry_key))
-            .filter((id) => Number.isInteger(id) && id > 0)));
-        })
-        .catch((loadError) => console.error('Erreur chargement des ventes Bar exclues:', loadError));
+      if (canManageHistoryExclusions) {
+        void barService.getBarHistoryExclusions()
+          .then((entries) => {
+            if (!isMounted) return;
+            setHiddenBarOrderIds(new Set(entries
+              .filter((entry) => entry.entry_type === 'cash_order')
+              .map((entry) => Number(entry.entry_key))
+              .filter((id) => Number.isInteger(id) && id > 0)));
+          })
+          .catch((loadError) => console.error('Erreur chargement des ventes Bar exclues:', loadError));
+      } else {
+        setHiddenBarOrderIds(new Set());
+      }
       void loadOrders();
     };
     refreshHiddenOrders();
@@ -388,25 +393,16 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     }
   };
 
-  const handleUpdateStatut = async (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => {
-    const statuses: Record<BarCommande['statut'], BarOrderStatus> = {
-      'En attente': 'EN_ATTENTE',
-      'En prÃ©paration': 'EN_PREPARATION',
-      'PrÃªte': 'PRETE',
-      'Servie': 'SERVIE',
-      'EncaissÃ©e': 'ENCAISSEE',
-      'AnnulÃ©e': 'ANNULEE',
-    };
-
+  const handleUpdateStatut = async (id: number, statut: BarOrderStatus, moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => {
     try {
-      await barService.updateBarOrderStatus(id, statuses[statut], moyenPaiement);
+      await barService.updateBarOrderStatus(id, statut, moyenPaiement);
       void loadOrders();
-      if (statut === 'EncaissÃ©e') void refreshArchivedOrders();
+      if (statut === 'ENCAISSEE') void refreshArchivedOrders();
     } catch (error: any) {
       console.error('Erreur mise Ã  jour statut commande bar:', error);
       const errorMessage = error?.response?.data?.error?.message
         || error?.response?.data?.message
-        || (statut === 'Servie'
+        || (statut === 'SERVIE'
           ? 'Impossible de servir cette commande. Elle doit dâ€™abord Ãªtre marquÃ©e prÃªte.'
           : "Le statut de la commande bar n'a pas pu Ãªtre mis Ã  jour.");
       setError(errorMessage);
