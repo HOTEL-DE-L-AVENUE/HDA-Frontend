@@ -55,7 +55,9 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   const dataRequestVersion = useRef(0);
   const [openNewOrderRequested, setOpenNewOrderRequested] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<BarTabId>(() => getDefaultTabForRole('commandes', currentUser?.role) as BarTabId);
+  const [activeTab, setActiveTab] = useState<BarTabId>(() => (
+    userIsCashier ? 'commandes' : getDefaultTabForRole('commandes', currentUser?.role)
+  ) as BarTabId);
   const handleTabChange = (nextTab: BarTabId) => {
     if (nextTab === activeTab) return;
     setActiveTab(nextTab);

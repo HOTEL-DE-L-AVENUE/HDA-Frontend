@@ -1,7 +1,7 @@
 import React from 'react';
 import { BAR_TABS, BarTabId } from '../../data/Bar.data';
 import AuthService from '../../services/authService';
-import { filterTabsByRole, isCashier, isHostess } from '../../utils/permissions';
+import { filterTabsByRole, isAdmin, isCashier, isHostess } from '../../utils/permissions';
 
 interface Props {
   activeTab: BarTabId;
@@ -29,7 +29,7 @@ export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange, compact = fal
       ? BAR_TABS.filter((tab) => vipCashierTabIds.has(tab.id))
       : null;
   const visibleTabs = (vipRestrictedTabs || [...roleTabs, ...cashierTabs, ...historyTabs])
-    .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
+    .filter((tab) => tab.id !== 'equipement' || isAdmin(currentUser));
 
   return (
     <div role="tablist" aria-label={`Navigation du module ${moduleName}`} className={`bar-tabs-scroll flex w-full gap-1 overflow-x-auto border border-base bg-surface scrollbar-hide ${compact ? 'rounded-xl p-0.5' : 'rounded-2xl p-1'}`}>

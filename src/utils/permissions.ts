@@ -66,7 +66,7 @@ export function parseUserModules(rawModules: any): string[] {
  *
  * Règles strictes :
  * 1. Un utilisateur non authentifié n'a accès à rien.
- * 2. Un administrateur (role === 'admin') a accès à TOUS les modules.
+ * 2. Un administrateur ou super administrateur a accès à TOUS les modules.
  * 3. Le module 'utilisateurs' est strictement réservé à l'administrateur.
  * 4. Pour 'barman' / 'water' : accès UNIQUEMENT au module 'bar'.
  * 5. Pour 'manager' : accès UNIQUEMENT aux modules sélectionnés lors de sa création.
@@ -86,8 +86,8 @@ export function canAccessModule(
 
   const role = user.role?.trim().toLowerCase() || '';
 
-  // 1. Admin : accès total
-  if (role === 'admin') return true;
+  // Administrators and super administrators have access to every module.
+  if (isAdmin(role)) return true;
 
   // Le réceptionniste n'a pas accès au module Restaurant.
   if (moduleId === 'restaurant') {
@@ -229,8 +229,8 @@ export function isManager(userOrRole?: { role?: string } | string | null): boole
 export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?: string): T[] {
   const role = userRole?.toLowerCase() || '';
 
-  // 1. Si admin : accès à tous les onglets
-  if (role === 'admin') {
+  // Administrators and super administrators can access every tab.
+  if (isAdmin(role)) {
     return tabs;
   }
 
@@ -287,13 +287,14 @@ export function filterTabsByRole<T extends { id: string }>(tabs: T[], userRole?:
  */
 export function getDefaultTabForRole(defaultTab: string, userRole?: string): string {
   const role = userRole?.toLowerCase() || '';
+  if (isAdmin(role)) return defaultTab;
   if (role === 'receptioniste' && defaultTab === 'commandes') return 'paf';
   if (role === 'water' || role === 'barman' || role === 'hotesse') return 'commandes';
   if (role === 'serveur') return 'commandes';
   if (role === 'cuisine') return 'cuisine';
   if (role === 'caisse' || role === 'caissier') return 'caisse';
   if (role === 'stock_manager') return 'stock';
-  if (role !== 'admin' && (defaultTab === 'caisse' || defaultTab.includes('caisse'))) {
+  if (!isAdmin(role) && (defaultTab === 'caisse' || defaultTab.includes('caisse'))) {
     return 'stock';
   }
   return defaultTab;
@@ -308,7 +309,7 @@ export function getDefaultRoute(user: { role: string; module?: string[] | any } 
 
   const role = user.role?.trim().toLowerCase() || '';
 
-  if (role === 'admin') return '/dashboard';
+  if (isAdmin(role)) return '/dashboard';
   if (role === 'cuisine') return '/restaurant';
 
   const modules = parseUserModules(user.module);
