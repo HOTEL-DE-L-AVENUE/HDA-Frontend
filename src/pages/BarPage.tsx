@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { StockManager, CaisseManager } from '../components/StockManager';
@@ -51,10 +51,19 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   const previousOrderStatuses = useRef<Record<number, string> | null>(null);
   const alertAudioContext = useRef<AudioContext | null>(null);
   const ordersRequestVersion = useRef(0);
+  const historyRequestVersion = useRef(0);
   const dataRequestVersion = useRef(0);
   const [openNewOrderRequested, setOpenNewOrderRequested] = useState(false);
 
   const [activeTab, setActiveTab] = useState<BarTabId>(() => getDefaultTabForRole('commandes', currentUser?.role) as BarTabId);
+  const handleTabChange = (nextTab: BarTabId) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', nextTab);
+    nextParams.delete('action');
+    setSearchParams(nextParams, { replace: true });
+  };
 
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
@@ -70,6 +79,8 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       || requestedTab === 'historique'
       || requestedTab === 'inventaire');
     if (isAllowedTab && BAR_TABS.some((tab) => tab.id === requestedTab)) {
+      // Lire l'onglet depuis l'URL ne doit pas relancer le handler de clic,
+      // qui réécrit lui-même les paramètres et provoquait des navigations répétées.
       setActiveTab(requestedTab as BarTabId);
     }
 
@@ -183,17 +194,38 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     }
   };
 
+  const refreshArchivedOrders = async () => {
+    const requestVersion = ++historyRequestVersion.current;
+    try {
+      const history = await barService.getBarHistory(true);
+      if (requestVersion !== historyRequestVersion.current) return;
+      setArchivedOrders(history.map((order) => ({
+        id: Number(order.id),
+        client: order.client || '',
+        table: Number(order.table || 0),
+        moyen_paiement: order.moyen_paiement,
+        statut: orderStatusLabels[order.statut] || (order.statut as BarCommande['statut']),
+        total: Number(order.total || 0),
+        created_at: order.created_at,
+        cloture_at: order.cloture_at,
+        paid_at: order.paid_at,
+        items: (order.items || []).map((item) => ({
+          product_id: item.product_id,
+          source_module: item.source_module,
+          nom: item.nom,
+          quantite: Number(item.quantite || 0),
+          prix: Number(item.prix || 0),
+        })),
+      })));
+    } catch (historyError) {
+      console.warn('Impossible de charger les commandes archivees pour les statistiques Bar:', historyError);
+    }
+  };
+
   const loadOrders = async () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
-      const historyRequest = barService.getBarHistory(true).catch((historyError) => {
-        console.warn('Impossible de charger les commandes archivees pour les statistiques Bar:', historyError);
-        return [];
-      });
-      const [data, history] = await Promise.all([
-        barService.getBarOrders(),
-        historyRequest,
-      ]);
+      const data = await barService.getBarOrders();
       if (requestVersion !== ordersRequestVersion.current) return;
       const nextOrders = Array.isArray(data) ? data.map((order) => ({
         id: order.id,
@@ -241,24 +273,6 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       }
       previousOrderStatuses.current = Object.fromEntries(nextOrders.map((order) => [order.id, order.statut]));
       setCommandes(nextOrders);
-      setArchivedOrders(history.map((order) => ({
-        id: Number(order.id),
-        client: order.client || '',
-        table: Number(order.table || 0),
-        moyen_paiement: order.moyen_paiement,
-        statut: orderStatusLabels[order.statut] || (order.statut as BarCommande['statut']),
-        total: Number(order.total || 0),
-        created_at: order.created_at,
-        cloture_at: order.cloture_at,
-        paid_at: order.paid_at,
-        items: (order.items || []).map((item) => ({
-          product_id: item.product_id,
-          source_module: item.source_module,
-          nom: item.nom,
-          quantite: Number(item.quantite || 0),
-          prix: Number(item.prix || 0),
-        })),
-      })));
     } catch (error) {
       if (requestVersion === ordersRequestVersion.current) {
         console.error('Erreur chargement commandes bar:', error);
@@ -289,7 +303,8 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
 
       const createdOrder = await barService.createBarOrder({ client, table: safeTable, nombre_personnes: safeGuestCount, moyen_paiement: safePayment, observation, items: normalizedItems, hotel_reservation_id, room_id, room_guest_name, room_account_paid });
       if (createdOrder) {
-        await Promise.all([loadOrders(), fetchData()]);
+        void loadOrders();
+        void fetchData();
         setError(null);
         showToast('Commande créée avec succès.', 'success');
       }
@@ -335,7 +350,8 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
         room_guest_name,
         room_account_paid,
       });
-      await Promise.all([loadOrders(), fetchData()]);
+      void loadOrders();
+      void fetchData();
     } catch (error) {
       console.error('Erreur modification commande bar:', error);
       setError("La commande bar n'a pas pu être modifiée.");
@@ -346,7 +362,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   const handleDeleteCommande = async (id: number) => {
     try {
       await barService.deleteBarOrder(id);
-      await loadOrders();
+      void loadOrders();
     } catch (error) {
       console.error('Erreur suppression commande bar:', error);
       setError("La commande bar n'a pas pu être supprimée.");
@@ -356,13 +372,14 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
 
   const handleDeleteTicketItem = async (orderId: number, itemId: number) => {
     await barService.deleteBarOrderItem(orderId, itemId);
-    await Promise.all([loadOrders(), fetchData()]);
+    void loadOrders();
+    void fetchData();
   };
 
   const handleMergeBarOrders = async (sourceOrderId: number, targetOrderId: number) => {
     try {
       await barService.mergeBarOrders(sourceOrderId, targetOrderId);
-      await Promise.all([loadOrders(), fetchData()]);
+      void loadOrders();
     } catch (error: any) {
       console.error('Erreur fusion des factures Bar:', error);
       const message = error?.response?.data?.error?.message || error?.response?.data?.message || 'Les factures n’ont pas pu être fusionnées.';
@@ -383,7 +400,8 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
 
     try {
       await barService.updateBarOrderStatus(id, statuses[statut], moyenPaiement);
-      await loadOrders();
+      void loadOrders();
+      if (statut === 'Encaissée') void refreshArchivedOrders();
     } catch (error: any) {
       console.error('Erreur mise à jour statut commande bar:', error);
       const errorMessage = error?.response?.data?.error?.message
@@ -398,12 +416,15 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
 
   const handleAppendItemsToTable = async (tableId: number, items: BarCommande['items']) => {
     await barService.appendBarItemsToActiveTable(tableId, items);
-    await Promise.all([loadOrders(), fetchData()]);
+    void loadOrders();
+    void fetchData();
   };
 
   const handleEncaisserCommande = async (orderId: number, payments: BarPaymentAllocation[], discountPercent?: number) => {
     await barService.recordBarOrderPayments(orderId, payments, discountPercent);
-    await Promise.all([loadOrders(), fetchData()]);
+    void loadOrders();
+    void fetchData();
+    void refreshArchivedOrders();
   };
 
   const getBarTableLabel = (tableId: number) => {
@@ -455,15 +476,12 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     setCocktails((prev) => [...prev, newProduct]);
   };
 
-  const [loading, setLoading] = useState(true);
-
-  const fetchData = async (showLoading = true) => {
+  const fetchData = async () => {
     const requestVersion = ++dataRequestVersion.current;
-    if (showLoading) setLoading(true);
     setError(null);
     try {
-      const cocktailsRes = await barService.getBarProducts();
-      const [restaurantProductsRes, tablesRes] = await Promise.all([
+      const [cocktailsRes, restaurantProductsRes, tablesRes] = await Promise.all([
+        barService.getBarProducts(),
         !canLoadRestaurantProducts
           ? Promise.resolve(null)
           : restaurantService.getProducts().catch((error) => {
@@ -515,8 +533,6 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       setStockMap(map);
     } catch (err) {
       if (requestVersion === dataRequestVersion.current) console.error('Erreur chargement bar:', err);
-    } finally {
-      if (requestVersion === dataRequestVersion.current) setLoading(false);
     }
   };
 
@@ -538,13 +554,13 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
   useEffect(() => {
     void fetchData();
     void loadOrders();
+    void refreshArchivedOrders();
     const refreshOrders = window.setInterval(() => {
       void loadOrders();
-      void fetchData(false);
     }, 30_000);
     const unsubscribeRealtime = onRealtimeChange(({ module }) => {
       if ([isVipModule ? 'vip' : 'bar', 'restaurant', 'global'].includes(module)) void loadOrders();
-      if ([isVipModule ? 'vip' : 'bar', 'restaurant', 'stock', 'alcool', 'global'].includes(module)) void fetchData(false);
+      if ([isVipModule ? 'vip' : 'bar', 'restaurant', 'stock', 'alcool', 'global'].includes(module)) void fetchData();
     });
     return () => {
       window.clearInterval(refreshOrders);
@@ -552,15 +568,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     };
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-slate-400 text-lg">Chargement du {isVipModule ? 'module VIP' : 'Bar & Lounge'}...</div>
-      </div>
-    );
-  }
-
-  const filteredCommandes = commandes.filter((commande) => {
+  const filteredCommandes = useMemo(() => commandes.filter((commande) => {
     const search = searchQuery.trim().toLowerCase();
     const matchesSearch = !search
       || String(commande.client || '').toLowerCase().includes(search)
@@ -569,16 +577,23 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     const matchesStatus = !filterStatus
       || String(commande.statut).toUpperCase().replaceAll(' ', '_') === filterStatus;
     return matchesSearch && matchesStatus;
-  });
-  const commandesForStats = commandes.filter((commande) => !hiddenBarOrderIds.has(Number(commande.id)));
-  const statsOrdersById = new Map<number, BarCommande>();
-  [...archivedOrders, ...commandesForStats].forEach((order) => statsOrdersById.set(Number(order.id), order));
-  const statsCommandes = [...statsOrdersById.values()];
-  const displayedActiveOrderCount = filteredCommandes.filter((commande) => {
+  }), [commandes, searchQuery, filterStatus]);
+  const statsCommandes = useMemo(() => {
+    const statsOrdersById = new Map<number, BarCommande>();
+    archivedOrders.forEach((order) => statsOrdersById.set(Number(order.id), order));
+    commandes.forEach((order) => {
+      if (!hiddenBarOrderIds.has(Number(order.id))) statsOrdersById.set(Number(order.id), order);
+    });
+    return [...statsOrdersById.values()];
+  }, [archivedOrders, commandes, hiddenBarOrderIds]);
+  const displayedActiveOrderCount = useMemo(() => filteredCommandes.filter((commande) => {
     const normalizedStatus = commande.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     return !['ENCAISSEE', 'ANNULEE'].includes(normalizedStatus);
-  }).length;
-  const barOrderProducts = deduplicateBarProducts([...cocktails, ...restaurantBarProducts], stockMap);
+  }).length, [filteredCommandes]);
+  const barOrderProducts = useMemo(
+    () => deduplicateBarProducts([...cocktails, ...restaurantBarProducts], stockMap),
+    [cocktails, restaurantBarProducts, stockMap],
+  );
 
   return (
     <div className="space-y-6">
@@ -626,7 +641,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       )}
 
       <div>
-        <BarTabs activeTab={activeTab} onTabChange={setActiveTab} compact={activeTab === 'bar'} moduleName={isVipModule ? 'VIP' : 'Bar'} />
+        <BarTabs activeTab={activeTab} onTabChange={handleTabChange} compact={activeTab === 'bar'} moduleName={isVipModule ? 'VIP' : 'Bar'} />
       </div>
 
       {!userIsCashier && activeTab === 'bar' && (
@@ -669,7 +684,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
           onUpdateStatut={handleUpdateStatut}
           onUpdateItemStatus={async (itemId, status) => {
             await barService.updateBarOrderItemStatus(itemId, status);
-            await loadOrders();
+            void loadOrders();
           }}
           onAppendItemsToTable={handleAppendItemsToTable}
           onEncaisserCommande={handleEncaisserCommande}

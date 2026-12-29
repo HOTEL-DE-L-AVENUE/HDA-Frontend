@@ -10,7 +10,7 @@ interface Props {
   displayedOrdersCount?: number;
 }
 
-export const BarStats: React.FC<Props> = ({ commandes, stockMap, compact = false, displayedOrdersCount }) => {
+export const BarStats: React.FC<Props> = React.memo(({ commandes, stockMap, compact = false, displayedOrdersCount }) => {
   const paidOrders = commandes.filter((commande) => ['Payée', 'PAYE', 'PAYEE', 'Encaissée'].includes(commande.statut));
   const currentOrders = commandes.filter((commande) => ['En attente', 'En préparation', 'Prête', 'Servie'].includes(commande.statut));
   const revenue = paidOrders
@@ -45,4 +45,4 @@ export const BarStats: React.FC<Props> = ({ commandes, stockMap, compact = false
       ))}
     </div>
   );
-};
+});
