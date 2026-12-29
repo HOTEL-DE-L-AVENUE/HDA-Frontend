@@ -44,6 +44,46 @@ const isSimilarName = (a: string, b: string) => {
   return [...pa.formats].some((format) => pb.formats.has(format));
 };
 
+export const isFoodBarProduct = (product: BarProduct) => {
+  if (product.source_module === 'RESTAURANT') return false;
+  const category = normalizeName((product.categorie || '').split(/\s*(?:>|\/|\|)\s*/)[0]);
+  const unit = normalizeName(product.unite || '');
+  const drinkCategories = ['boisson', 'spiritueux', 'vin', 'biere', 'soft', 'sirop', 'champagne', 'cocktail', 'alcool'];
+  if (drinkCategories.some((drinkCategory) => category.includes(drinkCategory))) return false;
+  if (['bouteille', 'bouteilles', 'canette', 'canettes', 'verre', 'verres', 'litre', 'litres', 'dose'].includes(unit)) return false;
+  const name = normalizeName(product.nom);
+  const foodNames = ['burger', 'brochette', 'poulet', 'pizza', 'panier', 'marinara', 'zebu', 'steak', 'salade', 'sandwich', 'poisson'];
+  return ['plat', 'plats', 'repas', 'pizza', 'pizzas', 'cuisine', 'snack', 'fast food'].includes(category)
+    || ['portion', 'portions', 'assiette', 'assiettes', 'panier', 'paniers', 'piece', 'pieces'].includes(unit)
+    || foodNames.some((foodName) => name.includes(foodName));
+};
+
+export const deduplicateBarProducts = (
+  products: BarProduct[],
+  stockMap: Record<number, { quantite: number; unite: string; seuil_minimum?: number }> = {},
+) => products.reduce<BarProduct[]>((uniqueProducts, product) => {
+  if (product.source_module === 'RESTAURANT' || isFoodBarProduct(product)) {
+    uniqueProducts.push(product);
+    return uniqueProducts;
+  }
+
+  const duplicateIndex = uniqueProducts.findIndex((existing) => (
+    existing.source_module !== 'RESTAURANT'
+      && !isFoodBarProduct(existing)
+      && isSimilarName(existing.nom || '', product.nom || '')
+  ));
+  if (duplicateIndex === -1) {
+    uniqueProducts.push(product);
+    return uniqueProducts;
+  }
+
+  const existing = uniqueProducts[duplicateIndex];
+  const existingQuantity = Number(stockMap[existing.id]?.quantite ?? existing.quantite ?? 0);
+  const productQuantity = Number(stockMap[product.id]?.quantite ?? product.quantite ?? 0);
+  if (productQuantity > existingQuantity) uniqueProducts[duplicateIndex] = product;
+  return uniqueProducts;
+}, []);
+
 const readOptionList = (key: string): string[] => {
   try {
     const value = JSON.parse(window.localStorage.getItem(key) || '[]');
@@ -329,20 +369,6 @@ export const CocktailMenu: React.FC<Props> = ({
     }
   };
 
-  const isFoodBarProduct = (product: BarProduct) => {
-    if (product.source_module === 'RESTAURANT') return false;
-    const category = normalizeName((product.categorie || '').split(/\s*(?:>|\/|\|)\s*/)[0]);
-    const unit = normalizeName(product.unite || '');
-    const drinkCategories = ['boisson', 'spiritueux', 'vin', 'biere', 'soft', 'sirop', 'champagne', 'cocktail', 'alcool'];
-    if (drinkCategories.some((drinkCategory) => category.includes(drinkCategory))) return false;
-    if (['bouteille', 'bouteilles', 'canette', 'canettes', 'verre', 'verres', 'litre', 'litres', 'dose'].includes(unit)) return false;
-    const name = normalizeName(product.nom);
-    const foodNames = ['burger', 'brochette', 'poulet', 'pizza', 'panier', 'marinara', 'zebu', 'steak', 'salade', 'sandwich', 'poisson'];
-    return ['plat', 'plats', 'repas', 'pizza', 'pizzas', 'cuisine', 'snack', 'fast food'].includes(category)
-      || ['portion', 'portions', 'assiette', 'assiettes', 'panier', 'paniers', 'piece', 'pieces'].includes(unit)
-      || foodNames.some((foodName) => name.includes(foodName));
-  };
-
   const handleConvertBarDish = async (cocktail: BarProduct) => {
     try {
       const [productsResponse, categoriesResponse] = await Promise.all([
@@ -560,26 +586,10 @@ export const CocktailMenu: React.FC<Props> = ({
   const isSelectableBarProduct = (product: BarProduct) => (
     product.source_module !== 'RESTAURANT' && !isFoodBarProduct(product)
   );
-  const displayedCocktails = useMemo(() => cocktails.reduce<BarProduct[]>((uniqueProducts, product) => {
-    if (!isSelectableBarProduct(product)) {
-      uniqueProducts.push(product);
-      return uniqueProducts;
-    }
-
-    const duplicateIndex = uniqueProducts.findIndex((existing) => (
-      isSelectableBarProduct(existing) && isSimilarName(existing.nom || '', product.nom || '')
-    ));
-    if (duplicateIndex === -1) {
-      uniqueProducts.push(product);
-      return uniqueProducts;
-    }
-
-    const existing = uniqueProducts[duplicateIndex];
-    const existingQuantity = Number(stockMap?.[existing.id]?.quantite ?? existing.quantite ?? 0);
-    const productQuantity = Number(stockMap?.[product.id]?.quantite ?? product.quantite ?? 0);
-    if (productQuantity > existingQuantity) uniqueProducts[duplicateIndex] = product;
-    return uniqueProducts;
-  }, []), [cocktails, stockMap]);
+  const displayedCocktails = useMemo(
+    () => deduplicateBarProducts(cocktails, stockMap),
+    [cocktails, stockMap],
+  );
 
   useEffect(() => {
     const displayedIds = new Set(displayedCocktails.filter(isSelectableBarProduct).map((product) => product.id));

@@ -18,6 +18,7 @@ export interface BarProduct {
   prix: number;
   categorie: string;
   alcool: boolean;
+  archived_at?: string | null;
   quantite?: number | null;
   quantite_stock?: number | null;
   stock_bar_quantite?: number | null;
