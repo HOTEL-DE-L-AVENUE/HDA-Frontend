@@ -599,24 +599,27 @@ export const CocktailMenu: React.FC<Props> = ({
     });
   }, [displayedCocktails]);
 
-  const categoryNames = ['Toutes', ...Array.from(new Set([...displayedCocktails.map((cocktail) => getCategoryParts(cocktail).category), 'Accompagnements']))];
+  const categoryNames = useMemo(() => ['Toutes', ...Array.from(new Set([
+    ...displayedCocktails.map((cocktail) => getCategoryParts(cocktail).category),
+    'Accompagnements',
+  ]))], [displayedCocktails]);
   const editCategoryOptions = [...new Set(['', ...categoryOptions])];
-  const subcategoryNames = ['Toutes', ...Array.from(new Set(
+  const subcategoryNames = useMemo(() => ['Toutes', ...Array.from(new Set(
     displayedCocktails
       .filter((cocktail) => selectedCategory === 'Toutes' || getCategoryParts(cocktail).category === selectedCategory)
       .map((cocktail) => getCategoryParts(cocktail).subcategory)
       .filter(Boolean)
-  ))];
+  ))], [displayedCocktails, selectedCategory]);
 
   // Filtrer les articles selon la recherche et la navigation du terminal.
-  const filteredCocktails = displayedCocktails.filter((cocktail) => {
+  const filteredCocktails = useMemo(() => displayedCocktails.filter((cocktail) => {
     const query = searchTerm.trim().toLowerCase();
     const parts = getCategoryParts(cocktail);
     const matchesSearch = !query || cocktail.nom.toLowerCase().includes(query) || cocktail.categorie.toLowerCase().includes(query);
     const matchesCategory = selectedCategory === 'Toutes' || parts.category === selectedCategory;
     const matchesSubcategory = selectedSubcategory === 'Toutes' || parts.subcategory === selectedSubcategory;
     return matchesSearch && matchesCategory && matchesSubcategory;
-  });
+  }), [displayedCocktails, searchTerm, selectedCategory, selectedSubcategory]);
 
   const selectCategory = (category: string) => {
     setSelectedCategory(category);
@@ -648,11 +651,7 @@ export const CocktailMenu: React.FC<Props> = ({
     }
   };
 
-  const menuItems = filteredCocktails.filter((cocktail) => {
-    const parts = getCategoryParts(cocktail);
-    return (selectedCategory === 'Toutes' || parts.category === selectedCategory)
-      && (selectedSubcategory === 'Toutes' || parts.subcategory === selectedSubcategory);
-  });
+  const menuItems = filteredCocktails;
   const hasRestaurantMenuItems = filteredCocktails.some((cocktail) => cocktail.source_module === 'RESTAURANT');
   const selectableMenuItems = menuItems.filter(isSelectableBarProduct);
   const allVisibleSelected = selectableMenuItems.length > 0

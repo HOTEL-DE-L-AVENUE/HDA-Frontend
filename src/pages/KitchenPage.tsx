@@ -133,7 +133,7 @@ export function KitchenPage() {
                         <p className="font-semibold text-primary">{item.product_nom || `Article #${item.product_id}`}</p>
                         <p className="text-sm text-muted">
                           Quantité : {item.quantite}
-                          {item.cuisson ? ` · ${item.cuisson}` : ''}
+                          {item.cuisson && <span className="mt-1 block rounded bg-accent/10 px-2 py-1 text-xs font-medium text-accent">{item.cuisson.startsWith('Pâtes:') ? 'Choix Duo del Pasta' : 'Cuisson'} : {item.cuisson}</span>}
                         </p>
                       </div>
                       <button

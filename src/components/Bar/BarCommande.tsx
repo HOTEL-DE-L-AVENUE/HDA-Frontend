@@ -250,7 +250,6 @@ export const BarCommandeView: React.FC<Props> = ({
 
   useEffect(() => {
     setLocalCommandes(commandes);
-    void loadTables();
   }, [commandes]);
 
   const [client, setClient] = useState('');
@@ -1172,7 +1171,7 @@ export const BarCommandeView: React.FC<Props> = ({
           setDraftStorageError('La commande est enregistrée, mais le brouillon Bar n’a pas pu être supprimé.');
         }
       }
-      await loadTables();
+      void loadTables();
       resetModal();
     } catch (error) {
       console.error('Erreur commande bar:', error);
@@ -1227,7 +1226,7 @@ export const BarCommandeView: React.FC<Props> = ({
       setDeletingId(commande.id);
       setPendingDeleteOrder(null);
       await onDeleteCommande?.(commande.id);
-      await loadTables();
+      void loadTables();
       setFeedback({ type: 'success', message: 'Commande supprimée avec succès.' });
     } catch (error: any) {
       console.error('Erreur suppression commande bar:', error);
@@ -1267,7 +1266,7 @@ export const BarCommandeView: React.FC<Props> = ({
       setLocalCommandes((prev) =>
         prev.map((cmd) => (cmd.id === commandeId ? { ...cmd, statut: nouveauStatut } : cmd))
       );
-      await loadTables();
+      void loadTables();
 
       setFeedback({ type: 'success', message: 'Statut de la commande mis à jour avec succès.' });
     } catch (error: any) {
@@ -1336,7 +1335,7 @@ export const BarCommandeView: React.FC<Props> = ({
         total: payments.reduce((sum, payment) => sum + Number(payment.montant || 0), 0),
         discountPercent: Number(discountPercent ?? paymentOrder.remise_globale_pourcentage ?? 0),
       }, printWindow);
-      await loadTables();
+      void loadTables();
     } catch (error) {
       if (!paymentRecorded) printWindow?.close();
       throw error;

@@ -761,7 +761,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                 <div key={`${item.product_id}-${index}`} className="restaurant-order-item">
                   <div className="restaurant-order-item-main">
                     <div className="restaurant-order-item-name">
-                      {item.nom}{item.cuisson ? ` (${item.cuisson})` : ''}{item.unite_consommation ? <span className="ml-1 text-xs text-secondary">· {item.unite_consommation}</span> : null}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-600">({item.offert ? 'offert avec le plat' : 'payant seul'})</span> : null}
+                      {item.nom}{item.unite_consommation ? <span className="ml-1 text-xs text-secondary">· {item.unite_consommation}</span> : null}{isAccompanimentCategory(item.categorie) ? <span className="ml-1 text-emerald-600">({item.offert ? 'offert avec le plat' : 'payant seul'})</span> : null}
+                      {item.cuisson && <span className="mt-1 block rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent">{item.cuisson.startsWith('Pâtes:') ? 'Choix Duo del Pasta' : 'Cuisson'} : {item.cuisson}</span>}
                     </div>
                     <div className="restaurant-order-item-controls">
                       {!canOnlyAddItems && <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label={`Diminuer ${item.nom}`}>−</button>}
@@ -820,7 +821,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                 <span className="duo-pasta-step-number">01</span>
                 <div>
                   <h3 id="duo-pasta-types-heading">Choix des pâtes</h3>
-                  <p>Choisissez 2 pâtes</p>
+                  <p>{selectedPasta.length ? selectedPasta.join(' + ') : 'Choisissez 2 pâtes'}</p>
                 </div>
                 <span className={`duo-pasta-step-status ${selectedPasta.length === 2 ? 'is-selected' : ''}`}>{selectedPasta.length}/2</span>
               </div>
@@ -846,7 +847,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                 <span className="duo-pasta-step-number">02</span>
                 <div>
                   <h3 id="duo-pasta-sauces-heading">Choix de la sauce</h3>
-                  <p>Choisissez 2 sauces</p>
+                  <p>{selectedPastaSauce.length ? selectedPastaSauce.join(' + ') : 'Choisissez 2 sauces'}</p>
                 </div>
                 <span className={`duo-pasta-step-status ${selectedPastaSauce.length === 2 ? 'is-selected' : ''}`}>{selectedPastaSauce.length}/2</span>
               </div>
@@ -869,10 +870,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           </div>
 
           <div className="duo-pasta-modal-footer">
-            <p className="duo-pasta-selection-summary">
-              {selectedPasta.length === 2 && selectedPastaSauce.length === 2
-                ? <><Check size={15} aria-hidden="true" /> {selectedPasta.join(' + ')} · {selectedPastaSauce.join(' + ')}</>
-                : `Choisissez 2 pâtes et 2 sauces (${selectedPasta.length}/2 · ${selectedPastaSauce.length}/2).`}
+            <p className="duo-pasta-selection-summary" aria-live="polite">
+              {selectedPasta.length === 2 && selectedPastaSauce.length === 2 && <Check size={15} aria-hidden="true" />}
+              <span>Pâtes : {selectedPasta.length ? selectedPasta.join(' + ') : 'à choisir'} ({selectedPasta.length}/2)</span>
+              <span aria-hidden="true">·</span>
+              <span>Sauces : {selectedPastaSauce.length ? selectedPastaSauce.join(' + ') : 'à choisir'} ({selectedPastaSauce.length}/2)</span>
             </p>
             <div className="duo-pasta-modal-actions">
               <Button type="button" variant="secondary" onClick={closePastaChoiceModal}>Annuler</Button>
