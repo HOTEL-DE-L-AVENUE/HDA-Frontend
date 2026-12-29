@@ -14,7 +14,7 @@ import { BarTabs } from '../components/Bar/BarTabs';
 
 // ─── Data & types ────────────────────────────────────────
 import { BAR_TABS, BarTabId } from '../data/Bar.data';
-import { CocktailMenu } from '../components/Bar/CocktailMenu';
+import { CocktailMenu, deduplicateBarProducts } from '../components/Bar/CocktailMenu';
 import { BestSellers } from '../components/Bar/BestSellers';
 import { BarCommandeView } from '../components/Bar/BarCommande';
 import { BarReports } from '../components/Bar/BarReports';
@@ -462,8 +462,8 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     if (showLoading) setLoading(true);
     setError(null);
     try {
-      const [cocktailsRes, restaurantProductsRes, tablesRes] = await Promise.all([
-        barService.getBarProducts(),
+      const cocktailsRes = await barService.getBarProducts();
+      const [restaurantProductsRes, tablesRes] = await Promise.all([
         !canLoadRestaurantProducts
           ? Promise.resolve(null)
           : restaurantService.getProducts().catch((error) => {
@@ -477,6 +477,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       // Le module VIP n'affiche que les articles ayant un stock réel dans le dépôt VIP.
       // Le Bar affiche les articles liés à ses stocks de service, hors dépôt principal.
       const baseCocktails = (Array.isArray(cocktailsData) ? (cocktailsData as BarProduct[]) : [])
+        .filter((product) => product.archived_at == null)
         .filter((product) => isVipModule
           ? Number(product.stock_bar_quantite || 0) > 0
           : product.stock_bar_quantite != null
@@ -490,10 +491,10 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       setCocktails(baseCocktails);
       setTables(normalizeBarTables(Array.isArray(tablesRes) ? tablesRes : []));
       const restaurantProducts = restaurantProductsRes?.success && Array.isArray(restaurantProductsRes.data)
-        ? restaurantProductsRes.data as Array<RestaurantProduct & { category_nom?: string }>
+        ? restaurantProductsRes.data as Array<RestaurantProduct & { archived_at?: string | null; category_nom?: string }>
         : [];
       setRestaurantBarProducts(restaurantProducts
-        .filter((product) => Number(product.actif) === 1 && Number(product.afficher_dans_bar) === 1)
+        .filter((product) => product.archived_at == null && Number(product.actif) === 1 && Number(product.afficher_dans_bar) === 1)
         .map((product) => ({
           id: -Number(product.id),
           restaurant_product_id: Number(product.id),
@@ -577,6 +578,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
     const normalizedStatus = commande.statut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     return !['ENCAISSEE', 'ANNULEE'].includes(normalizedStatus);
   }).length;
+  const barOrderProducts = deduplicateBarProducts([...cocktails, ...restaurantBarProducts], stockMap);
 
   return (
     <div className="space-y-6">
@@ -631,7 +633,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
         <div className="space-y-6">
           <div>
             <CocktailMenu
-              cocktails={[...cocktails, ...restaurantBarProducts]}
+              cocktails={barOrderProducts}
               stockMap={stockMap}
               onStockUpdate={fetchData}
               onProductAdded={handleProductAdded}
@@ -672,7 +674,7 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
           onAppendItemsToTable={handleAppendItemsToTable}
           onEncaisserCommande={handleEncaisserCommande}
           onPrintInvoice={handlePrintBarInvoice}
-          cocktails={[...cocktails, ...restaurantBarProducts]}
+          cocktails={barOrderProducts}
           stockMap={stockMap}
           moduleName={isVipModule ? 'VIP' : 'BAR'}
           realtimeModule={isVipModule ? 'vip' : 'bar'}

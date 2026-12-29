@@ -17,6 +17,7 @@ import { normalizeBarTables } from '../../utils/barTables';
 import { applyAccompanimentPricing, hasOrderedNonAccompaniment, isAccompanimentCategory, isAccompanimentMenuCategory } from '../../utils/accompanimentPricing';
 import { getOrderSubtotal } from '../../utils/orderItemDiscount';
 import { onRealtimeChange } from '../../services/realtime.service';
+import { isFoodBarProduct } from './CocktailMenu';
 import './BarCommande.css';
 
 
@@ -2200,7 +2201,10 @@ export const BarCommandeView: React.FC<Props> = ({
                 )}
                 <div className="bar-order-products touch-pan-y">
                   {menuItems.map((cocktail) => {
-                    const isRestaurantMenuItem = cocktail.source_module === 'RESTAURANT';
+                    // Comme dans l'onglet Bar & Cocktails, les plats servis au bar
+                    // ne dépendent pas du stock des boissons du bar.
+                    const isRestaurantProduct = cocktail.source_module === 'RESTAURANT';
+                    const isRestaurantMenuItem = isRestaurantProduct || isFoodBarProduct(cocktail);
                     const isSpecialBillardItem = cocktail.id <= 0 && !isRestaurantMenuItem;
                     const productId = Number(cocktail.restaurant_product_id ?? cocktail.id);
                     const sourceModule = cocktail.source_module || 'BAR';
@@ -2212,7 +2216,7 @@ export const BarCommandeView: React.FC<Props> = ({
                     const addedQuantity = Math.max(0, selectedQuantity - originalQuantity);
                     const availableQuantity = stock ? Number(stock.quantite) : 0;
                     const remainingQuantity = availableQuantity - addedQuantity;
-                    const unavailableRestaurantFinishedStock = isRestaurantMenuItem
+                    const unavailableRestaurantFinishedStock = isRestaurantProduct
                       && Number(cocktail.quantite ?? -1) >= 0
                       && Number(cocktail.quantite ?? 0) <= 0
                       && (!cocktail.stock_suivi_recette);
@@ -2224,9 +2228,9 @@ export const BarCommandeView: React.FC<Props> = ({
                       <span className="bar-order-product-info">
                         <span className="bar-order-product-name">{cocktail.nom}</span>
                         {isAccompanimentCategory(cocktail.categorie) && <span className="bar-order-product-stock">Accompagnement · offert avec un plat, payant seul</span>}
-                        {isRestaurantMenuItem
+                        {isRestaurantProduct
                           ? <span className="bar-order-product-stock">{unavailableRestaurantFinishedStock ? 'Stock épuisé' : cocktail.quantite != null ? `Stock : ${cocktail.quantite} unités` : 'Stock géré par la recette'}</span>
-                          : !isSpecialBillardItem
+                          : !isRestaurantMenuItem && !isSpecialBillardItem
                             ? <span className="bar-order-product-stock">{unavailable ? 'Stock insuffisant' : `Stock : ${remainingQuantity} ${stock?.unite || 'unités'}`}</span>
                             : null}
                         <span className="bar-order-product-price">{formatCurrency(cocktail.prix)}</span>
