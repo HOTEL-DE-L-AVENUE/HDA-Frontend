@@ -530,20 +530,17 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
       if (requestVersion === dataRequestVersion.current) console.error('Erreur chargement bar:', err);
     }
   };
-  const loadBarReportProducts = useCallback(async (): Promise<MonthlySalesProduct[]> => [
-    ...cocktails.map((product) => ({
-      source_module: 'BAR',
-      product_id: product.id,
+  const loadBarReportProducts = useCallback(async (): Promise<MonthlySalesProduct[]> => deduplicateBarProducts(
+    [...cocktails, ...restaurantBarProducts],
+    stockMap,
+  ).map((product) => ({
+      source_module: product.source_module === 'RESTAURANT' ? 'RESTAURANT' : 'BAR',
+      product_id: product.source_module === 'RESTAURANT'
+        ? Number(product.restaurant_product_id ?? Math.abs(product.id))
+        : product.id,
       produit: product.nom,
       categorie: product.categorie || 'Autre',
-    })),
-    ...restaurantBarProducts.map((product) => ({
-      source_module: 'RESTAURANT',
-      product_id: product.restaurant_product_id ?? Math.abs(product.id),
-      produit: product.nom,
-      categorie: product.categorie || 'Autre',
-    })),
-  ], [cocktails, restaurantBarProducts]);
+    })), [cocktails, restaurantBarProducts, stockMap]);
 
   useEffect(() => {
     void fetchData();

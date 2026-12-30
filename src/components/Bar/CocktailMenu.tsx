@@ -53,7 +53,7 @@ export const isFoodBarProduct = (product: BarProduct) => {
   if (['bouteille', 'bouteilles', 'canette', 'canettes', 'verre', 'verres', 'litre', 'litres', 'dose'].includes(unit)) return false;
   const name = normalizeName(product.nom);
   const foodNames = ['burger', 'brochette', 'poulet', 'pizza', 'panier', 'marinara', 'zebu', 'steak', 'salade', 'sandwich', 'poisson'];
-  return ['plat', 'plats', 'repas', 'pizza', 'pizzas', 'cuisine', 'snack', 'fast food'].includes(category)
+  return ['plat', 'plats', 'repas', 'entrée', 'entrées', 'entree', 'entrees', 'dessert', 'desserts', 'pizza', 'pizzas', 'cuisine', 'snack', 'fast food', 'accompagnement', 'accompagnements'].includes(category)
     || ['portion', 'portions', 'assiette', 'assiettes', 'panier', 'paniers', 'piece', 'pieces'].includes(unit)
     || foodNames.some((foodName) => name.includes(foodName));
 };
@@ -61,28 +61,43 @@ export const isFoodBarProduct = (product: BarProduct) => {
 export const deduplicateBarProducts = (
   products: BarProduct[],
   stockMap: Record<number, { quantite: number; unite: string; seuil_minimum?: number }> = {},
-) => products.reduce<BarProduct[]>((uniqueProducts, product) => {
-  if (product.source_module === 'RESTAURANT' || isFoodBarProduct(product)) {
-    uniqueProducts.push(product);
-    return uniqueProducts;
-  }
+) => {
+  const activeRestaurantProducts = products.filter((product) => product.source_module === 'RESTAURANT');
 
-  const duplicateIndex = uniqueProducts.findIndex((existing) => (
-    existing.source_module !== 'RESTAURANT'
-      && !isFoodBarProduct(existing)
-      && isSimilarName(existing.nom || '', product.nom || '')
-  ));
-  if (duplicateIndex === -1) {
-    uniqueProducts.push(product);
-    return uniqueProducts;
-  }
+  return products.reduce<BarProduct[]>((uniqueProducts, product) => {
+    const matchingRestaurantProduct = activeRestaurantProducts.some((restaurantProduct) => (
+      isSimilarName(restaurantProduct.nom || '', product.nom || '')
+    ));
 
-  const existing = uniqueProducts[duplicateIndex];
-  const existingQuantity = Number(stockMap[existing.id]?.quantite ?? existing.quantite ?? 0);
-  const productQuantity = Number(stockMap[product.id]?.quantite ?? product.quantite ?? 0);
-  if (productQuantity > existingQuantity) uniqueProducts[duplicateIndex] = product;
-  return uniqueProducts;
-}, []);
+    // Les anciens plats copiés dans le catalogue Bar restent masqués si le plat
+    // n'existe plus dans le menu actif du Restaurant.
+    if (product.source_module !== 'RESTAURANT' && isFoodBarProduct(product) && !matchingRestaurantProduct) {
+      return uniqueProducts;
+    }
+
+    const duplicateIndex = uniqueProducts.findIndex((existing) => (
+      isSimilarName(existing.nom || '', product.nom || '')
+    ));
+    if (duplicateIndex === -1) {
+      uniqueProducts.push(product);
+      return uniqueProducts;
+    }
+
+    const existing = uniqueProducts[duplicateIndex];
+    const existingIsRestaurantProduct = existing.source_module === 'RESTAURANT';
+    const productIsRestaurantProduct = product.source_module === 'RESTAURANT';
+    const existingQuantity = Number(stockMap[existing.id]?.quantite ?? existing.quantite ?? 0);
+    const productQuantity = Number(stockMap[product.id]?.quantite ?? product.quantite ?? 0);
+
+    // Une entrée du menu Restaurant est la référence lorsqu'elle existe.
+    if (productIsRestaurantProduct && !existingIsRestaurantProduct) {
+      uniqueProducts[duplicateIndex] = product;
+    } else if (productIsRestaurantProduct === existingIsRestaurantProduct && productQuantity > existingQuantity) {
+      uniqueProducts[duplicateIndex] = product;
+    }
+    return uniqueProducts;
+  }, []);
+};
 
 const readOptionList = (key: string): string[] => {
   try {
@@ -115,6 +130,10 @@ interface Props {
   userIsAdmin?: boolean; // Ajout de la prop
   compact?: boolean;
 }
+
+type PendingProductDeletion =
+  | { kind: 'single'; product: BarProduct }
+  | { kind: 'selected'; productIds: number[] };
 
 export const CocktailMenu: React.FC<Props> = ({
   cocktails,
@@ -196,6 +215,8 @@ export const CocktailMenu: React.FC<Props> = ({
   const [duplicateMatches, setDuplicateMatches] = useState<BarProduct[]>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<Set<number>>(new Set());
   const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+  const [isDeletingProduct, setIsDeletingProduct] = useState(false);
+  const [pendingProductDeletion, setPendingProductDeletion] = useState<PendingProductDeletion | null>(null);
 
   // Ã‰tats du formulaire de modification
   const [editingProduct, setEditingProduct] = useState<BarProduct | null>(null);
@@ -553,25 +574,41 @@ export const CocktailMenu: React.FC<Props> = ({
     }
   };
 
-  const handleDeleteProduct = async (productId: number) => {
-    if (!window.confirm('Voulez-vous vraiment supprimer cette boisson ?')) return;
+  const requestDeleteProduct = (product: BarProduct) => setPendingProductDeletion({ kind: 'single', product });
 
+  const handleDeleteProduct = async (product: BarProduct) => {
+    if (isDeletingProduct) return;
+    const isRestaurantProduct = product.source_module === 'RESTAURANT';
+    const restaurantProductId = Number((product as BarProduct & { restaurant_product_id?: number }).restaurant_product_id)
+      || Math.abs(Number(product.id));
+    const productId = isRestaurantProduct ? restaurantProductId : Number(product.id);
+    if (!Number.isSafeInteger(productId) || productId <= 0) return;
+
+    setIsDeletingProduct(true);
     try {
-      await barService.deleteBarProduct(productId);
+      if (isRestaurantProduct) await restaurantService.updateProduct(productId, { afficher_dans_bar: false });
+      else await barService.deleteBarProduct(productId);
       setSelectedProductIds((current) => {
         const next = new Set(current);
-        next.delete(productId);
+        next.delete(product.id);
         return next;
       });
-      showToast('Boisson supprimÃ©e avec succÃ¨s', 'success');
+      showToast(isRestaurantProduct ? 'Article retiré du Bar avec succès' : 'Article supprimé du catalogue Bar', 'success');
       if (onProductDeleted) {
-        onProductDeleted(productId);
+        onProductDeleted(product.id);
       }
       if (onStockUpdate) {
         onStockUpdate();
       }
-    } catch (err) {
-      showToast("Erreur lors de la suppression de la boisson", 'error');
+    } catch (err: any) {
+      const message = err?.response?.data?.message
+        || err?.response?.data?.error?.message
+        || err?.message
+        || "Erreur lors de la suppression de l'article.";
+      showToast(message, 'error');
+    } finally {
+      setPendingProductDeletion(null);
+      setIsDeletingProduct(false);
     }
   };
 
@@ -675,12 +712,21 @@ export const CocktailMenu: React.FC<Props> = ({
     });
   };
 
-  const handleDeleteSelected = async () => {
+  const requestDeleteSelected = () => {
     const selectableIds = new Set(displayedCocktails.filter(isSelectableBarProduct).map((product) => product.id));
     const selectedIds = [...selectedProductIds].filter((id) => selectableIds.has(id));
     if (selectedIds.length === 0 || isDeletingSelected) return;
-    if (!window.confirm(`Supprimer les ${selectedIds.length} boissons sélectionnées ? Les articles ayant un historique de ventes seront archivés pour le conserver.`)) return;
+    setPendingProductDeletion({ kind: 'selected', productIds: selectedIds });
+  };
 
+  const handleDeleteSelected = async (requestedIds: number[]) => {
+    if (isDeletingSelected) return;
+    const selectableIds = new Set(displayedCocktails.filter(isSelectableBarProduct).map((product) => product.id));
+    const selectedIds = requestedIds.filter((id) => selectableIds.has(id));
+    if (selectedIds.length === 0) {
+      setPendingProductDeletion(null);
+      return;
+    }
     setIsDeletingSelected(true);
     const deletedIds: number[] = [];
     const failedIds: number[] = [];
@@ -705,6 +751,16 @@ export const CocktailMenu: React.FC<Props> = ({
       else showToast(`${deletedIds.length} supprimée(s), ${failedIds.length} échec(s). Réessayez pour les articles restants.`, 'error');
     } finally {
       setIsDeletingSelected(false);
+      setPendingProductDeletion(null);
+    }
+  };
+
+  const confirmPendingProductDeletion = async () => {
+    if (!pendingProductDeletion || isDeletingSelected || isDeletingProduct) return;
+    if (pendingProductDeletion.kind === 'single') {
+      await handleDeleteProduct(pendingProductDeletion.product);
+    } else {
+      await handleDeleteSelected(pendingProductDeletion.productIds);
     }
   };
 
@@ -729,7 +785,7 @@ export const CocktailMenu: React.FC<Props> = ({
                 <Button
                   type="button"
                   icon={<Trash2 size={16} />}
-                  onClick={() => void handleDeleteSelected()}
+                  onClick={requestDeleteSelected}
                   disabled={isDeletingSelected}
                   className="whitespace-nowrap"
                 >
@@ -831,7 +887,7 @@ export const CocktailMenu: React.FC<Props> = ({
                     {userIsAdmin && (
                       <div className="absolute right-1.5 top-1.5 hidden gap-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex" onClick={(event) => event.stopPropagation()}>
                         <button type="button" onClick={() => isRestaurantMenuItem ? void handleOpenEditRestaurantProduct(cocktail) : handleOpenEditModal(cocktail)} className="rounded bg-black/20 p-1 text-white" title="Modifier" aria-label={`Modifier ${cocktail.nom}`}><Edit3 size={13} /></button>
-                        {!isRestaurantMenuItem && <button type="button" onClick={() => void handleDeleteProduct(cocktail.id)} className="rounded bg-black/20 p-1 text-white" title="Supprimer" aria-label={`Supprimer ${cocktail.nom}`}><Trash2 size={13} /></button>}
+                        <button type="button" onClick={() => requestDeleteProduct(cocktail)} className="rounded bg-black/20 p-1 text-white" title={isRestaurantMenuItem ? 'Retirer du Bar' : 'Supprimer'} aria-label={isRestaurantMenuItem ? `Retirer ${cocktail.nom} du Bar` : `Supprimer ${cocktail.nom}`}><Trash2 size={13} /></button>
                       </div>
                     )}
                   </div>
@@ -841,6 +897,55 @@ export const CocktailMenu: React.FC<Props> = ({
           </section>
         </div>
       )}
+
+      <Modal
+        isOpen={pendingProductDeletion !== null}
+        onClose={() => {
+          if (!isDeletingSelected && !isDeletingProduct) setPendingProductDeletion(null);
+        }}
+        title="Confirmer la suppression"
+        size="sm"
+      >
+        <div className="space-y-4">
+          {pendingProductDeletion?.kind === 'selected' ? (
+            <>
+              <p className="text-sm text-primary">
+                Supprimer les {pendingProductDeletion.productIds.length} boissons sélectionnées ?
+              </p>
+              <p className="text-sm text-secondary">
+                Les articles ayant un historique de ventes seront archivés pour le conserver.
+              </p>
+            </>
+          ) : pendingProductDeletion?.kind === 'single' && pendingProductDeletion.product.source_module === 'RESTAURANT' ? (
+            <p className="text-sm text-primary">
+              Retirer « {pendingProductDeletion.product.nom} » du Bar ? Il restera disponible dans le menu Restaurant.
+            </p>
+          ) : pendingProductDeletion?.kind === 'single' ? (
+            <p className="text-sm text-primary">
+              Supprimer « {pendingProductDeletion.product.nom} » du catalogue Bar ? Les articles ayant un historique de ventes seront archivés.
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 border-t border-base pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setPendingProductDeletion(null)}
+              disabled={isDeletingSelected || isDeletingProduct}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              icon={<Trash2 size={15} />}
+              onClick={() => void confirmPendingProductDeletion()}
+              disabled={pendingProductDeletion === null || isDeletingSelected || isDeletingProduct}
+            >
+              {isDeletingSelected || isDeletingProduct ? 'Suppression...' : 'Confirmer'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Modal d'ajout de boisson */}
       <Modal isOpen={isModalOpen && addItemType === 'boisson'} onClose={() => setIsModalOpen(false)} title="Ajouter une nouvelle boisson" size="xl">
