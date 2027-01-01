@@ -738,7 +738,11 @@ export const BarPage: React.FC<{ mode?: 'bar' | 'vip' }> = ({ mode = 'bar' }) =>
               payments: commande.payments,
               items: commande.items,
             }))}
-            allOrders={commandes.filter((commande) => commande.statut !== 'AnnulÃ©e').map((commande) => ({
+            allOrders={commandes.filter((commande) => String(commande.statut || '')
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .trim()
+              .toUpperCase() !== 'ANNULEE').map((commande) => ({
               id: commande.id,
               client: getOrderPrintContact(commande).client,
               creator: getOrderCreatorName(commande),

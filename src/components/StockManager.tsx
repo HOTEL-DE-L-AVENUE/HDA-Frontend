@@ -589,6 +589,12 @@ const isPaidOrder = (order: { statut?: string }) => {
   return ['ENCAISSEE', 'PAYE', 'PAYEE', 'CLOTUREE'].includes(status);
 };
 
+const isCancelledOrder = (order: { statut?: string }) => (order.statut || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .trim()
+  .toUpperCase() === 'ANNULEE';
+
 const isServedOrder = (order: { statut?: string }) => (order.statut || '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
@@ -652,7 +658,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     || String(order.location_type || '').trim().toUpperCase() === 'CHAMBRE'
     || Number(order.hotel_reservation_id) > 0
     || Number(order.room_id) > 0;
-  const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order) && !isRoomChargeOrder(order));
+  const unpaidOrders = allOrders.filter((order) => !isPaidOrder(order) && !isCancelledOrder(order) && !isRoomChargeOrder(order));
   const ordersReadyToPay = pendingOrders.filter((order) => String(order.statut || '').toUpperCase() === 'SERVIE');
   const nextUnpaidOrder = unpaidOrders[0];
   const nextUnpaidOrderCanBePaid = nextUnpaidOrder ? isServedOrder(nextUnpaidOrder) : false;
